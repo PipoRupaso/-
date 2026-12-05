@@ -374,7 +374,7 @@ def build_tower(node: Node, v: Variant):
         cylinder(band, (0, yy + 0.12, 0), (0, 1, 0), rr + 0.015, rr + 0.012, 0.05, 18,
                  cap_bottom=False, cap_top=False)
     # основание башни — утолщение (юбка)
-    skirt = node.part("tower_skirt", "tower")
+    skirt = node.part("tower_skirt", "tower", smooth=True)
     cylinder(skirt, (0, 0.10, 0), (0, 1, 0), r0 + 0.10, r0 + 0.02, 0.55, 18,
              cap_bottom=False, cap_top=False)
 
@@ -391,9 +391,10 @@ def build_tower(node: Node, v: Variant):
         cylinder(zp, (math.cos(a) * (r1 + 0.13), H - 0.10, math.sin(a) * (r1 + 0.13)),
                  (0, 1, 0), 0.045, 0.04, 0.10, 4, cap_bottom=False, cap_top=True)
 
-    # лопата/закрытие снизу — бетонный цоколь
-    # лестница внутри/снаружи
+    # лестница: ВСЕГДА сбоку от двери (иначе перекрывает вход)
     side = 1 if v.ladder_side >= 0 else -1
+    if side == (1 if v.door_side >= 0 else -1):
+        side = -side
     facing = (0.0, 0.0, float(side))
     ladder_base = (0.0, 0.55, side * (r0 + 0.30))
     kit.ladder(node, "galv", ladder_base, H - 1.1, facing=facing,
@@ -444,29 +445,36 @@ def build_tower(node: Node, v: Variant):
                                   math.sin(a) * (rr + 1.02)),
                            (0, -1, 0), name=f"flood_{i}")
 
-    # внутренняя/наружная кабельная линия (по наружной стене в лотке)
+    # наружный кабель-лоток: на «глухой» стороне, без конфликта с лестницей
     tray_pts = []
-    y = 0.9
-    while y <= H - 0.6:
-        rr = r0 + (r1 - r0) * (y / H) ** 0.92
-        tray_pts.append((0.45, y, -side * (rr + 0.12)))
-        y += 2.0
+    ty = 0.9
+    while ty <= H - 0.6:
+        rr = r0 + (r1 - r0) * (ty / H) ** 0.92
+        tray_pts.append((side * (rr + 0.10), ty, 0.0))
+        ty += 2.0
     if len(tray_pts) >= 2:
-        kit.cable_tray(node, "galv_fine", tray_pts, 0.26, name="cable_tray")
+        kit.cable_tray(node, "galv_fine", tray_pts, 0.24, name="cable_tray")
 
-    # номер на башне
-    lp = node.part("tower_label", "label")
-    plane = 1.0
-    rr = r0 + (r1 - r0) * (0.16) ** 0.92
-    quad(lp, (-0.42, 2.55, -side * (rr + 0.02)), (0.42, 2.55, -side * (rr + 0.02)),
-         (0.42, 1.35, -side * (rr + 0.02)), (-0.42, 1.35, -side * (rr + 0.02)),
-         uv_scale=1.0)
+    # крупный красный номер на обечайке — с лицевой стороны, над входом
+    num_ang = math.radians(90.0 if (1 if v.door_side >= 0 else -1) > 0 else 270.0)
+    y_num0, y_num1 = 10.25, 12.95
+    def _rad(y):
+        return r0 + (r1 - r0) * (y / H) ** 0.92
 
-    # предупреждающие знаки у входа
+    span = (y_num1 - y_num0) / _rad((y_num0 + y_num1) / 2)   # квадратная панель: цифра не растянута
+    from geom import curved_panel
+    lp = node.part("tower_number", "number")
+    # a0 -> a1 по убыванию угла: так картинка не зеркалится при взгляде снаружи
+    curved_panel(lp, y_num0, y_num1, _rad(y_num0) + 0.014,
+                 num_ang + span / 2, num_ang - span / 2, segments=10,
+                 uv_v=(1.0, 0.0), radius1=_rad(y_num1) + 0.014)
+
+    # знак электрической опасности — сбоку от двери, не на створке
     sp2 = node.part("tower_signs", "sign_elec")
+    ds = 1 if v.door_side >= 0 else -1
     rrd = r0 + 0.02
-    quad(sp2, (0.30, 2.25, side * (rrd + 0.01)), (0.62, 2.25, side * (rrd + 0.01)),
-         (0.62, 1.93, side * (rrd + 0.01)), (0.30, 1.93, side * (rrd + 0.01)),
+    quad(sp2, (0.78, 2.30, ds * (rrd + 0.012)), (1.10, 2.30, ds * (rrd + 0.012)),
+         (1.10, 1.98, ds * (rrd + 0.012)), (0.78, 1.98, ds * (rrd + 0.012)),
          uv_scale=0.32)
     return p
 
@@ -562,168 +570,63 @@ def build_base(node: Node, v: Variant):
     post = node.part("sign_posts", "galv_fine")
     for i, (sm, txt) in enumerate(((None, "warn"),)):
         x = sx0 + i * 0.9
-        tube(post, [(x, 0.0, side * 2.15), (x, 1.62, side * 2.15)], 0.035, sides=5)
-        quad(signs, (x - 0.28, 1.58, side * 2.16), (x + 0.28, 1.58, side * 2.16),
-             (x + 0.28, 1.02, side * 2.16), (x - 0.28, 1.02, side * 2.16),
+        zz = side * 2.15
+        tube(post, [(x, 0.0, zz), (x, 1.62, zz)], 0.035, sides=5)
+        back = node.part("signs_back", "galv_fine")
+        box(back, (x, 1.32, zz), (0.52, 0.52, 0.03))
+        quad(signs, (x - 0.24, 1.56, zz + side * 0.017), (x + 0.24, 1.56, zz + side * 0.017),
+             (x + 0.24, 1.08, zz + side * 0.017), (x - 0.24, 1.08, zz + side * 0.017),
              uv_scale=1.0)
     # табличка с электрической опасностью
     sp = node.part("sign_elec_plate", "sign_elec")
     x = sx0 + 0.95
-    tube(post, [(x, 0.0, side * 2.15), (x, 1.58, side * 2.15)], 0.035, sides=5)
-    quad(sp, (x - 0.24, 1.54, side * 2.16), (x + 0.24, 1.54, side * 2.16),
-         (x + 0.24, 1.02, side * 2.16), (x - 0.24, 1.02, side * 2.16),
+    zz = side * 2.15
+    tube(post, [(x, 0.0, zz), (x, 1.58, zz)], 0.035, sides=5)
+    box(node.part("sign_elec_back", "galv_fine"), (x, 1.28, zz), (0.48, 0.52, 0.03))
+    quad(sp, (x - 0.22, 1.52, zz + side * 0.017), (x + 0.22, 1.52, zz + side * 0.017),
+         (x + 0.22, 1.04, zz + side * 0.017), (x - 0.22, 1.04, zz + side * 0.017),
          uv_scale=1.0)
 
-    # солнечная панель на шкафу
-    if v.has_solar:
-        so = node.part("solar_panel", "solar")
-        quad(so, (-1.75, 1.30, side * (r0 + 0.35)), (-0.95, 1.30, side * (r0 + 0.35)),
-             (-0.95, 1.30, side * (r0 + 1.0)), (-1.75, 1.30, side * (r0 + 1.0)),
-             uv_scale=0.5)
-        for yy in (1.29,):
-            pass
-
-    # запасная лопасть на козлах
-    if v.has_spare_blade:
-        stand = node.part("spare_stand", "wood")
-        for zz in (-2.0, 0.0, 2.2):
-            for sxx in (-0.55, 0.55):
-                box(stand, (-5.2 + sxx, 0.35, zz), (0.14, 0.7, 0.14))
-            box(stand, (-5.2, 0.68, zz), (1.25, 0.10, 0.16))
-        bl = node.add("spare_blade", m_compose((-5.2, 1.35, 0), (0, 90, 0)))
-        build_blade(bl, v, name="spare_blade", length=6.0, chord_scale=1.0)
-
-    # метеомачта рядом
-    if v.has_metmast:
-        mp = node.part("metmast", "galv")
-        tube(mp, [(4.2, 0.0, -3.2), (4.2, 9.0, -3.2)], 0.075, sides=6)
-        for i in range(3):
-            a = 2 * math.pi * i / 3
-            tube(mp, [(4.2, 8.3, -3.2),
-                      (4.2 + math.cos(a) * 0.8, 7.7, -3.2 + math.sin(a) * 0.8)],
-                 0.015, sides=3, caps=False)
-        kit.anemometer(node, (4.2, 9.0, -3.2), height=0.35, name="met_anemo")
-        kit.wind_vane(node, (4.2 + 0.5, 8.6, -3.2), height=0.45, name="met_vane")
-
-    # траншея ввода кабеля + лоток к трансформатору
-    cp2 = node.part("cable_ditch", "concrete")
-    quad(cp2, (r0 + 0.6, 0.02, -0.4), (r0 + 4.6, 0.02, -0.4),
-         (r0 + 4.6, 0.02, 0.4), (r0 + 0.6, 0.02, 0.4), uv_scale=1.0)
-    kit.cable_tray(node, "galv_fine",
-                   [(r0 + 0.7, 0.10, 0.0), (r0 + 4.4, 0.10, 0.0)],
-                   0.24, name="ground_tray")
-
-    # трансформаторный шкаф на бетонной плите
-    if v.idx % 2 == 0:
-        tp2 = node.part("xformer_plinth", "concrete")
-        box(tp2, (r0 + 4.9, 0.09, 0.0), (1.2, 0.18, 1.5))
-        xp = node.part("xformer", "rust")
-        box(xp, (r0 + 4.9, 0.72, 0.0), (0.85, 1.1, 1.0))
-        for i in range(6):
-            box(node.part("xformer_fins", "steel_dark"),
-                (r0 + 4.9, 0.55 + i * 0.12, -0.58), (0.75, 0.05, 0.10))
-        box(node.part("xformer_top", "galv"), (r0 + 4.9, 1.30, 0.0), (0.9, 0.06, 1.05))
-
-    # временный навес/тент у входа (профилактика)
-    if v.tarp_scene:
-        tp = node.part("site_tent", "tarp")
-        # каркас
-        fr = node.part("site_tent_frame", "galv_fine")
-        for sx in (-1.1, 1.1):
-            for zz in (0.6, 2.9):
-                tube(fr, [(sx, 0.0, side * (r0 + zz)), (sx, 2.1, side * (r0 + zz))],
-                     0.026, sides=4, caps=False)
-        tube(fr, [(-1.1, 2.1, side * (r0 + 0.6)), (1.1, 2.1, side * (r0 + 0.6))],
-             0.024, sides=4, caps=False)
-        tube(fr, [(-1.1, 2.1, side * (r0 + 2.9)), (1.1, 2.1, side * (r0 + 2.9))],
-             0.024, sides=4, caps=False)
-        # полотно: две ската
-        quad(tp, (-1.2, 2.10, side * (r0 + 0.55)), (1.2, 2.10, side * (r0 + 0.55)),
-             (1.2, 2.10, side * (r0 + 2.95)), (-1.2, 2.10, side * (r0 + 2.95)),
-             uv_scale=0.6)
-        quad(tp, (-1.2, 2.10, side * (r0 + 0.55)), (-1.2, 1.55, side * (r0 + 0.55)),
-             (-1.2, 1.55, side * (r0 + 2.95)), (-1.2, 2.10, side * (r0 + 2.95)),
-             uv_scale=0.6)
-        quad(tp, (1.2, 2.10, side * (r0 + 0.55)), (1.2, 1.55, side * (r0 + 0.55)),
-             (1.2, 1.55, side * (r0 + 2.95)), (1.2, 2.10, side * (r0 + 2.95)),
-             uv_scale=0.6)
-        # ящик с инструментом под навесом
-        box(node.part("site_crate", "wood"),
-            (0.75, 0.32, side * (r0 + 2.2)), (0.7, 0.6, 0.5))
-
-    # наземный люк кабельного ввода
+    # наземный люк кабельного ввода (вплотную к фундаменту)
     if v.has_ground_hatch:
         gp2 = node.part("ground_hatch", "steel_dark")
-        box(gp2, (r0 + 1.2, 0.03, -0.9), (0.65, 0.06, 0.65))
+        box(gp2, (r0 + 1.35, 0.035, ds * 0.55), (0.6, 0.06, 0.6))
 
 
 def build_decor(node: Node, v: Variant):
-    """Окружающие декорации вокруг основания (для композиции и ландшафта)."""
-    p = node.part("fence_posts", "galv")
-    r0 = v.tower_r0
-    R = r0 + 5.4
-    # зона шасси в метаданных: где стоять, чтобы не проваливаться
+    """Минимум вокруг машины: только то, что относится к эксплуатации.
+
+    Забор, ворота, бочки и прочий антураж убраны: внимание должно быть
+    на самой ВЭУ. Осталось: отбойники у входа, тент на профилактике,
+    сорняки/лужа у уставших машин.
+    """
     ds = 1 if v.door_side >= 0 else -1
+
+    # зона шасси в метаданных: где ставить игрока, чтобы не проваливаться
     node.meta["chassis"] = {
         "center": [0.0, 0.0, ds * (v.tower_r0 + 2.1)],
         "radius": 3.2,
         "ground_y": 0.0,
         "square": [-3.4, -3.4, 3.4, 3.4],
     }
-    # секционный забор
-    n = 16
-    gp_side = 1 if v.door_side >= 0 else -1
-    for i in range(n):
-        a = 2 * math.pi * i / n
-        gap = abs(math.sin(a) - gp_side) < 0.22
-        if gap:
-            continue  # проём под ворота
-        x, z = math.cos(a) * R, math.sin(a) * R
-        tube(p, [(x, 0, z), (x, 0.95, z)], 0.04, sides=4, caps=False)
-    # сетка-рабица: полосы между стойками
-    net = node.part("fence_mesh", "galv_fine")
-    for i in range(n):
-        a0 = 2 * math.pi * i / n
-        a1 = 2 * math.pi * (i + 1) / n
-        if abs(math.sin(a0) - gp_side) < 0.22:
-            continue
-        p0 = (math.cos(a0) * R, 0.0, math.sin(a0) * R)
-        p1 = (math.cos(a1) * R, 0.0, math.sin(a1) * R)
-        quad(net, vadd(p0, (0, 0.06, 0)), vadd(p1, (0, 0.06, 0)),
-             vadd(p1, (0, 0.92, 0)), vadd(p0, (0, 0.92, 0)),
-             uv_scale=1.0)
-    # ворота-створки (отдельные узлы)
-    for s in (-1, 1):
-        gate = node.add(f"gate_{'n' if s > 0 else 's'}")
-        gate.meta["anchor"] = [0.0, 0.0, s * (v.tower_r0 + 5.4)]
-        gate.meta = {"role": "door", "open_angle": 100.0, "axis": "y"}
-        gx = s * 0.0
-        gate.transform = m_compose((0.0, 0.0, s * R), (0, 0, 0))
-        gp = gate.part("gate_leaf", "galv")
-        box(gp, (0.0, 0.48, s * 0.75), (2.6, 0.06, 0.06))
-        box(gp, (0.0, 0.9, s * 0.75), (2.6, 0.06, 0.06))
-        for xx in (-1.25, -0.4, 0.45, 1.25):
-            box(gp, (xx, 0.48, s * 0.75), (0.05, 0.9, 0.05))
-        mesh = gate.part("gate_mesh", "galv_fine")
-        quad(mesh, (-1.28, 0.06, s * 0.75), (1.28, 0.06, s * 0.75),
-             (1.28, 0.9, s * 0.75), (-1.28, 0.9, s * 0.75), uv_scale=1.4)
 
-    # конусы/ограждение кабельной трассы
-    cp = node.part("bollards", "hazard")
-    for i in range(4):
-        a = 2 * math.pi * i / 4 + 0.6
-        cylinder(cp, (math.cos(a) * (r0 + 3.1), 0.0, math.sin(a) * (r0 + 3.1)),
-                 (0, 1, 0), 0.09, 0.06, 0.85, 6)
+    # отбойники у входа (две тумбы со стороны двери)
+    bp = node.part("bollards", "hazard")
+    for sx in (-1.35, 1.35):
+        cylinder(bp, (sx, 0.0, ds * (v.tower_r0 + 1.9)), (0, 1, 0),
+                 0.10, 0.07, 0.9, 6)
+        box(node.part("bollard_caps", "paint_black"),
+            (sx, 0.93, ds * (v.tower_r0 + 1.9)), (0.18, 0.05, 0.18))
 
-    # пучки травы у фундамента (двускатные «кустики», дёшево и читаемо)
+    # пучки травы у фундамента (только у потёртых машин)
     if "weeds" in v.ground_decor:
         wp = node.part("weeds", "grass")
         r = 3.6
-        for i in range(16):
-            a = 2 * math.pi * i / 16 * 1.37
-            rr = r + 0.35 * (i % 4)
+        for i in range(10):
+            a = 2 * math.pi * i / 10 * 1.37
+            rr = r + 0.3 * (i % 4)
             x, z = math.cos(a) * rr, math.sin(a) * rr
-            h = 0.30 + 0.10 * (i % 3)
+            h = 0.30 + 0.08 * (i % 3)
             for k in range(3):
                 ang = 2 * math.pi * k / 3 + a
                 dx, dz = math.cos(ang) * 0.10, math.sin(ang) * 0.10
@@ -731,27 +634,11 @@ def build_decor(node: Node, v: Variant):
                      (x + dx * 0.5, h, z + dz * 0.5), (x - dx * 0.5, h, z - dz * 0.5),
                      uv_scale=1.0)
 
-    # знак «проход запрещён» на заборе сбоку от ворот
-    sp = node.part("fence_sign", "sign_warn")
-    zz = gp_side * R + 0.03
-    quad(sp, (1.6, 1.12, zz), (2.2, 1.12, zz),
-         (2.2, 0.66, zz), (1.6, 0.66, zz), uv_scale=1.0)
-
-    # лужа/грязь
+    # лужа у бетона
     if "puddle" in v.ground_decor:
         pp = node.part("puddle", "glass")
-        from geom import disc as _disc
-        _disc(pp, (2.2, 0.015, -2.0), (0, 1, 0), 0.85, 9)
-        _disc(pp, (2.9, 0.015, -1.4), (0, 1, 0), 0.45, 8)
-
-    # бочка и ящик
-    if "barrel" in v.ground_decor:
-        bp = node.part("barrel", "paint_red")
-        cylinder(bp, (3.0, 0.0, 2.2), (0, 1, 0), 0.28, 0.28, 0.86, 8)
-        torus(node.part("barrel_rings", "steel_dark"), (3.0, 0.22, 2.2), 0.285, 0.02,
-              segments=8, sides=3)
-        torus(node.part("barrel_rings2", "steel_dark"), (3.0, 0.64, 2.2), 0.285, 0.02,
-              segments=8, sides=3)
+        disc(pp, (2.1, 0.018, -1.7), (0, 1, 0), 0.8, 9)
+        disc(pp, (2.7, 0.018, -1.2), (0, 1, 0), 0.42, 8)
 
 
 # ---------------------------------------------------------------------------
@@ -795,12 +682,19 @@ def build_turbine(v: Variant) -> Node:
                                  m_compose((0, 0.86, 0), (v.pitch_deg, 0, 0)))
         build_blade(holder, v, name=f"blade_{i}")
         # гладкий кожух-переход от ступицы к комлю лопасти
+        # кожух комля: профиль повторяет сферу ступицы, но чуть больше её,
+        # поэтому поверхности не пересекаются (раньше давали z-fighting)
         cuff = blade_pivot.part(f"blade_{i}_cuff", "nacelle_panel", smooth=True)
-        revolve(cuff, [(0.0, -0.18), (0.86, -0.18), (0.90, 0.02), (0.80, 0.30),
-                       (0.68, 0.62), (0.60, 0.90)],
-                (0, 0, 0), axis=(0, 1, 0), segments=12, cap_ends=False)
-        torus(blade_pivot.part(f"blade_{i}_cuff_ring", "steel_dark"),
-              (0, 0.02, 0), 0.88, 0.035, axis=(0, 1, 0), segments=12, sides=4)
+        prof = []
+        for k in range(6):
+            y = 0.16 + 0.72 * k / 5
+            hubr = 0.95 * math.sqrt(max(0.05, 1.0 - (y / 0.94) ** 2))
+            prof.append((max(0.60, hubr + 0.025), y))
+        prof.insert(0, (prof[0][0] + 0.05, 0.10))
+        revolve(cuff, prof, (0, 0, 0), axis=(0, 1, 0), segments=14, cap_ends=False)
+        # тонкий буртик по низу кожуха — только чтобы читался стык
+        torus(blade_pivot.part(f"blade_{i}_cuff_ring", "galv_fine"),
+              (0, 0.12, 0), prof[0][0] - 0.01, 0.018, axis=(0, 1, 0), segments=14, sides=3)
     return root
 
 

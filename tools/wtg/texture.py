@@ -286,3 +286,106 @@ def hazard_bar(img, x0, x1):
     col = stripe * np.array([196, 158, 34], np.float32) * band + \
           (1 - stripe) * np.array([34, 34, 36], np.float32) * band
     return np.where(band > 0, img * 0.15 + col, img)
+
+
+# --------------------------------------------------------------------------
+#  Крупные цифры (номер машины на корпусе)
+# --------------------------------------------------------------------------
+_DIG = {
+    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+    "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+    "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
+    "W": ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
+}
+
+
+def digit_mask(text: str, scale: int, gap: int = 2):
+    """Растр «цифры в пикселях» -> булев массив, крупные пиксельные знаки."""
+    cols = 0
+    rows = 7
+    shapes = []
+    for ch in text.upper():
+        g = _DIG.get(ch)
+        if g is None:
+            continue
+        w = len(g[0])
+        cols += w
+        shapes.append((ch, g, w))
+    if not shapes:
+        return None
+    cols += gap * (len(shapes) - 1)
+    small = np.zeros((rows, cols), bool)
+    x = 0
+    for ch, g, w in shapes:
+        for r, line in enumerate(g):
+            for c, bit in enumerate(line):
+                if bit == "1":
+                    small[r, x + c] = True
+        x += w + gap
+    big = np.repeat(np.repeat(small, scale, axis=0), scale, axis=1)
+    return big
+
+
+def number_tex(wear: int, text: str, paint_img: np.ndarray, size=(128, 128),
+               red=(176, 42, 30), outline=(96, 22, 16), scale=None):
+    """Номер, «впечённый» в ту же текстуру краски.
+
+    Фон — копия текстуры башни, поэтому панель с номером не выделяется
+    прямоугольником: снаружи цифр рисунок краски совпадает с обечайкой.
+    Цифры крупные, пиксельные (масштаб 9 px), красные с тёмной обводкой.
+    """
+    w, h = size
+    src = np.asarray(paint_img, np.float32)
+    if src.shape[0] != h or src.shape[1] != w:
+        img = np.zeros((h, w, 3), np.float32)
+        for y in range(h):
+            for x in range(w):
+                img[y, x] = src[int(y * src.shape[0] / h), int(x * src.shape[1] / w)]
+    else:
+        img = src.copy()
+
+    if scale is None:  # цифра занимает почти всю высоту панели
+        scale = max(3, int(h * 0.88 / 7))
+    m = digit_mask(text, scale)
+    if m is None:
+        return img
+    mh, mw = m.shape
+    y0 = (h - mh) // 2
+    x0 = (w - mw) // 2
+    pad = max(2, scale // 4)
+    big = np.zeros((h, w), bool)
+    big[y0:y0 + mh, x0:x0 + mw] = m
+    dil = big.copy()
+    for dy in (-pad, 0, pad):
+        for dx in (-pad, 0, pad):
+            if dy == 0 and dx == 0:
+                continue
+            sh = np.zeros_like(big)
+            ys = slice(max(0, y0 + dy), min(h, y0 + dy + mh))
+            xs = slice(max(0, x0 + dx), min(w, x0 + dx + mw))
+            my = slice(ys.start - (y0 + dy), ys.start - (y0 + dy) + (ys.stop - ys.start))
+            mx = slice(xs.start - (x0 + dx), xs.start - (x0 + dx) + (xs.stop - xs.start))
+            if ys.stop > ys.start and xs.stop > xs.start:
+                sh[ys, xs] = m[my, mx]
+            dil |= sh
+    img = mix(img, np.array(outline, np.float32), (dil & ~big).astype(np.float32))
+    img = mix(img, np.array(red, np.float32), big.astype(np.float32))
+
+    # краска цифр стареет вместе с корпусом
+    if wear >= 2:
+        n2 = fbm(h, w, 14, 3, seed=3320 + wear)
+        img = mix(img, np.array(red, np.float32) * 0.80,
+                  big.astype(np.float32) * np.clip((n2 - 0.52) * 2, 0, 1) * 0.55)
+    if wear >= 3:
+        n3 = fbm(h, w, 20, 3, seed=3330 + wear)
+        chipped = big & (n3 > 0.70)
+        img = mix(img, np.array([150, 148, 140], np.float32), chipped.astype(np.float32) * 0.8)
+    return img

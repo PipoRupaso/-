@@ -13,9 +13,9 @@ from __future__ import annotations
 import numpy as np
 
 import texture as T
-from texture import (add_noise, dirt_gradient, fbm, grime, hex_rgb, hazard, mix,
-                     panel_lines, periodic_noise, quantize, rivets, rust_drips,
-                     rust_spots, scratches, streaks_rain, vgrad)
+from texture import (add_noise, digit_mask, dirt_gradient, fbm, grime, hex_rgb,
+                     hazard, mix, number_tex, panel_lines, periodic_noise, quantize,
+                     rivets, rust_drips, rust_spots, scratches, streaks_rain, vgrad)
 
 # --------------------------------------------------------------------------
 #  Палитры красок (ретро, чуть пыльные)
@@ -453,6 +453,10 @@ def build_catalog(wear: int, paint_base: str, paint_second: str, number: str):
         "paint_yellow": _spec(f"paint_yellow_{w}", lambda: paint_tex("yellow", w), 1.0, 0.15, 0.35),
         "paint_black": _spec(f"paint_black_{w}", lambda: paint_tex("black", w), 1.0, 0.15, 0.3),
         "label": _spec(f"label_{number}_{w}", lambda: label_tex(w, number), 1.0, 0.0, 0.3),
+        # номер «впечён» в копию текстуры краски башни (без шва по краю панели)
+        "number": _spec(f"number_{number}_{w}",
+                        lambda: number_tex(w, number, paint_tex(paint_base, w)),
+                        1.0, 0.0, 0.3, cell=128),
         "sign_warn": _spec(f"sign_warn_{w}", lambda: sign_tex(w, "warn"), 0.5, 0.0, 0.35),
         "sign_elec": _spec(f"sign_elec_{w}", lambda: sign_tex(w, "elec"), 0.5, 0.0, 0.35),
         "sign_info": _spec(f"sign_info_{w}", lambda: sign_tex(w, "info"), 0.5, 0.0, 0.35),

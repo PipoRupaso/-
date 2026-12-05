@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-05T18:06:55Z",
+  "generated": "2026-12-05T18:36:57Z",
   "units": "meters",
   "upAxis": "Y",
   "turbines": [
@@ -11,7 +11,7 @@
       "wear": 0,
       "paint": "offwhite",
       "paint2": "offwhite",
-      "number": "NW-3",
+      "number": "1",
       "towerHeight": 30.0,
       "rotorDiameter": 42.0,
       "blades": 3,
@@ -33,8 +33,8 @@
           23.0
         ]
       },
-      "triangles": 10720,
-      "trianglesLod0": 10720,
+      "triangles": 10374,
+      "trianglesLod0": 10374,
       "runtime": {
         "chassisCenter": [
           0.0,
@@ -47,14 +47,14 @@
             "base": [
               0.0,
               0.55,
-              2.3499999999999996
+              -2.3499999999999996
             ],
             "height": 28.9,
             "width": 0.46,
             "face": [
               0.0,
               0.0,
-              1.0
+              -1.0
             ],
             "cage": true,
             "name": "tower_ladder"
@@ -257,7 +257,14 @@
         },
         {
           "name": "label",
-          "texture": "Textures/label_NW-3_0.png",
+          "texture": "Textures/label_1_0.png",
+          "metresPerTile": 1.0,
+          "metallic": 0.0,
+          "smoothness": 0.3
+        },
+        {
+          "name": "number",
+          "texture": "Textures/number_1_0.png",
           "metresPerTile": 1.0,
           "metallic": 0.0,
           "smoothness": 0.3
@@ -304,7 +311,7 @@
           "path": "WTG_01/Static",
           "name": "Static",
           "role": "static",
-          "triangles": 6548,
+          "triangles": 6242,
           "meta": {
             "role": "static"
           }
@@ -376,7 +383,7 @@
           "path": "WTG_01/yaw/rotor/blade_0",
           "name": "blade_0",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -393,7 +400,7 @@
           "path": "WTG_01/yaw/rotor/blade_1",
           "name": "blade_1",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -410,7 +417,7 @@
           "path": "WTG_01/yaw/rotor/blade_2",
           "name": "blade_2",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -422,28 +429,6 @@
           "role": "",
           "triangles": 626,
           "meta": {}
-        },
-        {
-          "path": "WTG_01/gate_n",
-          "name": "gate_n",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
-        },
-        {
-          "path": "WTG_01/gate_s",
-          "name": "gate_s",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
         },
         {
           "path": "WTG_01/tower_door",
@@ -463,11 +448,11 @@
       "id": 2,
       "name": "NW-3 · обкатанная",
       "model": "Models/WTG_02.dae",
-      "notes": "Полгода в работе: лёгкая пыль на кромках, всё обслужено, на площадке появились ящик и бочка.",
+      "notes": "Полгода в работе: лёгкая пыль на кромках, всё обслужено, у входа появился шкаф инструмента.",
       "wear": 1,
       "paint": "offwhite",
       "paint2": "offwhite",
-      "number": "NW-3",
+      "number": "2",
       "towerHeight": 30.0,
       "rotorDiameter": 42.0,
       "blades": 3,
@@ -489,8 +474,8 @@
           23.0
         ]
       },
-      "triangles": 11012,
-      "trianglesLod0": 11012,
+      "triangles": 10430,
+      "trianglesLod0": 10430,
       "runtime": {
         "chassisCenter": [
           0.0,
@@ -503,14 +488,14 @@
             "base": [
               0.0,
               0.55,
-              2.3499999999999996
+              -2.3499999999999996
             ],
             "height": 28.9,
             "width": 0.46,
             "face": [
               0.0,
               0.0,
-              1.0
+              -1.0
             ],
             "cage": true,
             "name": "tower_ladder"
@@ -713,7 +698,14 @@
         },
         {
           "name": "label",
-          "texture": "Textures/label_NW-3_1.png",
+          "texture": "Textures/label_2_1.png",
+          "metresPerTile": 1.0,
+          "metallic": 0.0,
+          "smoothness": 0.3
+        },
+        {
+          "name": "number",
+          "texture": "Textures/number_2_1.png",
           "metresPerTile": 1.0,
           "metallic": 0.0,
           "smoothness": 0.3
@@ -753,14 +745,14 @@
             "rotor_r": 21.0,
             "paint": "offwhite",
             "wear": 1,
-            "notes": "Полгода в работе: лёгкая пыль на кромках, всё обслужено, на площадке появились ящик и бочка."
+            "notes": "Полгода в работе: лёгкая пыль на кромках, всё обслужено, у входа появился шкаф инструмента."
           }
         },
         {
           "path": "WTG_02/Static",
           "name": "Static",
           "role": "static",
-          "triangles": 6840,
+          "triangles": 6298,
           "meta": {
             "role": "static"
           }
@@ -832,7 +824,7 @@
           "path": "WTG_02/yaw/rotor/blade_0",
           "name": "blade_0",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -849,7 +841,7 @@
           "path": "WTG_02/yaw/rotor/blade_1",
           "name": "blade_1",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -866,7 +858,7 @@
           "path": "WTG_02/yaw/rotor/blade_2",
           "name": "blade_2",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -878,28 +870,6 @@
           "role": "",
           "triangles": 626,
           "meta": {}
-        },
-        {
-          "path": "WTG_02/gate_n",
-          "name": "gate_n",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
-        },
-        {
-          "path": "WTG_02/gate_s",
-          "name": "gate_s",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
         },
         {
           "path": "WTG_02/tower_door",
@@ -919,11 +889,11 @@
       "id": 3,
       "name": "NW-3 · на профилактике",
       "model": "Models/WTG_03.dae",
-      "notes": "Идёт регламент: метеомачта, тент у входа, ящик инструмента открыт, лопасти чуть в стороне по шагу.",
+      "notes": "Идёт регламент: машина развёрнута, шаг лопастей другой, на нижней площадке свежие следы работы.",
       "wear": 1,
       "paint": "offwhite",
       "paint2": "offwhite",
-      "number": "NW-3",
+      "number": "3",
       "towerHeight": 30.0,
       "rotorDiameter": 42.0,
       "blades": 3,
@@ -945,8 +915,8 @@
           23.0
         ]
       },
-      "triangles": 11896,
-      "trianglesLod0": 11896,
+      "triangles": 10374,
+      "trianglesLod0": 10374,
       "runtime": {
         "chassisCenter": [
           0.0,
@@ -959,14 +929,14 @@
             "base": [
               0.0,
               0.55,
-              2.3499999999999996
+              -2.3499999999999996
             ],
             "height": 28.9,
             "width": 0.46,
             "face": [
               0.0,
               0.0,
-              1.0
+              -1.0
             ],
             "cage": true,
             "name": "tower_ladder"
@@ -1169,7 +1139,14 @@
         },
         {
           "name": "label",
-          "texture": "Textures/label_NW-3_1.png",
+          "texture": "Textures/label_3_1.png",
+          "metresPerTile": 1.0,
+          "metallic": 0.0,
+          "smoothness": 0.3
+        },
+        {
+          "name": "number",
+          "texture": "Textures/number_3_1.png",
           "metresPerTile": 1.0,
           "metallic": 0.0,
           "smoothness": 0.3
@@ -1209,14 +1186,14 @@
             "rotor_r": 21.0,
             "paint": "offwhite",
             "wear": 1,
-            "notes": "Идёт регламент: метеомачта, тент у входа, ящик инструмента открыт, лопасти чуть в стороне по шагу."
+            "notes": "Идёт регламент: машина развёрнута, шаг лопастей другой, на нижней площадке свежие следы работы."
           }
         },
         {
           "path": "WTG_03/Static",
           "name": "Static",
           "role": "static",
-          "triangles": 7588,
+          "triangles": 6242,
           "meta": {
             "role": "static"
           }
@@ -1288,7 +1265,7 @@
           "path": "WTG_03/yaw/rotor/blade_0",
           "name": "blade_0",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -1305,7 +1282,7 @@
           "path": "WTG_03/yaw/rotor/blade_1",
           "name": "blade_1",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -1322,7 +1299,7 @@
           "path": "WTG_03/yaw/rotor/blade_2",
           "name": "blade_2",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -1334,50 +1311,6 @@
           "role": "",
           "triangles": 626,
           "meta": {}
-        },
-        {
-          "path": "WTG_03/gate_n",
-          "name": "gate_n",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
-        },
-        {
-          "path": "WTG_03/gate_s",
-          "name": "gate_s",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
-        },
-        {
-          "path": "WTG_03/met_vane_rotor",
-          "name": "met_vane_rotor",
-          "role": "spin",
-          "triangles": 28,
-          "meta": {
-            "role": "spin",
-            "axis": "y",
-            "speed": -18.0
-          }
-        },
-        {
-          "path": "WTG_03/met_anemo_rotor",
-          "name": "met_anemo_rotor",
-          "role": "spin",
-          "triangles": 108,
-          "meta": {
-            "role": "spin",
-            "axis": "y",
-            "speed": 40.0
-          }
         },
         {
           "path": "WTG_03/tower_door",
@@ -1397,11 +1330,11 @@
       "id": 4,
       "name": "NW-3 · рабочая",
       "model": "Models/WTG_04.dae",
-      "notes": "Рядовой экземпляр: краска целая, но кромки уже потемнели, на бетоне следы масла и гравийная пыль.",
+      "notes": "Рядовой экземпляр: краска целая, но кромки уже потемнели, на бетоне следы масла.",
       "wear": 1,
       "paint": "offwhite",
       "paint2": "offwhite",
-      "number": "NW-3",
+      "number": "4",
       "towerHeight": 30.0,
       "rotorDiameter": 42.0,
       "blades": 3,
@@ -1423,8 +1356,8 @@
           23.0
         ]
       },
-      "triangles": 11108,
-      "trianglesLod0": 11108,
+      "triangles": 10430,
+      "trianglesLod0": 10430,
       "runtime": {
         "chassisCenter": [
           0.0,
@@ -1437,14 +1370,14 @@
             "base": [
               0.0,
               0.55,
-              2.3499999999999996
+              -2.3499999999999996
             ],
             "height": 28.9,
             "width": 0.46,
             "face": [
               0.0,
               0.0,
-              1.0
+              -1.0
             ],
             "cage": true,
             "name": "tower_ladder"
@@ -1647,7 +1580,14 @@
         },
         {
           "name": "label",
-          "texture": "Textures/label_NW-3_1.png",
+          "texture": "Textures/label_4_1.png",
+          "metresPerTile": 1.0,
+          "metallic": 0.0,
+          "smoothness": 0.3
+        },
+        {
+          "name": "number",
+          "texture": "Textures/number_4_1.png",
           "metresPerTile": 1.0,
           "metallic": 0.0,
           "smoothness": 0.3
@@ -1687,14 +1627,14 @@
             "rotor_r": 21.0,
             "paint": "offwhite",
             "wear": 1,
-            "notes": "Рядовой экземпляр: краска целая, но кромки уже потемнели, на бетоне следы масла и гравийная пыль."
+            "notes": "Рядовой экземпляр: краска целая, но кромки уже потемнели, на бетоне следы масла."
           }
         },
         {
           "path": "WTG_04/Static",
           "name": "Static",
           "role": "static",
-          "triangles": 6936,
+          "triangles": 6298,
           "meta": {
             "role": "static"
           }
@@ -1766,7 +1706,7 @@
           "path": "WTG_04/yaw/rotor/blade_0",
           "name": "blade_0",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -1783,7 +1723,7 @@
           "path": "WTG_04/yaw/rotor/blade_1",
           "name": "blade_1",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -1800,7 +1740,7 @@
           "path": "WTG_04/yaw/rotor/blade_2",
           "name": "blade_2",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -1812,28 +1752,6 @@
           "role": "",
           "triangles": 626,
           "meta": {}
-        },
-        {
-          "path": "WTG_04/gate_n",
-          "name": "gate_n",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
-        },
-        {
-          "path": "WTG_04/gate_s",
-          "name": "gate_s",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
         },
         {
           "path": "WTG_04/tower_door",
@@ -1857,7 +1775,7 @@
       "wear": 2,
       "paint": "offwhite",
       "paint2": "offwhite",
-      "number": "NW-3",
+      "number": "5",
       "towerHeight": 30.0,
       "rotorDiameter": 42.0,
       "blades": 3,
@@ -1879,8 +1797,8 @@
           23.0
         ]
       },
-      "triangles": 10998,
-      "trianglesLod0": 10998,
+      "triangles": 10490,
+      "trianglesLod0": 10490,
       "runtime": {
         "chassisCenter": [
           0.0,
@@ -1893,14 +1811,14 @@
             "base": [
               0.0,
               0.55,
-              2.3499999999999996
+              -2.3499999999999996
             ],
             "height": 28.9,
             "width": 0.46,
             "face": [
               0.0,
               0.0,
-              1.0
+              -1.0
             ],
             "cage": true,
             "name": "tower_ladder"
@@ -2103,7 +2021,14 @@
         },
         {
           "name": "label",
-          "texture": "Textures/label_NW-3_2.png",
+          "texture": "Textures/label_5_2.png",
+          "metresPerTile": 1.0,
+          "metallic": 0.0,
+          "smoothness": 0.3
+        },
+        {
+          "name": "number",
+          "texture": "Textures/number_5_2.png",
           "metresPerTile": 1.0,
           "metallic": 0.0,
           "smoothness": 0.3
@@ -2150,7 +2075,7 @@
           "path": "WTG_05/Static",
           "name": "Static",
           "role": "static",
-          "triangles": 6826,
+          "triangles": 6358,
           "meta": {
             "role": "static"
           }
@@ -2222,7 +2147,7 @@
           "path": "WTG_05/yaw/rotor/blade_0",
           "name": "blade_0",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -2239,7 +2164,7 @@
           "path": "WTG_05/yaw/rotor/blade_1",
           "name": "blade_1",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -2256,7 +2181,7 @@
           "path": "WTG_05/yaw/rotor/blade_2",
           "name": "blade_2",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -2268,28 +2193,6 @@
           "role": "",
           "triangles": 626,
           "meta": {}
-        },
-        {
-          "path": "WTG_05/gate_n",
-          "name": "gate_n",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
-        },
-        {
-          "path": "WTG_05/gate_s",
-          "name": "gate_s",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
         },
         {
           "path": "WTG_05/tower_door",
@@ -2309,11 +2212,11 @@
       "id": 6,
       "name": "NW-3 · с подтёками",
       "model": "Models/WTG_06.dae",
-      "notes": "Дожди оставили подтёки по башне, клёпки потемнели, но металл цел.",
+      "notes": "Дожди оставили подтёки по башне, клёпки потемнели, но металл цел; у фундамента стоит лужа.",
       "wear": 2,
       "paint": "offwhite",
       "paint2": "offwhite",
-      "number": "NW-3",
+      "number": "6",
       "towerHeight": 30.0,
       "rotorDiameter": 42.0,
       "blades": 3,
@@ -2335,8 +2238,8 @@
           27.055
         ]
       },
-      "triangles": 11111,
-      "trianglesLod0": 11111,
+      "triangles": 10435,
+      "trianglesLod0": 10435,
       "runtime": {
         "chassisCenter": [
           0.0,
@@ -2349,14 +2252,14 @@
             "base": [
               0.0,
               0.55,
-              2.3499999999999996
+              -2.3499999999999996
             ],
             "height": 28.9,
             "width": 0.46,
             "face": [
               0.0,
               0.0,
-              1.0
+              -1.0
             ],
             "cage": true,
             "name": "tower_ladder"
@@ -2559,7 +2462,14 @@
         },
         {
           "name": "label",
-          "texture": "Textures/label_NW-3_2.png",
+          "texture": "Textures/label_6_2.png",
+          "metresPerTile": 1.0,
+          "metallic": 0.0,
+          "smoothness": 0.3
+        },
+        {
+          "name": "number",
+          "texture": "Textures/number_6_2.png",
           "metresPerTile": 1.0,
           "metallic": 0.0,
           "smoothness": 0.3
@@ -2599,14 +2509,14 @@
             "rotor_r": 21.0,
             "paint": "offwhite",
             "wear": 2,
-            "notes": "Дожди оставили подтёки по башне, клёпки потемнели, но металл цел."
+            "notes": "Дожди оставили подтёки по башне, клёпки потемнели, но металл цел; у фундамента стоит лужа."
           }
         },
         {
           "path": "WTG_06/Static",
           "name": "Static",
           "role": "static",
-          "triangles": 6939,
+          "triangles": 6303,
           "meta": {
             "role": "static"
           }
@@ -2678,7 +2588,7 @@
           "path": "WTG_06/yaw/rotor/blade_0",
           "name": "blade_0",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -2695,7 +2605,7 @@
           "path": "WTG_06/yaw/rotor/blade_1",
           "name": "blade_1",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -2712,7 +2622,7 @@
           "path": "WTG_06/yaw/rotor/blade_2",
           "name": "blade_2",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -2724,28 +2634,6 @@
           "role": "",
           "triangles": 626,
           "meta": {}
-        },
-        {
-          "path": "WTG_06/gate_n",
-          "name": "gate_n",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
-        },
-        {
-          "path": "WTG_06/gate_s",
-          "name": "gate_s",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
         },
         {
           "path": "WTG_06/tower_door",
@@ -2765,11 +2653,11 @@
       "id": 7,
       "name": "NW-3 · запущенная",
       "model": "Models/WTG_07.dae",
-      "notes": "Обслуживают редко: тент, бочки, запасная лопасть на козлах, грязь по низу башни.",
+      "notes": "Обслуживают редко: грязь по низу башни, трава у бетона, вода в лотке.",
       "wear": 3,
       "paint": "offwhite",
       "paint2": "offwhite",
-      "number": "NW-3",
+      "number": "7",
       "towerHeight": 30.0,
       "rotorDiameter": 42.0,
       "blades": 3,
@@ -2791,8 +2679,8 @@
           25.011
         ]
       },
-      "triangles": 11931,
-      "trianglesLod0": 11931,
+      "triangles": 10495,
+      "trianglesLod0": 10495,
       "runtime": {
         "chassisCenter": [
           0.0,
@@ -2805,14 +2693,14 @@
             "base": [
               0.0,
               0.55,
-              2.3499999999999996
+              -2.3499999999999996
             ],
             "height": 28.9,
             "width": 0.46,
             "face": [
               0.0,
               0.0,
-              1.0
+              -1.0
             ],
             "cage": true,
             "name": "tower_ladder"
@@ -3015,7 +2903,14 @@
         },
         {
           "name": "label",
-          "texture": "Textures/label_NW-3_3.png",
+          "texture": "Textures/label_7_3.png",
+          "metresPerTile": 1.0,
+          "metallic": 0.0,
+          "smoothness": 0.3
+        },
+        {
+          "name": "number",
+          "texture": "Textures/number_7_3.png",
           "metresPerTile": 1.0,
           "metallic": 0.0,
           "smoothness": 0.3
@@ -3055,14 +2950,14 @@
             "rotor_r": 21.0,
             "paint": "offwhite",
             "wear": 3,
-            "notes": "Обслуживают редко: тент, бочки, запасная лопасть на козлах, грязь по низу башни."
+            "notes": "Обслуживают редко: грязь по низу башни, трава у бетона, вода в лотке."
           }
         },
         {
           "path": "WTG_07/Static",
           "name": "Static",
           "role": "static",
-          "triangles": 7623,
+          "triangles": 6363,
           "meta": {
             "role": "static"
           }
@@ -3134,7 +3029,7 @@
           "path": "WTG_07/yaw/rotor/blade_0",
           "name": "blade_0",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -3151,7 +3046,7 @@
           "path": "WTG_07/yaw/rotor/blade_1",
           "name": "blade_1",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -3168,7 +3063,7 @@
           "path": "WTG_07/yaw/rotor/blade_2",
           "name": "blade_2",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -3180,50 +3075,6 @@
           "role": "",
           "triangles": 626,
           "meta": {}
-        },
-        {
-          "path": "WTG_07/gate_n",
-          "name": "gate_n",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
-        },
-        {
-          "path": "WTG_07/gate_s",
-          "name": "gate_s",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
-        },
-        {
-          "path": "WTG_07/met_vane_rotor",
-          "name": "met_vane_rotor",
-          "role": "spin",
-          "triangles": 28,
-          "meta": {
-            "role": "spin",
-            "axis": "y",
-            "speed": -18.0
-          }
-        },
-        {
-          "path": "WTG_07/met_anemo_rotor",
-          "name": "met_anemo_rotor",
-          "role": "spin",
-          "triangles": 108,
-          "meta": {
-            "role": "spin",
-            "axis": "y",
-            "speed": 40.0
-          }
         },
         {
           "path": "WTG_07/tower_door",
@@ -3243,11 +3094,11 @@
       "id": 8,
       "name": "NW-3 · требует ремонта",
       "model": "Models/WTG_08.dae",
-      "notes": "Самый уставший: потемневшая краска, задиры на комлях, мусор у фундамента. Форма и окрас — те же.",
+      "notes": "Самый уставший: потемневшая краска, задиры на комлях, грязь и вода у фундамента. Форма и окрас — те же.",
       "wear": 3,
       "paint": "offwhite",
       "paint2": "offwhite",
-      "number": "NW-3",
+      "number": "8",
       "towerHeight": 30.0,
       "rotorDiameter": 42.0,
       "blades": 3,
@@ -3269,8 +3120,8 @@
           28.539
         ]
       },
-      "triangles": 12039,
-      "trianglesLod0": 12039,
+      "triangles": 10495,
+      "trianglesLod0": 10495,
       "runtime": {
         "chassisCenter": [
           0.0,
@@ -3283,14 +3134,14 @@
             "base": [
               0.0,
               0.55,
-              2.3499999999999996
+              -2.3499999999999996
             ],
             "height": 28.9,
             "width": 0.46,
             "face": [
               0.0,
               0.0,
-              1.0
+              -1.0
             ],
             "cage": true,
             "name": "tower_ladder"
@@ -3493,7 +3344,14 @@
         },
         {
           "name": "label",
-          "texture": "Textures/label_NW-3_3.png",
+          "texture": "Textures/label_8_3.png",
+          "metresPerTile": 1.0,
+          "metallic": 0.0,
+          "smoothness": 0.3
+        },
+        {
+          "name": "number",
+          "texture": "Textures/number_8_3.png",
           "metresPerTile": 1.0,
           "metallic": 0.0,
           "smoothness": 0.3
@@ -3533,14 +3391,14 @@
             "rotor_r": 21.0,
             "paint": "offwhite",
             "wear": 3,
-            "notes": "Самый уставший: потемневшая краска, задиры на комлях, мусор у фундамента. Форма и окрас — те же."
+            "notes": "Самый уставший: потемневшая краска, задиры на комлях, грязь и вода у фундамента. Форма и окрас — те же."
           }
         },
         {
           "path": "WTG_08/Static",
           "name": "Static",
           "role": "static",
-          "triangles": 7731,
+          "triangles": 6363,
           "meta": {
             "role": "static"
           }
@@ -3612,7 +3470,7 @@
           "path": "WTG_08/yaw/rotor/blade_0",
           "name": "blade_0",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -3629,7 +3487,7 @@
           "path": "WTG_08/yaw/rotor/blade_1",
           "name": "blade_1",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -3646,7 +3504,7 @@
           "path": "WTG_08/yaw/rotor/blade_2",
           "name": "blade_2",
           "role": "pitch",
-          "triangles": 216,
+          "triangles": 252,
           "meta": {
             "role": "pitch",
             "pitch": 3.0
@@ -3658,50 +3516,6 @@
           "role": "",
           "triangles": 626,
           "meta": {}
-        },
-        {
-          "path": "WTG_08/gate_n",
-          "name": "gate_n",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
-        },
-        {
-          "path": "WTG_08/gate_s",
-          "name": "gate_s",
-          "role": "door",
-          "triangles": 74,
-          "meta": {
-            "role": "door",
-            "open_angle": 100.0,
-            "axis": "y"
-          }
-        },
-        {
-          "path": "WTG_08/met_vane_rotor",
-          "name": "met_vane_rotor",
-          "role": "spin",
-          "triangles": 28,
-          "meta": {
-            "role": "spin",
-            "axis": "y",
-            "speed": -18.0
-          }
-        },
-        {
-          "path": "WTG_08/met_anemo_rotor",
-          "name": "met_anemo_rotor",
-          "role": "spin",
-          "triangles": 108,
-          "meta": {
-            "role": "spin",
-            "axis": "y",
-            "speed": 40.0
-          }
         },
         {
           "path": "WTG_08/tower_door",

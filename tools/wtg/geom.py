@@ -709,3 +709,29 @@ def beam_between(part: Part, a: Vec3, b: Vec3, w: float, h: float,
                   (0, 0), (w, 0), (w, h), (0, h))
     part.add_quad(ring_b[0], ring_b[3], ring_b[2], ring_b[1],
                   (0, 0), (h, 0), (h, w), (0, w))
+
+
+def curved_panel(part: Part, y0: float, y1: float, radius: float, a0: float,
+                 a1: float, segments: int = 8, uv_u=(0.0, 1.0), uv_v=(0.0, 1.0),
+                 radius1: float | None = None):
+    """Панель по дуге конуса (номер/надпись на обечайке башни).
+
+    radius — радиус на y0, radius1 — на y1 (по умолчанию равен radius).
+    Панель повторяет наклон обечайки, поэтому не прорезает корпус и не
+    «выпирает» плоским прямоугольником.
+    """
+    if radius1 is None:
+        radius1 = radius
+    for i in range(segments):
+        t0 = i / segments
+        t1 = (i + 1) / segments
+        aa0 = a0 + (a1 - a0) * t0
+        aa1 = a0 + (a1 - a0) * t1
+        p0 = (math.cos(aa0) * radius, y0, math.sin(aa0) * radius)
+        p1 = (math.cos(aa1) * radius, y0, math.sin(aa1) * radius)
+        p2 = (math.cos(aa1) * radius1, y1, math.sin(aa1) * radius1)
+        p3 = (math.cos(aa0) * radius1, y1, math.sin(aa0) * radius1)
+        u0 = uv_u[0] + (uv_u[1] - uv_u[0]) * t0
+        u1 = uv_u[0] + (uv_u[1] - uv_u[0]) * t1
+        part.add_quad(p0, p1, p2, p3,
+                      (u0, uv_v[0]), (u1, uv_v[0]), (u1, uv_v[1]), (u0, uv_v[1]))

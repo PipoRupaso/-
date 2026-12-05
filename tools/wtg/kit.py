@@ -64,22 +64,25 @@ def ladder(node: Node, mat: str, base: tuple[float, float, float],
 
     if cage:
         cage_part = node.part(name + "_cage", mat)
-        back = vmul(f, -0.02)
-        ring_center = vadd(base, vmul(up, 0))
-        # продольные прутки обруча
-        nbars = 4
-        for k in range(nbars):
-            a = -math.pi * 0.62 + math.pi * 1.24 * k / (nbars - 1)
-            off = vadd(vmul(right, math.cos(a) * 0.38), vmul(f, 0.30 + math.sin(a) * 0.10))
-            a0 = vadd(vadd(base, vmul(up, cage_from)), off)
-            a1 = vadd(vadd(base, vmul(up, height)), off)
+        # обруч — полукольцо вокруг лестницы: в горизонтальной плоскости,
+        # от тетивы к тетиве через «спину» (в сторону facing)
+        cr = 0.38
+
+        def ring_pt(t, y):
+            return (vadd(vadd(vadd(base, vmul(up, y)),
+                              vmul(right, math.cos(t) * cr)),
+                         vmul(f, math.sin(t) * cr)))
+
+        # продольные прутки (вдоль полукольца)
+        for ang in (math.radians(25), math.radians(90), math.radians(155)):
+            a0 = ring_pt(ang, cage_from)
+            a1 = ring_pt(ang, height)
             tube(cage_part, [a0, a1], 0.014, sides=3, caps=False)
-        # кольца
+        # полукольца через 1.05 м
         y = cage_from
         while y <= height + 1e-4:
-            c = vadd(vadd(base, vmul(up, y)), vmul(f, 0.30))
-            torus_arc(cage_part, c, 0.38, 0.016, axis=(0, 0, 1), segments=9, sides=3,
-                      a0=math.pi * 0.0, a1=math.pi * 1.0)
+            pts = [ring_pt(math.pi * k / 8, y) for k in range(9)]
+            tube(cage_part, pts, 0.016, sides=3, caps=False)
             y += 1.05
     return p
 
@@ -277,8 +280,9 @@ def door(node: Node, mat_leaf: str, mat_frame: str, center, size, normal=(0, 0, 
         cylinder(hp, (hx, -h * 0.05, 0.06), (0, 0, 1), 0.03, 0.022, 0.12, 6)
     if sign_mat:
         sp = dn.part(name + "_sign", sign_mat)
-        quad(sp, (-0.10, h * 0.18, 0.061), (0.10, h * 0.18, 0.061),
-             (0.10, -h * 0.10, 0.061), (-0.10, -h * 0.10, 0.061))
+        cx0 = w * 0.5 if hinge_left else -w * 0.5   # по центру створки
+        quad(sp, (cx0 - 0.10, h * 0.15, 0.041), (cx0 + 0.10, h * 0.15, 0.041),
+             (cx0 + 0.10, h * 0.15 - 0.28, 0.041), (cx0 - 0.10, h * 0.15 - 0.28, 0.041))
     return dn
 
 
