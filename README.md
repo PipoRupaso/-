@@ -38,7 +38,8 @@ tools/wtg/                     генератор (Python 3 + numpy + Pillow)
   gallery.py                   рендер деталей и листа текстур
 
 web/                           интерактивное превью в браузере (Three.js)
-docs/preview/                  рендеры: обзор, детали, лист текстур
+docs/preview/                  рендеры: обзор, 8 состояний, детали, лист текстур
+docs/WTG-Park-NW3.docx         документ с рендерами (описание, состояния, узлы)
 ```
 
 ---
@@ -185,6 +186,7 @@ pip install numpy pillow          # зависимости генератора
 python3 tools/wtg/build.py        # всё: текстуры, .dae, манифест, превью
 python3 tools/wtg/build.py --only 5          # только пятую машину
 python3 tools/wtg/gallery.py      # рендеры деталей и листа текстур
+python3 tools/wtg/docbuild.py     # документ docs/WTG-Park-NW3.docx с рендерами
 cd web && npm install && npm run build       # пересборка превью-бандла
 ```
 
