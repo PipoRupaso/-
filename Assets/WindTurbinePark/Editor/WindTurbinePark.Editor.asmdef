@@ -1,0 +1,14 @@
+{
+    "name": "WindTurbinePark.Editor",
+    "rootNamespace": "WindTurbinePark.EditorTools",
+    "references": ["WindTurbinePark"],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

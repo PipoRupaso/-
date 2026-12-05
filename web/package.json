@@ -1,0 +1,17 @@
+{
+  "name": "wtg-park-preview",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Интерактивное превью парка ВЭУ: ходьба, лазание по лестницам, осмотр деталей",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=iife --target=es2020 --outfile=dist/preview.js",
+    "serve": "python3 -m http.server 8080 --bind 0.0.0.0 --directory .."
+  },
+  "dependencies": {
+    "three": "0.160.1"
+  },
+  "devDependencies": {
+    "@xmldom/xmldom": "^0.9.12",
+    "esbuild": "0.20.2"
+  }
+}
