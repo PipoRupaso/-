@@ -226,10 +226,10 @@ def render_previews(infos):
             matmap[k] = {"tex": name, "mpt": val["mpt"]}
             if name not in teximgs:
                 teximgs[name] = T.quantize(val["gen"]())
-        dist = v.rotor_r * 2.9 + 12
-        eye = (dist * 0.55, v.tower_h * 0.62, dist * 0.85)
-        target = (0, v.tower_h * 0.52, 0)
-        cam = PV.Camera(eye, target, fov=45, w=900, h=720)
+        dist = v.rotor_r * 2.45 + 9
+        eye = (dist * 0.50, v.tower_h * 0.55, dist * 0.86)
+        target = (0, v.tower_h * 0.47, 0)
+        cam = PV.Camera(eye, target, fov=47, w=820, h=760)
         img = PV.render(root, matmap, teximgs, cam, bg=None,
                         fog=(168, 172, 166), fog_start=v.tower_h * 2.2,
                         fog_end=v.tower_h * 9.0, ssao=True)

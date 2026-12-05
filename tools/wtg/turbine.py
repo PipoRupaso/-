@@ -72,6 +72,7 @@ class Variant:
     nacelle_kind: str = "can"       # can | boxy | short | long
     serrations: bool = False
     tip_fins: bool = False
+    tarp_scene: bool = False        # тент/навес у входа (профилактика)
     notes: str = ""
     rotor_phase: float = 90.0      # угол ротора в кадре (град)
     yaw_deg: float = 0.0           # начальный поворот гондолы
@@ -359,6 +360,12 @@ def build_tower(node: Node, v: Variant):
                  18, cap_bottom=True, cap_top=True)
         bolt_ring(node.part("tower_bolts", "steel_dark"), (0, yy + 0.06, 0),
                   (0, 1, 0), rr + 0.03, 14, 0.03, 0.045, 4)
+    # единая акцентная полоса парка: тонкий красный пояс у основания
+    acc = node.part("tower_accent_band", "paint_red")
+    for (yb, hh) in ((3.05, 0.26), (4.55, 0.12)):
+        rb = r0 + (r1 - r0) * (yb / H) ** 0.92
+        cylinder(acc, (0, yb, 0), (0, 1, 0), rb + 0.006, rb + 0.004, hh, 18,
+                 cap_bottom=False, cap_top=False)
     # декоративные горизонтальные швы (тонкие полосы)
     band = node.part("tower_bands", "galv_fine")
     for s_i in range(1, n):
@@ -616,6 +623,33 @@ def build_base(node: Node, v: Variant):
             box(node.part("xformer_fins", "steel_dark"),
                 (r0 + 4.9, 0.55 + i * 0.12, -0.58), (0.75, 0.05, 0.10))
         box(node.part("xformer_top", "galv"), (r0 + 4.9, 1.30, 0.0), (0.9, 0.06, 1.05))
+
+    # временный навес/тент у входа (профилактика)
+    if v.tarp_scene:
+        tp = node.part("site_tent", "tarp")
+        # каркас
+        fr = node.part("site_tent_frame", "galv_fine")
+        for sx in (-1.1, 1.1):
+            for zz in (0.6, 2.9):
+                tube(fr, [(sx, 0.0, side * (r0 + zz)), (sx, 2.1, side * (r0 + zz))],
+                     0.026, sides=4, caps=False)
+        tube(fr, [(-1.1, 2.1, side * (r0 + 0.6)), (1.1, 2.1, side * (r0 + 0.6))],
+             0.024, sides=4, caps=False)
+        tube(fr, [(-1.1, 2.1, side * (r0 + 2.9)), (1.1, 2.1, side * (r0 + 2.9))],
+             0.024, sides=4, caps=False)
+        # полотно: две ската
+        quad(tp, (-1.2, 2.10, side * (r0 + 0.55)), (1.2, 2.10, side * (r0 + 0.55)),
+             (1.2, 2.10, side * (r0 + 2.95)), (-1.2, 2.10, side * (r0 + 2.95)),
+             uv_scale=0.6)
+        quad(tp, (-1.2, 2.10, side * (r0 + 0.55)), (-1.2, 1.55, side * (r0 + 0.55)),
+             (-1.2, 1.55, side * (r0 + 2.95)), (-1.2, 2.10, side * (r0 + 2.95)),
+             uv_scale=0.6)
+        quad(tp, (1.2, 2.10, side * (r0 + 0.55)), (1.2, 1.55, side * (r0 + 0.55)),
+             (1.2, 1.55, side * (r0 + 2.95)), (1.2, 2.10, side * (r0 + 2.95)),
+             uv_scale=0.6)
+        # ящик с инструментом под навесом
+        box(node.part("site_crate", "wood"),
+            (0.75, 0.32, side * (r0 + 2.2)), (0.7, 0.6, 0.5))
 
     # наземный люк кабельного ввода
     if v.has_ground_hatch:

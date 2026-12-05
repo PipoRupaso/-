@@ -203,7 +203,7 @@ function select(i) {
   hud("hud-name", `${e.info.id}. ${e.info.name}`);
   hud("hud-height", `${e.info.towerHeight} м`);
   hud("hud-rotor", `${e.info.rotorDiameter} м · ${e.info.blades} лоп.`);
-  hud("hud-wear", ["новьё", "обслуживается", "потёрта", "убита"][e.info.wear] + ` (${e.info.wear}/3)`);
+  hud("hud-wear", ["новая", "обкатана", "потёрта", "пора красить"][e.info.wear] + ` (${e.info.wear}/3)`);
   hud("hud-tris", e.info.triangles.toLocaleString("ru-RU"));
 }
 

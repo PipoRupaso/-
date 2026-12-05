@@ -23806,7 +23806,7 @@
     hud("hud-name", `${e.info.id}. ${e.info.name}`);
     hud("hud-height", `${e.info.towerHeight} \u043C`);
     hud("hud-rotor", `${e.info.rotorDiameter} \u043C \xB7 ${e.info.blades} \u043B\u043E\u043F.`);
-    hud("hud-wear", ["\u043D\u043E\u0432\u044C\u0451", "\u043E\u0431\u0441\u043B\u0443\u0436\u0438\u0432\u0430\u0435\u0442\u0441\u044F", "\u043F\u043E\u0442\u0451\u0440\u0442\u0430", "\u0443\u0431\u0438\u0442\u0430"][e.info.wear] + ` (${e.info.wear}/3)`);
+    hud("hud-wear", ["\u043D\u043E\u0432\u0430\u044F", "\u043E\u0431\u043A\u0430\u0442\u0430\u043D\u0430", "\u043F\u043E\u0442\u0451\u0440\u0442\u0430", "\u043F\u043E\u0440\u0430 \u043A\u0440\u0430\u0441\u0438\u0442\u044C"][e.info.wear] + ` (${e.info.wear}/3)`);
     hud("hud-tris", e.info.triangles.toLocaleString("ru-RU"));
   }
   addEventListener("keydown", (e) => {

@@ -21,17 +21,44 @@ from texture import (add_noise, dirt_gradient, fbm, grime, hex_rgb, hazard, mix,
 #  Палитры красок (ретро, чуть пыльные)
 # --------------------------------------------------------------------------
 PAINT = {
-    "offwhite": ("#cfccc0", "#9d9a8e", "#6d6a60"),
-    "grey": ("#b3b7b2", "#878c88", "#5c605c"),
-    "green": ("#7f8b6a", "#5c664d", "#3f4736"),
-    "blue": ("#6f8b9c", "#51697a", "#374a57"),
-    "red": ("#9c5346", "#703a31", "#4d2721"),
-    "yellow": ("#c6a63a", "#96802c", "#6b5a20"),
-    "orange": ("#b97a3c", "#8d5a2c", "#65401f"),
-    "black": ("#4a4d4f", "#35383a", "#232526"),
-    "teal": ("#5f8c88", "#456764", "#2e4644"),
-    "lime": ("#a8b04a", "#7d8337", "#585c26"),
+    # светло-серый корпус парка NW-3 (новый -> выгоревший)
+    "offwhite": ("#dcdad2", "#c2c0b6", "#9d9a8e"),
+    "grey": ("#c3c8c6", "#a3aaa8", "#7d8482"),
+    "green": ("#9aa687", "#7d8a6c", "#5e6a50"),
+    "blue": ("#8ba4b4", "#6c8494", "#4e6474"),
+    "red": ("#b56456", "#93483d", "#6d342c"),
+    "yellow": ("#d9bd52", "#b39b3c", "#8a772c"),
+    "orange": ("#c98d4d", "#a56f38", "#7d5428"),
+    "black": ("#5c6062", "#474b4d", "#303335"),
+    "teal": ("#7ba6a2", "#5f8582", "#456463"),
+    "lime": ("#b6bd62", "#939a4b", "#6d7237"),
 }
+# тонкая акцентная полоса (одинаковая на всех машинах парка)
+ACCENT = "#a8503f"
+
+
+# --------------------------------------------------------------------------
+#  Износ: единая шкала «свежести» 0..3
+#  0 — только с завода, 1 — обкатана, 2 — потёрта, 3 — пора красить
+# --------------------------------------------------------------------------
+def wtab(wear: int, v0=0.0, v1=0.5, v2=1.0, v3=1.6):
+    return (v0, v1, v2, v3)[max(0, min(3, int(wear)))]
+
+
+def streak_amt(wear):
+    return wtab(wear, 0.0, 0.10, 0.20, 0.30)
+
+
+def rust_amt(wear):
+    return wtab(wear, 0.0, 0.12, 0.34, 0.58)
+
+
+def scuff_amt(wear):
+    return wtab(wear, 0.0, 0.12, 0.26, 0.42)
+
+
+def grime_amt(wear):
+    return wtab(wear, 0.0, 0.12, 0.24, 0.38)
 
 
 def paint_tex(base: str, wear: int, kind: str = "steel"):
@@ -43,7 +70,7 @@ def paint_tex(base: str, wear: int, kind: str = "steel"):
     n = fbm(128, 128, 3, 4, seed=int(r.integers(0, 999)))
     img = mix(img, np.broadcast_to(mid, img.shape).copy(), np.clip(n - 0.35, 0, 1) * 0.55)
     # вертикальные потёки грязи
-    img = streaks_rain(img, 0.10 + 0.07 * wear, seed=71 + wear, length=1.0)
+    img = streaks_rain(img, streak_amt(wear), seed=71 + wear, length=0.85)
     if kind == "steel":
         # сварные швы панелей обечайки
         img = panel_lines(img, spacing=64, thickness=1, color=(52, 52, 48),
@@ -53,13 +80,19 @@ def paint_tex(base: str, wear: int, kind: str = "steel"):
         img = rivets(img, spacing=32, r=1, color=(58, 58, 54), amount=0.28,
                      offset=16, y_offset=44)
         # мелкая сыпь и сколы до металла
-        img = scratches(img, 0.05 + 0.10 * wear, seed=13 + wear, color=lo * 1.4,
-                        length=14, count=18 + 16 * wear)
-        img = rust_spots(img, 0.18 + 0.22 * wear, seed=5 + wear, threshold=0.62,
-                         freq=7)
-        img = dirt_gradient(img, 0.10 + 0.16 * wear, color=(70, 62, 50),
-                            invert=True, seed=3 + wear, power=0.6)
-    img = add_noise(img, 5.0, seed=9 + wear)
+        img = scratches(img, scuff_amt(wear) * 0.55, seed=13 + wear, color=lo * 1.25,
+                        length=12, count=8 + 14 * wear)
+        # ржавчина только у потёртых (2+) и то аккуратно: точки по клёпкам
+        if wear >= 1:
+            img = rust_spots(img, rust_amt(wear), seed=5 + wear, threshold=0.66,
+                             freq=8, color=(140, 104, 74), color2=(166, 128, 92))
+        img = dirt_gradient(img, grime_amt(wear), color=(112, 104, 88),
+                            invert=True, seed=3 + wear, power=0.55)
+    if kind == "band":
+        # тонкая акцентная полоса вдоль обечайки (одна и та же на всех)
+        img = T.hazard_bar(img, 60, 68) if False else img
+        img = mix(img, hex_rgb(ACCENT), 0.0)
+    img = add_noise(img, 4.0, seed=9 + wear)
     return img
 
 
@@ -72,13 +105,22 @@ def blade_tex(wear: int):
     img = mix(img, np.array([166, 164, 152], np.float32), np.clip(n - 0.45, 0, 1) * 0.5)
     # потёртости у кромки (по кромке идёт полоса износа)
     n2 = fbm(128, 128, 12, 3, seed=33)
-    img = mix(img, np.array([150, 148, 138], np.float32), np.clip((n2 - 0.55) * 2.5, 0, 1) * (0.25 + 0.25 * wear))
+    img = mix(img, np.array([178, 176, 166], np.float32),
+              np.clip((n2 - 0.62) * 2.5, 0, 1) * (0.10 + 0.10 * wear))
+    if wear >= 1:
+        img = rust_drips(img, 0.10 + 0.10 * wear, seed=44, color=(158, 150, 132),
+                         length=0.55)
+        # тёмная полоса по передней кромке (пыль и микроабразив)
+        img = mix(img, np.array([170, 168, 158], np.float32),
+                  (0.10 + 0.12 * wear))
     if wear >= 2:
-        img = rust_drips(img, 0.10 + 0.06 * wear, seed=44, color=(120, 104, 78), length=0.5)
+        img = mix(img, np.array([134, 134, 114], np.float32),
+                  np.clip((fbm(128, 128, 7, 4, seed=55) - 0.60) * 2.5, 0, 1) * 0.45)
     if wear >= 3:
-        img = mix(img, np.array([96, 104, 82], np.float32),
-                  np.clip((fbm(128, 128, 7, 4, seed=55) - 0.60) * 3, 0, 1) * 0.6)  # биоплёнка
-    img = scratches(img, 0.06 + 0.05 * wear, seed=66, color=(240, 238, 230), length=20, count=30)
+        img = mix(img, np.array([108, 112, 96], np.float32),
+                  np.clip((fbm(128, 128, 5, 3, seed=57) - 0.55) * 2.2, 0, 1) * 0.5)
+    img = scratches(img, 0.03 + 0.03 * wear, seed=66, color=(246, 244, 238),
+                    length=16, count=12 + 8 * wear)
     return add_noise(img, 4.0, seed=7)
 
 
@@ -94,7 +136,7 @@ def grass_tex(wear: int):
     blades = periodic_noise(s, s, 40, 2121, smooth=False)
     img = img * (0.90 + 0.20 * blades[..., None])
     if wear >= 2:
-        img = mix(img, np.array([132, 128, 104], np.float32), 0.10 * wear)
+        img = mix(img, np.array([140, 134, 106], np.float32), 0.05 * wear)
     return add_noise(img, 6.0, seed=27)
 
 
@@ -106,9 +148,9 @@ def concrete_tex(wear: int):
     # мелкий заполнитель
     sp = periodic_noise(128, 128, 96, 202, smooth=False)
     img = img * (0.92 + 0.16 * sp[..., None])
-    img = rust_drips(img, 0.06 + 0.08 * wear, seed=131, color=(112, 78, 52), length=0.8)
+    img = rust_drips(img, 0.04 + 0.09 * wear, seed=131, color=(126, 104, 84), length=0.8)
     img = mix(img, np.array([92, 100, 66], np.float32),
-              np.clip((fbm(128, 128, 6, 3, seed=141) - 0.55) * 3, 0, 1) * (0.15 + 0.2 * wear))
+              np.clip((fbm(128, 128, 6, 3, seed=141) - 0.55) * 3, 0, 1) * (0.04 + 0.22 * wear))
     return add_noise(img, 5.0, seed=11)
 
 
@@ -119,10 +161,11 @@ def apron_tex(wear: int):
     T.panel_lines(img, spacing=64, thickness=2, color=(82, 78, 70), amount=0.55,
                   axis="both", offset=0)
     n = fbm(h, w, 9, 4, seed=2211)
-    img = mix(img, np.array([58, 54, 48], np.float32), np.clip((n - 0.63) * 4, 0, 1) * 0.55)
+    img = mix(img, np.array([88, 84, 74], np.float32),
+              np.clip((n - 0.64) * 4, 0, 1) * (0.12 + 0.22 * wear))
     # трещины
     r = T.rng(2221)
-    for _ in range(3 + wear):
+    for _ in range(1 + wear):
         x = int(r.integers(4, w - 4))
         y = int(r.integers(4, h - 4))
         for k in range(20):
@@ -141,10 +184,11 @@ def galv_tex(wear: int, cell_size=128, mpt_hint=None):
     img = mix(img, np.array([200, 204, 206], np.float32), np.clip((n - 0.5) * 2.2, 0, 1) * 0.5)
     n2 = periodic_noise(cell_size, cell_size, 20, 302, smooth=False)
     img = img * (0.94 + 0.10 * n2[..., None])
-    img = rust_spots(img, 0.12 + 0.18 * wear, seed=311 + wear, threshold=0.66, freq=9,
-                     color=(128, 76, 40), color2=(150, 96, 52))
-    img = scratches(img, 0.05, seed=321, color=(214, 218, 220), length=18, count=24)
-    img = dirt_gradient(img, 0.06 + 0.08 * wear, color=(80, 74, 62), invert=True, seed=331)
+    img = rust_spots(img, rust_amt(wear) * 0.75, seed=311 + wear, threshold=0.68, freq=10,
+                     color=(148, 106, 70), color2=(168, 126, 84))
+    img = scratches(img, 0.03, seed=321, color=(224, 228, 230), length=16, count=16)
+    img = dirt_gradient(img, grime_amt(wear) * 0.55, color=(104, 100, 88),
+                        invert=True, seed=331)
     return add_noise(img, 4.0, seed=12)
 
 
@@ -163,8 +207,8 @@ def grate_tex(wear: int):
     img[rib] = np.array([140, 144, 146], np.float32)
     edge = (np.abs(hx) + np.abs(hy) >= 5) & (np.abs(hx) + np.abs(hy) < 7)
     img[edge] = np.array([150, 154, 156], np.float32)
-    img = rust_spots(img, 0.10 + 0.20 * wear, seed=401 + wear, threshold=0.60, freq=8)
-    img = grime(img, 0.10 + 0.12 * wear, seed=411)
+    img = rust_spots(img, rust_amt(wear) * 0.7, seed=401 + wear, threshold=0.66, freq=9)
+    img = grime(img, grime_amt(wear) * 0.7, seed=411)
     return add_noise(img, 5.0, seed=14)
 
 
@@ -173,7 +217,7 @@ def grating_rail_tex(wear: int):
     s = 64
     img = vgrad((s, s), np.array([176, 180, 182], np.float32),
                 np.array([128, 132, 134], np.float32), 1.0)
-    img = rust_spots(img, 0.10 + 0.20 * wear, seed=501 + wear, threshold=0.62, freq=10)
+    img = rust_spots(img, rust_amt(wear) * 0.6, seed=501 + wear, threshold=0.70, freq=10)
     return add_noise(img, 5.0, seed=15)
 
 
@@ -182,8 +226,8 @@ def steel_dark_tex(wear: int):
                 np.array([62, 66, 69], np.float32), 1.0)
     n = fbm(128, 128, 12, 3, seed=601)
     img = mix(img, np.array([44, 46, 48], np.float32), np.clip((n - 0.5) * 2, 0, 1) * 0.5)
-    img = rust_spots(img, 0.10 + 0.15 * wear, seed=611 + wear, threshold=0.65)
-    img = scratches(img, 0.08, seed=621, color=(150, 154, 156), length=12, count=26)
+    img = rust_spots(img, rust_amt(wear) * 0.7, seed=611 + wear, threshold=0.70)
+    img = scratches(img, 0.04, seed=621, color=(160, 164, 166), length=12, count=18)
     return add_noise(img, 4.0, seed=16)
 
 
@@ -215,7 +259,7 @@ def glass_tex(wear: int):
     img = mix(img, np.array([104, 128, 140], np.float32), np.clip((n - 0.55) * 2.2, 0, 1) * 0.6)
     if wear >= 2:
         img = mix(img, np.array([92, 88, 74], np.float32),
-                  np.clip((fbm(64, 64, 14, 3, seed=811) - 0.5) * 2, 0, 1) * 0.35 * wear / 3)
+                  np.clip((fbm(64, 64, 14, 3, seed=811) - 0.62) * 2, 0, 1) * 0.18 * wear / 3)
     return add_noise(img, 3.0, seed=19)
 
 
@@ -225,7 +269,7 @@ def plastic_white_tex(wear: int):
     img = mix(img, np.array([160, 160, 152], np.float32), np.clip((n - 0.5) * 2, 0, 1) * 0.4)
     if wear:
         img = mix(img, np.array([128, 116, 88], np.float32),
-                  np.clip((fbm(64, 64, 10, 3, seed=911) - 0.55) * 3, 0, 1) * 0.35 * wear / 3)
+                  np.clip((fbm(64, 64, 10, 3, seed=911) - 0.68) * 3, 0, 1) * 0.16 * wear / 3)
     return add_noise(img, 3.0, seed=20)
 
 
@@ -266,8 +310,8 @@ def wood_tex(wear: int):
     grain = fbm(128, 128, 6, 4, seed=1211)
     img = mix(img, np.array([112, 86, 54], np.float32), np.clip((grain - 0.45) * 1.6, 0, 1) * 0.5)
     if wear:
-        img = mix(img, np.array([96, 100, 72], np.float32),
-                  np.clip((fbm(128, 128, 8, 3, seed=1221) - 0.6) * 3, 0, 1) * 0.3)
+        img = mix(img, np.array([110, 112, 86], np.float32),
+                  np.clip((fbm(128, 128, 8, 3, seed=1221) - 0.7) * 3, 0, 1) * 0.15)
     return add_noise(img, 5.0, seed=23)
 
 
@@ -279,8 +323,8 @@ def tarp_tex(wear: int):
     folds = fbm(128, 128, 5, 3, seed=1301)
     img = mix(img, np.array([44, 58, 80], np.float32), np.clip((folds - 0.5) * 1.8, 0, 1) * 0.6)
     if wear:
-        img = mix(img, np.array([120, 116, 104], np.float32),
-                  np.clip((fbm(128, 128, 9, 3, seed=1311) - 0.58) * 3, 0, 1) * 0.25)
+        img = mix(img, np.array([132, 128, 116], np.float32),
+                  np.clip((fbm(128, 128, 9, 3, seed=1311) - 0.68) * 3, 0, 1) * 0.15)
     return add_noise(img, 4.0, seed=24)
 
 
@@ -318,7 +362,7 @@ def sign_tex(wear: int, kind="warn"):
         img[8:20, 8:56] = np.array([210, 208, 198], np.float32)
         img[24:28, 12:52] = np.array([160, 158, 150], np.float32)
         img[32:36, 12:40] = np.array([160, 158, 150], np.float32)
-    img = dirt_gradient(img, 0.12 + 0.14 * wear, color=(80, 74, 60), invert=True, seed=1401)
+    img = dirt_gradient(img, 0.03 + 0.05 * wear, color=(120, 112, 94), invert=True, seed=1401)
     return add_noise(img, 4.0, seed=25)
 
 
@@ -342,7 +386,7 @@ def label_tex(wear: int, text="WTG-01"):
                     img[y0 + row * 9:y0 + row * 9 + 8, x + col * 9:x + col * 9 + 8] = \
                         np.array([34, 34, 36], np.float32)
         x += 4 * 9 + 5
-    img = dirt_gradient(img, 0.10 + 0.14 * wear, color=(80, 74, 60), invert=True, seed=1501)
+    img = dirt_gradient(img, 0.03 + 0.05 * wear, color=(120, 112, 94), invert=True, seed=1501)
     return add_noise(img, 4.0, seed=26)
 
 

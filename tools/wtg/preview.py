@@ -108,7 +108,7 @@ def render(node: Node, mats: dict, texes: dict, cam: Camera, bg=None,
     shade = ambient + (1 - ambient) * shade
     # простая имитация AO по высоте (у земли темнее)
     hgt = V[:, :, 1].mean(axis=1)
-    ao = np.clip(0.62 + hgt / 2.2, 0.62, 1.0) if ssao else 1.0
+    ao = np.clip(0.80 + hgt / 5.0, 0.80, 1.0) if ssao else 1.0
     shade = shade * (ao if ssao else 1.0)
     s = np.eye(3)
     # растеризация
