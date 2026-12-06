@@ -228,6 +228,33 @@ def check_cross_class(files, problems):
                         f"строка {no}: {name} из {sorted(owners)} без префикса класса"))
 
 
+def check_runtime_uses_editor_types(files, problems):
+    """Игровые скрипты (Scripts/) не должны ссылаться на типы из Editor/.
+
+    Editor-папка компилируется в ОТДЕЛЬНУЮ сборку, которая на рантайм не
+    попадает. Если Assembly-CSharp (Scripts/) сослалась на класс из
+    Assembly-CSharp-Editor, сборка падает, и в редакторе пропадает меню —
+    при этом Unity часто молчит про причину. Это ловилось именно так.
+    """
+    editor_types = set()
+    runtime_types = set()
+    for path in files:
+        is_editor = os.sep + "Editor" + os.sep in path
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        for m in re.finditer(r"\b(?:class|struct|enum)\s+(\w+)", code):
+            (editor_types if is_editor else runtime_types).add(m.group(1))
+    editor_only = editor_types - runtime_types
+    for path in files:
+        if os.sep + "Editor" + os.sep in path:
+            continue
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        for name in sorted(editor_only):
+            if re.search(r"\b" + re.escape(name) + r"\b", code):
+                problems.append((path,
+                    f"игровой скрипт ссылается на редакторный тип «{name}» "
+                    f"(Assembly-CSharp не соберётся)"))
+
+
 def check_keyword_fields(files, problems):
     for path in files:
         for no, line in enumerate(open(path, encoding="utf-8-sig"), 1):
@@ -247,6 +274,7 @@ def main():
         check_use_before_decl(path, code, problems)
     check_cross_class(files, problems)
     check_keyword_fields(files, problems)
+    check_runtime_uses_editor_types(files, problems)
 
     rel = [p.replace(REPO + os.sep, "") for p in files]
     print(f"csharp_lint: файлов {len(files)}")

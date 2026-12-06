@@ -42,7 +42,8 @@ namespace WindTurbinePark
         [Header("Ссылки")]
         public Shader grassShader;
         public Texture2D[] tuftTextures = new Texture2D[0];
-        public WtgField field;
+        [Tooltip("Данные рельефа (заполняет меню 3). Необязательно: без них трава ляжет на y=0")]
+        public TerrainField terrain;
 
         static readonly int WindId = Shader.PropertyToID("_GrassWind");
         static readonly int WindTimeId = Shader.PropertyToID("_GrassWindTime");
@@ -120,9 +121,7 @@ namespace WindTurbinePark
                 // вне круга — пропускаем: парк круглый, углы не нужны
                 if (x * x + z * z > radius * radius) continue;
 
-                float y = field != null
-                    ? WtgTerrainBuilder_Wrap.HeightAt(field, x, z) + 0.02f
-                    : 0.02f;
+                float y = terrain != null ? terrain.HeightAt(x, z) + 0.02f : 0.02f;
                 float scale = 0.7f + (float)rng.NextDouble() * 0.7f;
                 float rot = (float)rng.NextDouble() * 360f;
                 int tex = rng.Next(0, tuftTextures.Length);
@@ -208,26 +207,37 @@ namespace WindTurbinePark
         }
     }
 
-    /// <summary>Мост к HeightAt из редакторного кода (в билде рельеф уже готов).</summary>
-    internal static class WtgTerrainBuilder_Wrap
+    /// <summary>
+    /// Минимальные данные рельефа для рантайма: высоты поля и шаг сетки.
+    /// Отдельный класс, чтобы игровые скрипты не зависели от редакторных
+    /// (иначе сборка Assembly-CSharp не соберётся и меню не появится).
+    /// </summary>
+    [System.Serializable]
+    public class TerrainField
     {
-        public static float HeightAt(WtgField f, float x, float z)
+        public float size = 640f;
+        public int grid = 201;
+        public float spacing = 3.2f;
+        [Tooltip("Множитель высот: в field.json они в дециметрах")]
+        public float heightScale = 0.1f;
+        public int[] heights;
+
+        public float HeightAt(float x, float z)
         {
-            if (f == null || f.heights == null) return 0f;
-            int n = f.grid;
-            float unit = f.heightUnit == "decimetres" ? 0.1f : 1f;
-            float half = f.size * 0.5f;
-            float step = f.spacing > 0 ? f.spacing : f.size / (n - 1);
+            if (heights == null || heights.Length < grid * grid) return 0f;
+            int n = grid;
+            float half = size * 0.5f;
+            float step = spacing > 0f ? spacing : size / (n - 1);
             float fx = (x + half) / step;
             float fz = (z + half) / step;
             int ix = Mathf.Clamp(Mathf.FloorToInt(fx), 0, n - 2);
             int iz = Mathf.Clamp(Mathf.FloorToInt(fz), 0, n - 2);
             float tx = Mathf.Clamp01(fx - ix);
             float tz = Mathf.Clamp01(fz - iz);
-            float h00 = f.heights[iz * n + ix] * unit;
-            float h10 = f.heights[iz * n + ix + 1] * unit;
-            float h01 = f.heights[(iz + 1) * n + ix] * unit;
-            float h11 = f.heights[(iz + 1) * n + ix + 1] * unit;
+            float h00 = heights[iz * n + ix] * heightScale;
+            float h10 = heights[iz * n + ix + 1] * heightScale;
+            float h01 = heights[(iz + 1) * n + ix] * heightScale;
+            float h11 = heights[(iz + 1) * n + ix + 1] * heightScale;
             return Mathf.Lerp(Mathf.Lerp(h00, h10, tx), Mathf.Lerp(h01, h11, tx), tz);
         }
     }

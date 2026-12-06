@@ -556,7 +556,19 @@ namespace WindTurbinePark.EditorTools
         {
             var grassGo = new GameObject("Grass");
             var grass = grassGo.AddComponent<TrailGrass>();
-            grass.field = field;
+            // передаём рельеф в рантайм-структуру (редакторный WtgField
+            // недоступен сборке Assembly-CSharp)
+            if (field != null)
+            {
+                grass.terrain = new TerrainField
+                {
+                    size = field.size,
+                    grid = field.grid,
+                    spacing = field.spacing,
+                    heightScale = field.heightUnit == "decimetres" ? 0.1f : 1f,
+                    heights = field.heights,
+                };
+            }
             grass.radius = field != null ? Mathf.Min(180f, field.size * 0.45f) : 150f;
             grass.density = 5f;
             grass.grassShader = Shader.Find("WindTurbinePark/Grass");
