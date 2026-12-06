@@ -67,6 +67,7 @@ python3 tools/wtg/docbuild.py      # docs/WTG-Park-NW3.docx
 | Файл | Ответственность |
 |---|---|
 | `TurbineParkSpawner.cs` | расставляет 9 машин по манифесту, `EnsureReadable`, вызывает `Ensure()` сервисов |
+| `TerrainField.cs` | рельеф в рантайме: высоты `field.json` + `HeightAt(x,z)` (используют трава и расстановка) |
 | `GrassInstancer.cs` | **трава на GPU-инстансинге**: `Graphics.RenderMeshIndirect`, фрустум-куллинг по ячейкам камеры |
 | `ParkSky.cs` + `Shaders/ParkSky.shader` | небо, облака, сменная погода, время суток по реальным часам |
 | `DaylightCycle.cs` | солнце/луна/цвет по системному времени |
@@ -147,6 +148,7 @@ git add -A && git commit -m "..." && git push origin <текущая ветка>
 | Трава не видна в Edit Mode | ранний `return` по `!Application.isPlaying` | убрать |
 | Травинки висят в воздухе | вершинный сдвиг в шейдере | анимация в C# |
 | Коллайдеры пустые | `MeshCollider.sharedMesh` нечитаем | `isReadable = true` |
+| `error CS0246: type could not be found` | тип жил в удалённом файле (так пропал `TerrainField` вместе с `TrailGrass.cs`) — вынести тип в свой файл, линтер теперь ловит это правилом `check_missing_types` |
 | «Мега лаги», трава ездит | меш-чанки на CPU + пересчёт вершин каждый кадр | GPU-инстансинг (`GrassInstancer`) |
 | Трава видна за спиной/по бокам | не было фрустум-куллинга | плоскости камеры, проверка ячеек |
 | Ретро-фильтр то есть, то нет | `F4` отключал эффект | `allowToggle = false` по умолчанию — фильтр всегда включён |

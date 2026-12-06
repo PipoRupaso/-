@@ -650,6 +650,63 @@ def check_keyword_fields(files, problems):
                     f"строка {no}: поле «{m.group(1)}» — ключевое слово C#"))
 
 
+def check_missing_types(files, problems):
+    """CS0246: используется тип, которого нет ни в проекте, ни в Unity.
+
+    Так всплыл реальный случай: вместе с удалённым TrailGrass.cs пропал
+    объявленный в нём `TerrainField`, и Unity отказалась компилировать
+    весь проект. Ловим объявления `new Имя`, `Имя поле;` и `<Имя>` в коде
+    и сверяем с известными типами проекта + списком типов Unity.
+    """
+    known = set(type_members(files))
+    # то, что приходит из Unity/BCL и наших шейдеров — не проверяем
+    external = set("""Object Component MonoBehaviour ScriptableObject Behaviour Transform
+    GameObject Camera Light Mesh Material Shader Texture2D Texture RenderTexture
+    Collider MeshCollider BoxCollider CharacterController Rigidbody Bounds Plane
+    Vector2 Vector3 Vector4 Quaternion Color Rect Mathf Time Debug Input KeyCode
+    Application Screen Cursor Random Physics RaycastHit Ray LayerMask
+    RenderParams GraphicsBuffer Graphics GraphicsSettings RenderPipelineAsset
+    MaterialPropertyBlock ShadowCastingMode LightProbeUsage RenderTextureFormat
+    RenderMode Canvas RawImage RectTransform GUIStyle GUIContent GUI GUISkin
+    RectOffset TextAnchor HideFlags Space FogMode LightType LightShadows
+    SerializedObject SerializedProperty AssetDatabase AssetImporter TextureImporter
+    ModelImporter PlayerSettings EditorUtility EditorApplication SessionState
+    EditorSceneManager SceneManager Scene PrefabUtility Selection JsonUtility
+    Directory File Path DirectoryInfo Exception String StringBuilder List
+    Dictionary HashSet Array Enumerable Enumerable Guid DateTime Convert
+    Terrain TerrainData Generate Vector2Int Vector3Int Color32 Gradient
+    AnimationCurve Keyframe WaitForEndOfFrame Coroutine YieldInstruction
+    MonoBehaviour Gizmos GeometryUtility Renderer MeshRenderer MeshFilter
+    MeshFilter TrailRenderer LineRenderer ParticleSystem ComputeBuffer
+    ShaderProperty Attribute TooltipAttribute HeaderAttribute RangeAttribute
+    SerializeField SpaceAttribute Serializable ContextMenu DisallowMultipleComponent
+    RequireComponent DefaultExecutionOrder ExecuteAlways RuntimeInitializeOnLoadMethod
+    InitializeOnLoad InitializeOnLoadMethod MenuItem Editor SceneAsset
+    TextAsset Font CharacterInfo Debug;""".replace(";", "").split())
+    # имена, которые вообще не типы (методы, свойства Unity)
+    skip = {"Assert", "Math", "System", "Unity", "UnityEngine", "UnityEditor",
+            "WindTurbinePark", "EditorTools", "Struct", "Grid", "Frustum"}
+
+    for path in files:
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        def report(m, t):
+            if t in known or t in external or t in skip:
+                return
+            line = code[:m.start()].count("\n") + 1
+            problems.append((path, f"строка {line}: тип «{t}» не найден "
+                                   f"(CS0246) — объявлен в удалённом файле?"))
+
+        # 1) создание объекта: new T(...)
+        for m in re.finditer(r"\bnew\s+([A-Z]\w*)\s*[({\[]", code):
+            report(m, m.group(1))
+
+        # 2) поле класса: public T имя;
+        for m in re.finditer(
+                r"^\s*(?:public|private|protected|internal)\s+(?:static\s+)?"
+                r"([A-Z]\w*)\s+(\w+)\s*[;=]", code, re.M):
+            report(m, m.group(1))
+
+
 def check_duplicate_attributes(files, problems):
     """CS0579: два одинаковых атрибута подряд на одном объявлении.
 
@@ -755,6 +812,7 @@ def main():
     check_cross_class(files, problems)
     check_keyword_fields(files, problems)
     check_duplicate_attributes(files, problems)
+    check_missing_types(files, problems)
     check_runtime_uses_editor_types(files, problems)
     check_all_member_access(files, problems)
     check_shaders(problems)
