@@ -268,11 +268,73 @@ namespace WindTurbinePark.EditorTools
         }
 
         /// <summary>
+        /// Поставить в сцену игрока от первого лица у первой машины.
+        /// Без этого Play показывает пустое поле: камера сцены смотрит в никуда.
+        /// </summary>
+        [MenuItem("Tools/ВЭУ/4. Поставить игрока в сцену")]
+        public static void CreatePlayer()
+        {
+            var field = WtgField.Load();
+            Vector3 spawn = new Vector3(12f, 0f, 12f);
+            float yaw = 200f;
+
+#if UNITY_2023_1_OR_NEWER
+            var park = Object.FindFirstObjectByType<TurbineParkSpawner>();
+#else
+            var park = Object.FindObjectOfType<TurbineParkSpawner>();
+#endif
+            if (park != null && park.transform.childCount > 0)
+            {
+                var first = park.transform.GetChild(0);
+                // дверь смотрит по +Z машины, встаём перед ней и чуть сбоку
+                Vector3 fwd = first.rotation * Vector3.forward;
+                spawn = first.position + fwd * 9f + first.rotation * new Vector3(4f, 0f, 0f);
+                yaw = first.eulerAngles.y + 180f;
+            }
+            else if (field != null && field.sites.Count > 0)
+            {
+                var s0 = field.sites[0];
+                spawn = new Vector3(s0.x + 6f, s0.y, s0.z + 8f);
+                yaw = s0.yaw + 180f;
+            }
+
+            if (field != null)
+                spawn.y = WtgTerrainBuilder.HeightAt(field, spawn.x, spawn.z,
+                                                     WtgTerrainBuilder.UnitsPublic(field)) + 0.6f;
+
+            var go = new GameObject("Player");
+            go.transform.position = spawn;
+            go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            var cc = go.AddComponent<CharacterController>();
+            cc.height = 1.68f;
+            cc.radius = 0.32f;
+            cc.center = new Vector3(0f, 0.84f, 0f);
+
+            var climber = go.AddComponent<PlayerClimber>();
+            var rig = go.AddComponent<FirstPersonRig>();
+            rig.eyeHeight = 1.68f;
+
+            // камера сцены больше не нужна — иначе их будет две
+            var cam = Camera.main;
+            if (cam != null && cam.transform.root != go.transform)
+            {
+                cam.gameObject.SetActive(false);
+                Debug.Log("[ВЭУ] старая камера сцены выключена — вид теперь от игрока");
+            }
+
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+            Debug.Log($"[ВЭУ] игрок поставлен в {spawn} · Play → WASD, Shift, E на лестнице, ЛКМ — обзор");
+            Selection.activeGameObject = go;
+        }
+
+        /// <summary>
         /// Поправить уже собранную сцену: если машины стоят на нуле, а рельеф
         /// появился позже — поднять их на высоту карты. Полезно, когда меню 3
         /// прогоняли до пересборки field.json.
         /// </summary>
-        [MenuItem("Tools/ВЭУ/4. Поправить сцену (посадить машины на рельеф)")]
+        [MenuItem("Tools/ВЭУ/5. Поправить сцену (посадить машины на рельеф)")]
         public static void FixScenePlacement()
         {
             var field = WtgField.Load();
@@ -371,9 +433,12 @@ namespace WindTurbinePark.EditorTools
             RenderSettings.ambientEquatorColor = new Color(0.44f, 0.45f, 0.42f);
             RenderSettings.ambientGroundColor = new Color(0.20f, 0.19f, 0.15f);
 
+            // сразу ставим игрока, иначе Play показывает пустое поле
+            CreatePlayer();
+
             Directory.CreateDirectory(Root + "/Scenes");
             UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, Root + "/Scenes/WindTurbinePark.unity");
-            Debug.Log("[ВЭУ] сцена парка создана");
+            Debug.Log("[ВЭУ] сцена парка создана · Play → WASD, Shift, ЛКМ — обзор, E — лестница");
         }
     }
 
