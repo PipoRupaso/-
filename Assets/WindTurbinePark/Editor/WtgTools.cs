@@ -345,7 +345,12 @@ namespace WindTurbinePark.EditorTools
             var field = WtgField.Load();
             if (field == null) return;
             float unit = WtgTerrainBuilder.UnitsPublic(field);
+#if UNITY_2022_2_OR_NEWER
+            var parks = Object.FindObjectsByType<TurbineParkSpawner>(
+                FindObjectsSortMode.None);
+#else
             var parks = Object.FindObjectsOfType<TurbineParkSpawner>();
+#endif
             if (parks == null || parks.Length == 0)
             {
                 Debug.LogWarning("[ВЭУ] в сцене нет WindTurbinePark — сначала прогоните пункт 3");

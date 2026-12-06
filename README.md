@@ -27,7 +27,6 @@ Assets/WindTurbinePark/
   Editor/WtgTools.cs           импорт: материалы, префабы, коллайдеры, сцена
   wtg_manifest.json            габариты, узлы анимации, точки лазания, износ
   field.json                   рельеф 640×640 м, точки ВЭУ, грунтовые дороги
-  WindTurbinePark.asmdef       сборка без зависимостей
 
 tools/wtg/                     генератор (Python 3 + numpy + Pillow)
   field.py                     карта поля: холмы, площадки под ВЭУ, дороги
