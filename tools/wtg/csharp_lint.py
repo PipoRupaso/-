@@ -134,30 +134,41 @@ DECL_RE = re.compile(
 
 
 def method_bodies(code):
-    """Тела методов файла: список (имя, первая_строка, [строки тела])."""
+    """Тела методов файла: список (имя, первая_строка, [строки тела]).
+
+    Раньше требовался явный модификатор (public/static/…), поэтому метод
+    вида `void Tune(...)` вообще не попадал в проверку — и настоящая ошибка
+    `ctl.windFactor` (поля нет) проходила незамеченной. Теперь ловим любую
+    сигнатуру «что-то Имя(...)», у которой дальше есть тело в «{».
+    """
     lines = code.split("\n")
     out = []
     i = 0
     while i < len(lines):
         line = lines[i]
-        if re.match(r"^\s{4,8}(?:public|private|protected|internal|static)[\w\s<>\[\],\.]*\(",
-                    line) and "(" in line:
-            # ищем открывающую скобку тела
+        stripped = line.strip()
+        # сигнатура метода: имя перед «(», место под телом ещё не закрыто «;»
+        m = re.match(r"^(?:[\w<>\[\],\.\?\s]+\s)?(\w+)\s*\(", stripped) \
+            if stripped and not stripped.startswith(("//", "if", "for", "while",
+                                                    "switch", "foreach", "using",
+                                                    "return", "new", "catch",
+                                                    "lock", "fixed", "else", "do")) \
+            else None
+        if m and "=>" not in stripped and not stripped.endswith(";"):
             j = i
             while j < len(lines) and "{" not in lines[j]:
                 if ";" in lines[j]:
                     break
                 j += 1
             if j < len(lines) and "{" in lines[j]:
-                start = j
                 depth = 0
                 k = j
                 while k < len(lines):
                     depth += lines[k].count("{") - lines[k].count("}")
-                    if depth <= 0 and k >= start:
+                    if depth <= 0 and k >= j:
                         break
                     k += 1
-                out.append((line.strip()[:60], start + 1, lines[start + 1:k]))
+                out.append((m.group(1), j + 1, lines[j + 1:k]))
                 i = k + 1
                 continue
         i += 1
@@ -176,6 +187,11 @@ def check_use_before_decl(path, code, problems):
         m = DECL_RE.match(line)
         if m and m.group(1) not in KEYWORDS:
             class_fields.setdefault(m.group(1), no)
+        # авто-свойство и поле с атрибутом тоже объявляют имя в классе
+        m2 = re.match(r"\s*(?:(?:public|private|protected|internal|static|readonly)\s+)+"
+                      r"[\w<>\[\],\.\?]+\s+(\w+)\s*(?:\{|;|=)", line)
+        if m2 and m2.group(1) not in KEYWORDS:
+            class_fields.setdefault(m2.group(1), no)
 
     for name, first_line, body in method_bodies(code):
         decls = {}
@@ -184,9 +200,9 @@ def check_use_before_decl(path, code, problems):
             if m and m.group(1) not in KEYWORDS:
                 decls.setdefault(m.group(1), idx)
         for var, didx in decls.items():
-            field_line = class_fields.get(var)
-            if field_line is not None and field_line < first_line:
-                continue          # это поле класса, объявленное выше
+            # поле класса (и выше, и ниже метода) — законное обращение
+            if var in class_fields:
+                continue
             pat = re.compile(r"(?<![\w.])" + re.escape(var) + r"\b")
             for idx in range(didx):
                 if pat.search(body[idx]) and not DECL_RE.match(body[idx]):
@@ -370,18 +386,25 @@ def type_members(files):
             if not stack:
                 continue
             cur = stack[-1][0]
+            body_line = re.sub(r"^\s*(?:\[[^\]]*\]\s*)+", "", line)
             # объявление метода/свойства: строка не заканчивается на ; или =
             ends_decl = line.rstrip().endswith(";") or line.rstrip().endswith("=") \
                 or line.rstrip().endswith("=>")
             # поля и авто-свойства
             if ends_decl:
-                body_line = re.sub(r"^\s*(?:\[[^\]]*\]\s*)+", "", line)
                 m2 = re.match(r"\s*(?:(?:public|private|protected|internal|static|const|"
                               r"readonly|override|virtual|abstract|sealed|new|event)\s+)*"
                               r"[\w<>\[\],\.\?]+\s+(\w+)\s*[;={]", body_line)
                 if m2:
                     out[cur].add(m2.group(1))
                 # один и тот же «}» мог закрыть несколько уровней
+                continue
+            # авто-свойство: `public float Strength { get; private set; }`
+            mprop = re.match(r"\s*(?:(?:public|private|protected|internal|static|"
+                             r"override|virtual|abstract|sealed|new|readonly)\s+)*"
+                             r"[\w<>\[\],\.\?]+\s+(\w+)\s*\{", body_line)
+            if mprop:
+                out[cur].add(mprop.group(1))
                 continue
             # объявление метода: перед «(» идёт тип, а не управляющая конструкция
             m3 = re.search(r"([A-Za-z_]\w*)\s*\(", stripped)
@@ -434,8 +457,10 @@ def check_typed_member_access(files, problems):
         for _name, first_line, body in method_bodies(code):
             vartypes = {}
             for line in body:
+                # var ctl = go.GetComponent<T>() / AddComponent<T>() / Find…<T>()
                 found = list(re.finditer(
-                    r"\bvar\s+(\w+)\s*=\s*.*?AddComponent<([A-Z]\w*)>", line))
+                    r"\bvar\s+(\w+)\s*=\s*.*?(?:Add|Get)Component(?:InChildren|InParent|s)?"
+                    r"<([A-Z]\w*)>", line))
                 if found:
                     var, tname = found[-1].group(1), found[-1].group(2)
                     if tname in known:
@@ -467,6 +492,89 @@ def check_typed_member_access(files, problems):
                             r"(?<![\w.])" + re.escape(var) + r"\.([A-Za-z_]\w*)", line):
                         prop = m.group(1)
                         if prop in types[tname] or prop in inherited:
+                            continue
+                        problems.append((path,
+                            f"строка {first_line + idx}: {var}.{prop} — "
+                            f"у типа {tname} нет такого члена"))
+
+
+def check_all_member_access(files, problems):
+    """Любое `X.член` для X известного типа проекта — член должен существовать.
+
+    Предыдущая проверка смотрела только локальные переменные внутри метода,
+    из-за чего `ctl.windFactor` (поле удалено) и `park.turbinePrefabs`
+    проходили незамеченными. Здесь тип выводится для всех: полей класса,
+    локальных переменных, параметров, цепочек GetComponent<T>().
+    """
+    types = type_members(files)
+    known = set(types)
+    # что приходит из Unity по наследству: MonoBehaviour/Component/Object
+    inherited = {
+        "transform", "gameObject", "name", "tag", "enabled", "hideFlags",
+        "position", "rotation", "localPosition", "localRotation", "localScale",
+        "childCount", "parent", "root", "activeSelf", "activeInHierarchy",
+        "isActiveAndEnabled", "GetComponent", "GetComponents",
+        "GetComponentInChildren", "GetComponentInParent", "GetComponentsInChildren",
+        "GetComponentsInParent", "TryGetComponent", "AddComponent", "GetChild",
+        "SetParent", "Find", "CompareTag", "SendMessage", "SendMessageUpwards",
+        "BroadcastMessage", "StartCoroutine", "StopCoroutine", "StopAllCoroutines",
+        "Invoke", "InvokeRepeating", "CancelInvoke", "IsInvoking", "ToString",
+        "GetType", "GetHashCode", "Equals", "GetInstanceID", "DontDestroyOnLoad",
+        "Destroy", "DestroyImmediate", "Instantiate", "SetActive", "OnDrawGizmos",
+        "localToWorldMatrix", "worldToLocalMatrix", "up", "right", "forward",
+        "magnitude", "sqrMagnitude", "normalized", "zero", "one", "x", "y", "z",
+        "w", "Count", "Length", "Clear", "Add", "Remove", "Contains", "IndexOf",
+        "GetEnumerator", "ToArray", "ToList", "ForEach", "Keys", "Values",
+        "Item", "capacity", "mesh", "sharedMesh", "sharedMaterial", "sharedMaterials",
+        "materials", "material", "bounds", "center", "size", "extents",
+        "shadowCastingMode", "receiveShadows", "lightProbeUsage", "texture",
+        "SetTexture", "SetColor", "SetFloat", "SetVector", "HasProperty", "color",
+        "mainTexture", "isPlaying", "time", "deltaTime", "frameCount", "eulerAngles",
+        "AngleAxis", "Euler", "LookRotation", "FromToRotation", "RotateTowards",
+        "delta", "intensity", "current", "keyCode", "Value", "Key", "strings",
+    }
+
+    # 1) типы полей/свойств проекта по имени члена
+    for path in files:
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        # объявления полей класса: тип + имя
+        field_types = {}
+        for m in re.finditer(r"^\s*(?:public|private|protected|internal|static|"
+                             r"readonly|const|\s)+([A-Z]\w*)\s+(\w+)\s*[;=]",
+                             code, re.M):
+            if m.group(1) in known:
+                field_types[m.group(2)] = m.group(1)
+
+        for name, first_line, body in method_bodies(code):
+            vartypes = dict(field_types)
+            # параметры метода: (T name)
+            head = code.split("\n")[first_line - 2] if first_line >= 2 else ""
+            for m in re.finditer(r"([A-Z]\w*)\s+(\w+)\s*[,)]", head):
+                if m.group(1) in known:
+                    vartypes[m.group(2)] = m.group(1)
+            for line in body:
+                for m in re.finditer(r"\b(?:var|([A-Z]\w*))\s+(\w+)\s*=\s*.*?"
+                                     r"(?:Add|Get)Component(?:InChildren|InParent|s)?"
+                                     r"<([A-Z]\w*)>", line):
+                    if m.group(3) in known:
+                        vartypes[m.group(2)] = m.group(3)
+                for m in re.finditer(r"\bvar\s+(\w+)\s*=\s*(?:new\s+)?([A-Z]\w*)\b", line):
+                    if m.group(2) in known:
+                        vartypes[m.group(1)] = m.group(2)
+                for m in re.finditer(r"\bforeach\s*\(\s*(?:var\s+)?(?:([A-Z]\w*))?\s*"
+                                     r"(\w+)\s+in\s+.*?<([A-Z]\w*)>", line):
+                    if m.group(3) in known:
+                        vartypes[m.group(2)] = m.group(3)
+                for m in re.finditer(r"\bforeach\s*\(\s*([A-Z]\w*)\s+(\w+)\s+in\b", line):
+                    if m.group(1) in known:
+                        vartypes[m.group(2)] = m.group(1)
+
+            for idx, line in enumerate(body):
+                for var, tname in vartypes.items():
+                    for m in re.finditer(r"(?<![\w.])" + re.escape(var) +
+                                         r"\s*\.\s*([A-Za-z_]\w*)", line):
+                        prop = m.group(1)
+                        if prop in types.get(tname, ()) or prop in inherited:
                             continue
                         problems.append((path,
                             f"строка {first_line + idx}: {var}.{prop} — "
@@ -554,9 +662,15 @@ def main():
     check_cross_class(files, problems)
     check_keyword_fields(files, problems)
     check_runtime_uses_editor_types(files, problems)
-    check_typed_member_access(files, problems)
+    check_all_member_access(files, problems)
     check_shaders(problems)
 
+    seen, uniq = set(), []
+    for p in problems:
+        if p not in seen:
+            seen.add(p)
+            uniq.append(p)
+    problems = uniq
     rel = [p.replace(REPO + os.sep, "") for p in files]
     print(f"csharp_lint: файлов {len(files)}")
     if not problems:

@@ -35,8 +35,9 @@ namespace WindTurbinePark
         public Vector2 jitter = new Vector2(14f, 14f);
         public bool randomYaw = true;
 
-        [Header("Ветер")]
-        public Vector2 windRange = new Vector2(0.5f, 1.2f);
+        [Header("Обороты (индивидуальный характер машины)")]
+        [Tooltip("Диапазон номинальных оборотов ротора, об/мин")]
+        public Vector2 windRange = new Vector2(10.5f, 12.5f);
 
         [ContextMenu("Spawn")]
         public void Spawn()
@@ -81,8 +82,12 @@ namespace WindTurbinePark
             var ctl = go.GetComponent<WindTurbineController>();
             if (ctl != null)
             {
-                ctl.windFactor = Random.Range(windRange.x, windRange.y);
-                ctl.nominalRpm = Random.Range(11f, 18f);
+                // поля windFactor у контроллера нет: сила ветра теперь общая
+                // (WindSystem), а индивидуальным остаётся только темп ротора
+                ctl.nominalRpm = Random.Range(windRange.x, windRange.y);
+                // все машины смотрят в одну сторону — общий ветер
+                ctl.followWind = true;
+                ctl.yawJitter = 0f;
             }
             go.name = niceName;
         }
