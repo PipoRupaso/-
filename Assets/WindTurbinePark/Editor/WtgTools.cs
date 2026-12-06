@@ -166,6 +166,7 @@ namespace WindTurbinePark.EditorTools
             if (manifest == null) { Debug.LogError("Не найден wtg_manifest.json"); return; }
             Directory.CreateDirectory(PrefabDir);
 
+            int made = 0;
             foreach (var t in manifest.turbines)
             {
                 string modelPath = Root + "/" + t.model;
@@ -250,12 +251,27 @@ namespace WindTurbinePark.EditorTools
                 spawn.transform.localRotation = Quaternion.LookRotation(
                     new Vector3(-c[0], 0f, -c[2]).normalized, Vector3.up);
 
-                PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/{go.name}.prefab");
-                Object.DestroyImmediate(go);
-                Debug.Log($"[ВЭУ] префаб собран: {go.name}");
+                // имя забираем ДО удаления объекта: после DestroyImmediate
+                // обращение к go.name бросает MissingReferenceException
+                string finalName = go.name;
+                try
+                {
+                    PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/{finalName}.prefab");
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError($"[ВЭУ] не удалось сохранить префаб {finalName}: {e.Message}");
+                }
+                finally
+                {
+                    Object.DestroyImmediate(go);
+                }
+                made++;
+                Debug.Log($"[ВЭУ] префаб собран: {finalName}");
             }
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
+            Debug.Log($"[ВЭУ] готово префабов: {made} из {manifest.turbines.Count}");
         }
 
         /// <summary>Простой материал на шейдере проекта — если M_* ещё не собраны.</summary>
