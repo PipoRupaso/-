@@ -17,8 +17,16 @@ namespace WindTurbinePark.EditorTools
     {
         static WtgSelfTest()
         {
-            Debug.Log("[ВЭУ] проверка: скрипты редактора загружены, меню должно быть " +
-                      "в верхней строке (ВЭУ справа от Help) или в Tools → ВЭУ");
+            // Раз в сессию — чтобы не засорять Console при каждой перекомпиляции
+            if (SessionState.GetBool("WtgSelfTestLogged", false))
+            {
+                EditorApplication.delayCall += CheckFiles;
+                return;
+            }
+            SessionState.SetBool("WtgSelfTestLogged", true);
+            Debug.Log("[ВЭУ] скрипты загружены. Меню: «Tools → ВЭУ» " +
+                      "или латиницей «WtgTools» — на случай, если кириллица " +
+                      "в меню не отображается.");
             EditorApplication.delayCall += CheckFiles;
         }
 
@@ -36,12 +44,19 @@ namespace WindTurbinePark.EditorTools
                                  "архив распакован не туда или распакован не полностью");
         }
 
-        [MenuItem("Tools/WTG — проверка меню", priority = -100)]
-        public static void Ping()
+        // два отдельных метода вместо двух атрибутов на одном: так работает
+        // в любой версии Unity, без зависимости от AllowMultiple
+        [MenuItem("Tools/ВЭУ/Проверка меню (ping)", priority = -100)]
+        public static void Ping() => PingCore();
+
+        [MenuItem("WtgTools/Ping", priority = -100)]
+        public static void Ping_EN() => PingCore();
+
+        static void PingCore()
         {
             EditorUtility.DisplayDialog("ВЭУ",
-                "Меню работает.\n\nТеперь ищите пункты «ВЭУ/0…5» в верхней строке " +
-                "или в меню Tools.", "Ок");
+                "Меню работает.\n\nДальше: пункт 6 «Собрать всё заново».",
+                "Ок");
         }
     }
 }

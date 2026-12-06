@@ -32,6 +32,9 @@ namespace WindTurbinePark.EditorTools
             Debug.Log("[ВЭУ] ассеты обновлены, меню перерисовано");
         }
 
+        [MenuItem("WtgTools/Refresh menu")]
+        public static void RefreshMenus_EN() => RefreshMenus();
+
         public const string TexDir = Root + "/Textures";
         public const string ModelDir = Root + "/Models";
         public const string PrefabDir = Root + "/Prefabs";
@@ -131,6 +134,9 @@ namespace WindTurbinePark.EditorTools
                 "Ок");
         }
 
+        [MenuItem("WtgTools/0. Prepare project")]
+        public static void PrepareProject_EN() => PrepareProject();
+
         /// <summary>Создать материалы по каталогу манифеста со ссылками на текстуры.</summary>
         [MenuItem("Tools/ВЭУ/1. Настроить текстуры и материалы")]
         public static void BuildMaterials()
@@ -171,6 +177,9 @@ namespace WindTurbinePark.EditorTools
             AssetDatabase.SaveAssets();
             Debug.Log($"[ВЭУ] материалов готово: {made}");
         }
+
+        [MenuItem("WtgTools/1. Textures and materials")]
+        public static void BuildMaterials_EN() => BuildMaterials();
 
         [MenuItem("Tools/ВЭУ/2. Собрать префабы с контроллерами")]
         public static void BuildPrefabs()
@@ -322,7 +331,9 @@ namespace WindTurbinePark.EditorTools
             Debug.Log($"[ВЭУ] готово префабов: {made} из {manifest.turbines.Count}");
         }
 
-        /// <summary>Простой материал на шейдере проекта — если M_* ещё не собраны.</summary>
+        [MenuItem("WtgTools/2. Build prefabs")]
+        public static void BuildPrefabs_EN() => BuildPrefabs();
+
         /// <summary>
         /// Выставить локальные позы узлов из манифеста (матрицы 4x4 построчно).
         /// Решает главную беду импорта .dae: узлы yaw/rotor/blade теряют свои
@@ -369,6 +380,7 @@ namespace WindTurbinePark.EditorTools
         }
 
         /// <summary>Материал по имени из модели — с текстурой из каталога манифеста.</summary>
+        /// <summary>Простой материал на шейдере проекта — если M_* ещё не собраны.</summary>
         static Material FallbackMaterial(string matName)
         {
             var manifest = WtgManifest.Load();
@@ -520,6 +532,9 @@ namespace WindTurbinePark.EditorTools
             Selection.activeGameObject = go;
         }
 
+        [MenuItem("WtgTools/4. Place player")]
+        public static void CreatePlayer_EN() => CreatePlayer();
+
         /// <summary>
         /// Поправить уже собранную сцену: если машины стоят на нуле, а рельеф
         /// появился позже — поднять их на высоту карты. Полезно, когда меню 3
@@ -563,6 +578,9 @@ namespace WindTurbinePark.EditorTools
             }
             Debug.Log($"[ВЭУ] машин посажено на рельеф: {fixedCount}");
         }
+
+        [MenuItem("WtgTools/5. Fix placement")]
+        public static void FixScenePlacement_EN() => FixScenePlacement();
 
         /// <summary>
         /// Поставить в сцену колышущуюся траву. Собирается в меши-чанки,
@@ -633,11 +651,29 @@ namespace WindTurbinePark.EditorTools
         public static void RebuildAll()
         {
             Debug.Log("[ВЭУ] полная пересборка: материалы → префабы → сцена");
+            // важные спецслучаи. Unity временно НЕ импортирует модели/текстуры,
+            // пока вы попадаете в редактор во время import — тогда префабы и
+            // материалы окажутся пустыми. Скажем об этом прямо.
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(
+                    Root + "/Models/WTG_01.dae") == null)
+            {
+                Debug.LogError("[ВЭУ] Модели ещё не импортированы Unity. " +
+                    "Подождите, пока в правом нижнем углу не исчезнет полоска " +
+                    "импорта (обычно 1–3 минуты), затем снова пункт 6.");
+                EditorUtility.DisplayDialog("Парк ВЭУ",
+                    "Unity ещё импортирует модели.\n\n" +
+                    "Подождите 1–3 минуты (внизу справа полоска импорта), " +
+                    "затем снова выберите пункт 6.", "Понятно");
+                return;
+            }
             BuildMaterials();
             BuildPrefabs();
             BuildParkScene();
             Debug.Log("[ВЭУ] полная пересборка завершена — жмите Play");
         }
+
+        [MenuItem("WtgTools/6. Rebuild all")]
+        public static void RebuildAll_EN() => RebuildAll();
 
         /// <summary>
         /// Диагностика одной кнопкой: печатает в Console всё, что нужно,
@@ -709,14 +745,49 @@ namespace WindTurbinePark.EditorTools
             Debug.Log(sb.ToString());
         }
 
-        /// <summary>Одна строка в Console при загрузке скриптов: видно, что меню живое.</summary>
+        [MenuItem("WtgTools/7. Diagnostics")]
+        public static void Diagnose_EN() => Diagnose();
+
+        /// <summary>
+        /// Меню не видно — значит Unity ещё не собрал скрипты редактора.
+        /// Срабатываем сами: как только импорт закончится и сцены ещё нет,
+        /// собираем парк и пишем в Console, что готово.
+        /// </summary>
         [InitializeOnLoadMethod]
-        static void OnScriptsLoaded()
+        static void AutoBuildOnce()
         {
-            if (SessionState.GetBool("WtgToolsLoaded", false)) return;
-            SessionState.SetBool("WtgToolsLoaded", true);
-            Debug.Log("[ВЭУ] инструменты загружены: меню Tools → ВЭУ готово. " +
-                      "Если пунктов не видно — пункт «Обновить меню».");
+            if (SessionState.GetBool("WtgAutoBuildDone", false)) return;
+            EditorApplication.delayCall += TryAutoBuild;
+        }
+
+        static void TryAutoBuild()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+            {
+                EditorApplication.delayCall += TryAutoBuild;   // Unity занят импортом
+                return;
+            }
+            if (SessionState.GetBool("WtgAutoBuildDone", false)) return;
+            SessionState.SetBool("WtgAutoBuildDone", true);
+
+            var path = Root + "/Scenes/WindTurbinePark.unity";
+            if (System.IO.File.Exists(path))
+            {
+                Debug.Log("[ВЭУ] готово. Откройте " + path +
+                          " (двойной щелчок в окне Project) и нажмите ▶.");
+                return;
+            }
+            Debug.Log("[ВЭУ] первый запуск: собираю парк автоматически…");
+            try
+            {
+                RebuildAll();
+                Debug.Log("[ВЭУ] сцена собрана автоматически, нажмите ▶.");
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[ВЭУ] автосборка не удалась: " + e.Message +
+                               "\nОткройте Tools → ВЭУ → 6 и посмотрите Console.");
+            }
         }
 
         [MenuItem("Tools/ВЭУ/3. Выставить сцену с парком")]
@@ -822,6 +893,9 @@ namespace WindTurbinePark.EditorTools
             UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, Root + "/Scenes/WindTurbinePark.unity");
             Debug.Log("[ВЭУ] сцена парка создана · Play → WASD, Shift, ЛКМ — обзор, E — лестница");
         }
+
+        [MenuItem("WtgTools/3. Build park scene")]
+        public static void BuildParkScene_EN() => BuildParkScene();
     }
 
     /// <summary>Меш рельефа и полотна дорог из field.json.</summary>
