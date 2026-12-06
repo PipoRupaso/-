@@ -447,8 +447,12 @@ def build_tower(node: Node, v: Variant):
     # на 94 м в пустоту и сойти с неё было некуда
     y_top = H - 1.15
     rr_t = prof_radius(y_top)
-    kit.annular_deck(node, "grate", y_top, rr_t + 0.04, rr_t + 1.75,
+    # настил делаем СТУПЕНЬКОЙ: два кольца, чтобы по площадке можно было
+    # ходить и не проваливаться между гранями (коллайдер — общий меш)
+    kit.annular_deck(node, "grate", y_top, rr_t + 0.04, rr_t + 1.10,
                      segments=14, name="platform_top")
+    kit.annular_deck(node, "grate", y_top, rr_t + 1.10, rr_t + 1.80,
+                     segments=14, name="platform_top_outer")
     kit.annular_railing(node, rails_mat, y_top + 0.02, rr_t + 1.70, segments=14,
                         height=1.05, gap=gap, name="platform_rail_top")
     tb = node.part("platform_braces_top", "galv")

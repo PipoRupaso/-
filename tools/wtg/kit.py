@@ -311,10 +311,13 @@ def door(node: Node, mat_leaf: str, mat_frame: str, center, size, normal=(0, 0, 
     if sign_mat:
         sp = dn.part(name + "_sign", sign_mat)
         c0 = vadd(leaf_c, vmul(n, 0.032))
-        quad(sp, vadd(c0, vadd(vmul(side, -0.10), (0, 0.15, 0))),
-             vadd(c0, vadd(vmul(side, 0.10), (0, 0.15, 0))),
-             vadd(c0, vadd(vmul(side, 0.10), (0, -0.13, 0))),
-             vadd(c0, vadd(vmul(side, -0.10), (0, -0.13, 0))))
+        # UV строго 0..1: текстура таблички должна лечь ЦЕЛИКОМ, без обрезки
+        # (quad() считает UV в метрах и при metresPerTile=1 показывал кусок)
+        sp.add_quad(vadd(c0, vadd(vmul(side, -0.10), (0, 0.15, 0))),
+                    vadd(c0, vadd(vmul(side, 0.10), (0, 0.15, 0))),
+                    vadd(c0, vadd(vmul(side, 0.10), (0, -0.13, 0))),
+                    vadd(c0, vadd(vmul(side, -0.10), (0, -0.13, 0))),
+                    (0, 0), (1, 0), (1, 1), (0, 1))
     return dn
 
 

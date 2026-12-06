@@ -46,6 +46,7 @@ namespace WindTurbinePark
             // даже если сцену собрали до их появления
             ParkSky.Ensure();
             DaylightCycle.Ensure();
+            ParkHud.Ensure();
         }
 
         [ContextMenu("Spawn")]

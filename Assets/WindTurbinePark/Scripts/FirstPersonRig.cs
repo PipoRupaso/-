@@ -58,6 +58,14 @@ namespace WindTurbinePark
             {
                 player.view.fieldOfView = fieldOfView;
             }
+
+            // ретро-фильтр на камере игрока: виньетка, зерно, «мыло» по краям
+            if (player.view != null)
+            {
+                player.view.nearClipPlane = 0.05f;
+                player.view.farClipPlane = 8000f;   // карта 6.4 км + купол неба
+                RetroPost.Ensure(player.view);
+            }
         }
     }
 }

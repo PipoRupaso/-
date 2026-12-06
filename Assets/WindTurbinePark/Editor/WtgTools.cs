@@ -553,6 +553,7 @@ namespace WindTurbinePark.EditorTools
             var climber = go.AddComponent<PlayerClimber>();
             var rig = go.AddComponent<FirstPersonRig>();
             rig.eyeHeight = 1.68f;
+            ParkHud.Ensure();      // подсказки «E — взобраться», управление, FPS
 
             // камера сцены больше не нужна — иначе их будет две
             var cam = Camera.main;
@@ -689,21 +690,19 @@ namespace WindTurbinePark.EditorTools
             var grassGo = new GameObject("Grass");
             var grass = grassGo.AddComponent<TrailGrass>();
             FillGrass(grass, field);
-            // трава есть ПО ВСЕЙ карте 6.4 км: сетка покрывает всё поле, а сами
-            // чанки строятся лениво вокруг игрока (см. StreamChunks)
-            grass.radius = field != null ? field.size * 0.5f : 320f;
-            // ~10× гуще, чем было: 42 травинки на м² вблизи, 9 — вдали
-            grass.density = 42f;
-            grass.farDensity = 9f;
-            // одна травинка, а не букет
-            // высота ×4 (0.62 -> 2.48 м), ширина ×3 (0.16 -> 0.48 м)
-            grass.bladeSize = new Vector3(0.48f, 2.48f, 0.48f);
-            grass.nearDistance = 38f;
-            // дальше этого травы нет: обрабатываем только видимое рядом
-            grass.viewDistance = 110f;
-            grass.chunkSize = 32f;
+            // ОДИН меш на всю видимую траву: 5 ближних ячеек + кольцо дальних.
+            // Плотность считается только вокруг игрока, а не по всей карте.
+            grass.density = 26f;      // рядом с игроком, травинок/м²
+            grass.farDensity = 7f;    // во внешнем кольце
+            // трава в 2.5 раза ниже прошлой (2.48 -> 1.05 м), по колено
+            grass.bladeSize = new Vector3(0.34f, 1.05f, 0.34f);
+            grass.nearDistance = 30f;   // детальная зона
+            grass.viewDistance = 85f;   // дальше травы нет вообще
+            grass.chunkSize = 28f;
             grass.bendPower = 2f;
-            grass.swayAmount = 0.55f;
+            grass.swayAmount = 0.42f;
+            grass.animRate = 12f;       // 12 обновлений в секунду хватает
+            grass.animSteps = 3;
             grass.grassShader = Shader.Find("WindTurbinePark/Grass");
             grass.tuftTextures = LoadTufts();
             if (grass.tuftTextures.Length == 0)

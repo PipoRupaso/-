@@ -21,6 +21,8 @@ namespace WindTurbinePark
         public KeyCode interractKey = KeyCode.E;
         public Camera view;
         public float mouseSensitivity = 2.2f;
+        [Tooltip("Длительность анимации «подойти и взяться за лестницу», с")]
+        public float approachTime = 0.55f;
 
         private CharacterController _cc;
         private Vector3 _velocity;
@@ -28,6 +30,10 @@ namespace WindTurbinePark
         private LadderClimbZone _ladder;
         private float _climbH;
         private float _exitCooldown;
+        // состояние «подхожу к лестнице и берусь за неё»
+        private float _approachT;
+        private Vector3 _approachFrom;
+        private LadderClimbZone _approachZone;
 
         public bool IsClimbing => _ladder != null;
         public string CurrentPrompt { get; private set; }
@@ -59,19 +65,75 @@ namespace WindTurbinePark
             Look();
 
             if (_ladder != null) { ClimbUpdate(); return; }
+            if (_approachZone != null) { ApproachUpdate(); return; }
 
             MoveUpdate();
+            UpdatePrompt();
 
             // E через общий шлюз ввода (Input Manager и новый Input System)
             if (ParkInput.Down(interractKey) && _exitCooldown <= 0f)
             {
                 var zone = FindLadder(transform.position);
-                if (zone != null)
-                {
-                    _ladder = zone;
-                    _climbH = Mathf.Clamp(transform.position.y - zone.basePoint.y, 0f, zone.climbHeight);
-                    _velocity = Vector3.zero;
-                }
+                if (zone != null) StartApproach(zone);
+            }
+        }
+
+        /// <summary>
+        /// Индикатор «E — взобраться». Показываем его и у земли, и НАВЕРХУ
+        /// у площадки: тогда с верхней площадки тоже можно спуститься.
+        /// </summary>
+        private void UpdatePrompt()
+        {
+            var zone = FindLadder(transform.position);
+            if (zone == null) { CurrentPrompt = null; return; }
+            bool atTop = transform.position.y > zone.basePoint.y + zone.climbHeight - 2.0f;
+            CurrentPrompt = atTop ? "E — спуститься по лестнице" : "E — взобраться";
+        }
+
+        /// <summary>
+        /// Анимация «подойти к лестнице и взяться». ~0.55 с игрок скользит
+        /// к нижней ступени и поворачивается к тетиве, затем хват включается.
+        /// Без неё игрок «телепортировался» на лестницу из любого места.
+        /// </summary>
+        private void StartApproach(LadderClimbZone zone)
+        {
+            bool fromTop = transform.position.y > zone.basePoint.y + zone.climbHeight - 2.0f;
+            _approachZone = zone;
+            _approachFrom = transform.position;
+            _approachT = 0f;
+            _approachFromTop = fromTop;
+            _velocity = Vector3.zero;
+            CurrentPrompt = fromTop ? "берусь за лестницу…" : "подхожу к лестнице…";
+        }
+
+        private bool _approachFromTop;
+
+        private void ApproachUpdate()
+        {
+            _approachT += Time.deltaTime / Mathf.Max(0.12f, approachTime);
+            float t = Mathf.Clamp01(_approachT);
+            // плавное «вход-выход»: трогаемся мягко и так же мягко хватаемся
+            float s = t * t * (3f - 2f * t);
+
+            var z = _approachZone;
+            Vector3 goal = _approachFromTop
+                ? z.SamplePoint(z.climbHeight) + z.faceDir.normalized * 0.35f
+                : z.SamplePoint(0f);
+            Vector3 pos = Vector3.Lerp(_approachFrom, goal, s);
+            _cc.enabled = false;
+            transform.position = pos;
+            _cc.enabled = true;
+
+            Quaternion face = Quaternion.LookRotation(-z.faceDir.normalized, Vector3.up);
+            transform.rotation = Quaternion.Slerp(transform.rotation, face, 8f * Time.deltaTime);
+
+            if (t >= 1f)
+            {
+                _ladder = z;
+                _climbH = _approachFromTop ? z.climbHeight : 0f;
+                _approachZone = null;
+                _approachFromTop = false;
+                CurrentPrompt = "W/S — вверх/вниз, E — отпустить";
             }
         }
 
@@ -147,18 +209,40 @@ namespace WindTurbinePark
                 _ladder = null;
                 _exitCooldown = 0.25f;
                 _velocity = Vector3.zero;
+                return;
             }
-            // на самом верху — шаг НА площадку (наружу от башни, а не внутрь)
-            if (_climbH >= _ladder.climbHeight - 0.02f && v > 0.1f)
+
+            // --- ВЕРХ: дошли до конца — САМИ сходим на площадку у гондолы.
+            // Шагаем наружу от башни (на настил) и чуть вперёд по площадке.
+            if (_climbH >= _ladder.climbHeight - 0.02f && v > 0.05f)
             {
-                Vector3 top = _ladder.Top;
-                Vector3 step = top + Vector3.up * 0.15f
-                               + _ladder.faceDir.normalized * 0.9f;
+                Vector3 n = _ladder.faceDir.normalized;
+                Vector3 step = _ladder.Top
+                             + Vector3.up * (0.35f)
+                             + n * 1.15f;
                 _ladder = null;
-                _exitCooldown = 0.4f;
+                _exitCooldown = 0.5f;
                 _cc.enabled = false;
                 transform.position = step;
                 _cc.enabled = true;
+                _velocity = Vector3.zero;
+                CurrentPrompt = "E — спуститься по лестнице";
+                return;
+            }
+
+            // --- НИЗ: спустились до упора — сами отпускаем лестницу и
+            // отходим от неё на шаг, чтобы не «прилипнуть» снова.
+            if (_climbH <= 0.02f && v < -0.05f)
+            {
+                Vector3 n = _ladder.faceDir.normalized;
+                Vector3 step = _ladder.SamplePoint(0f) + n * 0.85f;
+                _ladder = null;
+                _exitCooldown = 0.6f;
+                _cc.enabled = false;
+                transform.position = step;
+                _cc.enabled = true;
+                _velocity = Vector3.zero;
+                CurrentPrompt = "E — взобраться";
             }
         }
     }

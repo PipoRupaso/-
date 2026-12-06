@@ -18,10 +18,23 @@ namespace WindTurbinePark
         [Header("Облака")]
         [Tooltip("Плотность облаков: 0 — чистое небо, 1 — сплошная пелена")]
         [Range(0f, 1f)] public float coverage = 0.45f;
-        [Tooltip("Скорость движения облаков")]
-        public float cloudSpeed = 0.006f;
+        [Tooltip("Масштаб облаков: меньше — крупнее клочья, больше — мельче и плотнее")]
+        [Range(0.02f, 0.5f)] public float cloudScale = 0.075f;
+        [Tooltip("Скорость движения облаков (относительно ветра)")]
+        public float cloudSpeed = 1f;
         [Tooltip("Размер купола, м (должен быть больше карты)")]
         public float radius = 9000f;
+        [Tooltip("Куда смотрит купол (в градусах): 0 — ровно над -Z")]
+        [Range(0f, 360f)] public float yaw = 0f;
+
+        [Header("Сменная погода")]
+        [Tooltip("Погода меняется сама: ясно → облака → пасмурно → снова ясно")]
+        public bool changeWeather = true;
+        [Tooltip("Минимальная и максимальная плотность за цикл")]
+        [Range(0f, 1f)] public float weatherMin = 0.12f;
+        [Range(0f, 1f)] public float weatherMax = 0.86f;
+        [Tooltip("Период смены погоды, секунды (60 = минута на полный цикл)")]
+        public float weatherPeriod = 180f;
 
         [Header("Цвета (обновляет DaylightCycle)")]
         public Color zenith = new Color(0.20f, 0.42f, 0.78f);
@@ -37,6 +50,7 @@ namespace WindTurbinePark
         static readonly int CloudTexId = Shader.PropertyToID("_CloudTex");
         static readonly int CloudOffsetId = Shader.PropertyToID("_CloudOffset");
         static readonly int CoverageId = Shader.PropertyToID("_CloudCoverage");
+        static readonly int ScaleId = Shader.PropertyToID("_CloudScale");
 
         Texture2D _clouds;
         Material _mat;
@@ -127,20 +141,19 @@ namespace WindTurbinePark
                 filterMode = FilterMode.Bilinear,
             };
             var px = new Color32[TexSize * TexSize];
-            var rng = new System.Random(20251);
-            // 40 клякс: каждая — круг со случайным центром и радиусом
-            int n = 40;
-            var cx = new float[n];
-            var cy = new float[n];
-            var cr = new float[n];
-            var cw = new float[n];
-            for (int i = 0; i < n; i++)
+            // сумма нескольких октав «значения-шума» — облака плотные в центре
+            // клочьев и расплывчатые по краям
+            float[] oct = { 1.0f, 0.5f, 0.26f, 0.13f };
+            int[] cellN = { 5, 9, 17, 33 };
+            var rng = new System.Random(77713);
+            var grids = new float[cellN.Length][];
+            for (int o = 0; o < cellN.Length; o++)
             {
-                cx[i] = (float)rng.NextDouble();
-                cy[i] = (float)rng.NextDouble();
-                cr[i] = 0.06f + (float)rng.NextDouble() * 0.22f;
-                cw[i] = 0.5f + (float)rng.NextDouble();
+                var g = new float[cellN[o] * cellN[o]];
+                for (int i = 0; i < g.Length; i++) g[i] = (float)rng.NextDouble();
+                grids[o] = g;
             }
+
             for (int y = 0; y < TexSize; y++)
             {
                 for (int x = 0; x < TexSize; x++)
@@ -148,19 +161,27 @@ namespace WindTurbinePark
                     float u = (float)x / TexSize;
                     float v = (float)y / TexSize;
                     float a = 0f;
-                    for (int i = 0; i < n; i++)
+                    for (int o = 0; o < cellN.Length; o++)
                     {
-                        // заворачиваем по X, чтобы шов не читался
-                        float dx = Mathf.Abs(u - cx[i]);
-                        dx = Mathf.Min(dx, 1f - dx);
-                        float dy = v - cy[i];
-                        float d = Mathf.Sqrt(dx * dx + dy * dy) / cr[i];
-                        if (d < 1f) a += cw[i] * (1f - d) * (1f - d);
+                        int cn = cellN[o];
+                        float gx = u * cn, gy = v * cn;
+                        int i0 = (int)gx, j0 = (int)gy;
+                        float tx = gx - i0, ty = gy - j0;
+                        // сглаживание (smoothstep) — без углов
+                        tx = tx * tx * (3f - 2f * tx);
+                        ty = ty * ty * (3f - 2f * ty);
+                        int i1 = (i0 + 1) % cn, j1 = (j0 + 1) % cn;
+                        float v00 = grids[o][j0 * cn + i0];
+                        float v10 = grids[o][j0 * cn + i1];
+                        float v01 = grids[o][j1 * cn + i0];
+                        float v11 = grids[o][j1 * cn + i1];
+                        float top = Mathf.Lerp(v00, v10, tx);
+                        float bot = Mathf.Lerp(v01, v11, tx);
+                        a += Mathf.Lerp(top, bot, ty) * oct[o];
                     }
-                    // мягкая «рябь» поверхности облака
-                    a += 0.12f * Mathf.Sin(u * 38f + v * 11f)
-                       + 0.08f * Mathf.Sin(v * 47f - u * 7f);
-                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(a * 160f), 0, 255);
+                    a /= 1.89f;   // сумма октав
+                    a = Mathf.Clamp01((a - 0.35f) * 1.9f);   // контраст
+                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(a * 255f), 0, 255);
                     px[y * TexSize + x] = new Color32(b, b, b, 255);
                 }
             }
@@ -169,16 +190,46 @@ namespace WindTurbinePark
             return tex;
         }
 
+        float _weatherT;
+
         void Update()
         {
             if (_mat == null) return;
-            _t += Time.deltaTime * cloudSpeed;
-            // если есть WindSystem — облака идут по ветру, а не по +X
+
+            // --- сменная погода: плотность плавно «дышит» между ясным и
+            // пасмурным. Две несинхронные волны — картина не повторяется.
+            if (changeWeather)
+            {
+                _weatherT += Time.deltaTime;
+                float w = Mathf.Sin(_weatherT / Mathf.Max(30f, weatherPeriod) * 6.2831f)
+                        + 0.45f * Mathf.Sin(_weatherT * 0.0211f + 1.3f);
+                w = Mathf.Clamp01(0.5f + w * 0.45f);
+                coverage = Mathf.Lerp(weatherMin, weatherMax, w);
+            }
+
+            // облака идут ТУДА, КУДА ДУЕТ ВЕТЕР (тот же WindSystem, что
+            // вращает роторы). Направление берём как вектор XZ.
             var wind = WindSystem.Instance;
-            Vector2 dir = wind != null ? new Vector2(wind.Direction.x, wind.Direction.z)
-                                       : new Vector2(1f, 0.25f);
-            _mat.SetVector(CloudOffsetId, new Vector4(dir.x * _t, dir.y * _t, 0f, 0f));
+            Vector2 dir = wind != null
+                ? new Vector2(wind.Direction.x, wind.Direction.z)
+                : new Vector2(1f, 0.25f);
+            float speed = cloudSpeed * 0.02f
+                        * (wind != null ? Mathf.Clamp(wind.Speed, 0.4f, 3f) : 1f);
+            _t += Time.deltaTime * speed;
+
+            // купол всегда вокруг камеры: иначе на карте 6.4 км его видно
+            // только из центра
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                var p = cam.transform.position;
+                p.y = 0f;
+                transform.position = p;
+            }
+
+            _mat.SetVector(CloudOffsetId, new Vector4(-dir.x * _t, -dir.y * _t, 0f, 0f));
             _mat.SetFloat(CoverageId, coverage);
+            _mat.SetFloat(ScaleId, cloudScale);
             _mat.SetColor(ZenithId, zenith);
             _mat.SetColor(HorizonId, horizon);
             _mat.SetColor(CloudLitId, cloudLit);

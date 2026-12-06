@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-06T11:14:11Z",
+ "generated": "2026-12-06T11:45:16Z",
  "units": "meters",
  "upAxis": "Y",
  "turbines": [
@@ -33,8 +33,8 @@
      24.963
     ]
    },
-   "triangles": 17232,
-   "trianglesLod0": 17232,
+   "triangles": 17344,
+   "trianglesLod0": 17344,
    "runtime": {
     "chassisCenter": [
      0.0,
@@ -285,21 +285,21 @@
     {
      "name": "sign_warn",
      "texture": "Textures/sign_warn_0.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_elec",
      "texture": "Textures/sign_elec_0.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_info",
      "texture": "Textures/sign_info_0.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     }
@@ -342,7 +342,7 @@
      "path": "WTG_01/Static",
      "name": "Static",
      "role": "static",
-     "triangles": 12960,
+     "triangles": 13072,
      "transform": [
       1.0,
       0.0,
@@ -790,8 +790,8 @@
      25.058
     ]
    },
-   "triangles": 17232,
-   "trianglesLod0": 17232,
+   "triangles": 17344,
+   "trianglesLod0": 17344,
    "runtime": {
     "chassisCenter": [
      0.0,
@@ -1042,21 +1042,21 @@
     {
      "name": "sign_warn",
      "texture": "Textures/sign_warn_1.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_elec",
      "texture": "Textures/sign_elec_1.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_info",
      "texture": "Textures/sign_info_1.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     }
@@ -1099,7 +1099,7 @@
      "path": "WTG_02/Static",
      "name": "Static",
      "role": "static",
-     "triangles": 12960,
+     "triangles": 13072,
      "transform": [
       1.0,
       0.0,
@@ -1547,8 +1547,8 @@
      30.487
     ]
    },
-   "triangles": 17232,
-   "trianglesLod0": 17232,
+   "triangles": 17344,
+   "trianglesLod0": 17344,
    "runtime": {
     "chassisCenter": [
      0.0,
@@ -1799,21 +1799,21 @@
     {
      "name": "sign_warn",
      "texture": "Textures/sign_warn_1.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_elec",
      "texture": "Textures/sign_elec_1.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_info",
      "texture": "Textures/sign_info_1.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     }
@@ -1856,7 +1856,7 @@
      "path": "WTG_03/Static",
      "name": "Static",
      "role": "static",
-     "triangles": 12960,
+     "triangles": 13072,
      "transform": [
       1.0,
       0.0,
@@ -2304,8 +2304,8 @@
      29.374
     ]
    },
-   "triangles": 17232,
-   "trianglesLod0": 17232,
+   "triangles": 17344,
+   "trianglesLod0": 17344,
    "runtime": {
     "chassisCenter": [
      0.0,
@@ -2556,21 +2556,21 @@
     {
      "name": "sign_warn",
      "texture": "Textures/sign_warn_1.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_elec",
      "texture": "Textures/sign_elec_1.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_info",
      "texture": "Textures/sign_info_1.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     }
@@ -2613,7 +2613,7 @@
      "path": "WTG_04/Static",
      "name": "Static",
      "role": "static",
-     "triangles": 12960,
+     "triangles": 13072,
      "transform": [
       1.0,
       0.0,
@@ -3061,8 +3061,8 @@
      30.356
     ]
    },
-   "triangles": 17232,
-   "trianglesLod0": 17232,
+   "triangles": 17344,
+   "trianglesLod0": 17344,
    "runtime": {
     "chassisCenter": [
      0.0,
@@ -3313,21 +3313,21 @@
     {
      "name": "sign_warn",
      "texture": "Textures/sign_warn_2.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_elec",
      "texture": "Textures/sign_elec_2.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_info",
      "texture": "Textures/sign_info_2.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     }
@@ -3370,7 +3370,7 @@
      "path": "WTG_05/Static",
      "name": "Static",
      "role": "static",
-     "triangles": 12960,
+     "triangles": 13072,
      "transform": [
       1.0,
       0.0,
@@ -3818,8 +3818,8 @@
      42.704
     ]
    },
-   "triangles": 17232,
-   "trianglesLod0": 17232,
+   "triangles": 17344,
+   "trianglesLod0": 17344,
    "runtime": {
     "chassisCenter": [
      0.0,
@@ -4070,21 +4070,21 @@
     {
      "name": "sign_warn",
      "texture": "Textures/sign_warn_2.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_elec",
      "texture": "Textures/sign_elec_2.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_info",
      "texture": "Textures/sign_info_2.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     }
@@ -4127,7 +4127,7 @@
      "path": "WTG_06/Static",
      "name": "Static",
      "role": "static",
-     "triangles": 12960,
+     "triangles": 13072,
      "transform": [
       1.0,
       0.0,
@@ -4575,8 +4575,8 @@
      38.92
     ]
    },
-   "triangles": 17232,
-   "trianglesLod0": 17232,
+   "triangles": 17344,
+   "trianglesLod0": 17344,
    "runtime": {
     "chassisCenter": [
      0.0,
@@ -4827,21 +4827,21 @@
     {
      "name": "sign_warn",
      "texture": "Textures/sign_warn_3.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_elec",
      "texture": "Textures/sign_elec_3.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_info",
      "texture": "Textures/sign_info_3.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     }
@@ -4884,7 +4884,7 @@
      "path": "WTG_07/Static",
      "name": "Static",
      "role": "static",
-     "triangles": 12960,
+     "triangles": 13072,
      "transform": [
       1.0,
       0.0,
@@ -5332,8 +5332,8 @@
      54.55
     ]
    },
-   "triangles": 17232,
-   "trianglesLod0": 17232,
+   "triangles": 17344,
+   "trianglesLod0": 17344,
    "runtime": {
     "chassisCenter": [
      0.0,
@@ -5584,21 +5584,21 @@
     {
      "name": "sign_warn",
      "texture": "Textures/sign_warn_3.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_elec",
      "texture": "Textures/sign_elec_3.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_info",
      "texture": "Textures/sign_info_3.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     }
@@ -5641,7 +5641,7 @@
      "path": "WTG_08/Static",
      "name": "Static",
      "role": "static",
-     "triangles": 12960,
+     "triangles": 13072,
      "transform": [
       1.0,
       0.0,
@@ -6089,8 +6089,8 @@
      50.568
     ]
    },
-   "triangles": 17232,
-   "trianglesLod0": 17232,
+   "triangles": 17344,
+   "trianglesLod0": 17344,
    "runtime": {
     "chassisCenter": [
      0.0,
@@ -6341,21 +6341,21 @@
     {
      "name": "sign_warn",
      "texture": "Textures/sign_warn_0.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_elec",
      "texture": "Textures/sign_elec_0.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     },
     {
      "name": "sign_info",
      "texture": "Textures/sign_info_0.png",
-     "metresPerTile": 0.5,
+     "metresPerTile": 1.0,
      "metallic": 0.0,
      "smoothness": 0.35
     }
@@ -6398,7 +6398,7 @@
      "path": "WTG_09/Static",
      "name": "Static",
      "role": "static",
-     "triangles": 12960,
+     "triangles": 13072,
      "transform": [
       1.0,
       0.0,

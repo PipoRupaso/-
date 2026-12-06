@@ -12,6 +12,7 @@ Shader "WindTurbinePark/Sky"
         _CloudLit ("Cloud lit", Color) = (0.97, 0.97, 0.99, 1)
         _CloudShade ("Cloud shade", Color) = (0.62, 0.66, 0.74, 1)
         _CloudCoverage ("Coverage", Range(0,1)) = 0.45
+        _CloudScale ("Cloud scale", Range(0.02,0.5)) = 0.075
     }
 
     SubShader
@@ -20,6 +21,7 @@ Shader "WindTurbinePark/Sky"
                "PreviewType"="Skybox" "IgnoreProjector"="True" }
         Cull Front
         ZWrite Off
+        ZTest Always          // купол всегда за геометрией, не режет её
 
         Pass
         {
@@ -34,6 +36,7 @@ Shader "WindTurbinePark/Sky"
             float4 _CloudShade;
             float4 _CloudOffset;
             float _CloudCoverage;
+            float _CloudScale;
 
             TEXTURE2D(_CloudTex);
             SAMPLER(sampler_CloudTex);
@@ -71,23 +74,23 @@ Shader "WindTurbinePark/Sky"
 
                 // облака: проецируем купол на плоскость, чтобы у горизонта
                 // они сходились в перспективе (а не «растягивались»)
-                float2 cuv = d.xz / max(0.06, d.y + 0.18);
-                cuv = cuv * 0.11 + _CloudOffset.xy;
+                float2 cuv = d.xz / max(0.08, d.y + 0.30);
+                cuv = cuv * _CloudScale * 6.0 + _CloudOffset.xy;
 
                 // два слоя с разной скоростью — объём
                 float c1 = SAMPLE_TEXTURE2D(_CloudTex, sampler_CloudTex, cuv).r;
                 float c2 = SAMPLE_TEXTURE2D(_CloudTex, sampler_CloudTex,
-                                            cuv * 1.7 + _CloudOffset.xy * 1.4).r;
-                float clouds = saturate(c1 * 0.72 + c2 * 0.45);
+                                            cuv * 1.7 + _CloudOffset.xy * 1.35).r;
+                float clouds = saturate(c1 * 0.70 + c2 * 0.50);
 
-                // порог по «покрытию»: 0 — только плотные, 1 — вся дымка
-                float thr = lerp(0.75, 0.10, _CloudCoverage);
-                float mask = smoothstep(thr, thr + 0.35, clouds);
+                // порог по «покрытию»: 0 — редкие клочья, 1 — сплошная пелена
+                float thr = lerp(0.62, 0.06, _CloudCoverage);
+                float mask = smoothstep(thr, thr + 0.30, clouds);
                 // у горизонта облака бледнее (воздушная перспектива)
-                mask *= smoothstep(0.0, 0.22, h);
+                mask *= smoothstep(0.0, 0.16, h);
 
-                half3 cloudCol = lerp(_CloudShade.rgb, _CloudLit.rgb, saturate(clouds * 1.3));
-                half3 col = lerp(sky, cloudCol, mask * 0.92);
+                half3 cloudCol = lerp(_CloudShade.rgb, _CloudLit.rgb, saturate(clouds * 1.4));
+                half3 col = lerp(sky, cloudCol, mask * 0.95);
 
                 return half4(col, 1);
             }
@@ -102,6 +105,7 @@ Shader "WindTurbinePark/Sky"
                "PreviewType"="Skybox" "IgnoreProjector"="True" }
         Cull Front
         ZWrite Off
+        ZTest Always
 
         Pass
         {
@@ -116,6 +120,7 @@ Shader "WindTurbinePark/Sky"
             fixed4 _CloudShade;
             float4 _CloudOffset;
             float _CloudCoverage;
+            float _CloudScale;
             sampler2D _CloudTex;
 
             struct appdata
@@ -146,19 +151,19 @@ Shader "WindTurbinePark/Sky"
                 float h = saturate(d.y);
                 fixed3 sky = lerp(_SkyHorizon.rgb, _SkyZenith.rgb, pow(h, 0.55));
 
-                float2 cuv = d.xz / max(0.06, d.y + 0.18);
-                cuv = cuv * 0.11 + _CloudOffset.xy;
+                float2 cuv = d.xz / max(0.08, d.y + 0.30);
+                cuv = cuv * _CloudScale * 6.0 + _CloudOffset.xy;
 
                 float c1 = tex2D(_CloudTex, cuv).r;
-                float c2 = tex2D(_CloudTex, cuv * 1.7 + _CloudOffset.xy * 1.4).r;
-                float clouds = saturate(c1 * 0.72 + c2 * 0.45);
+                float c2 = tex2D(_CloudTex, cuv * 1.7 + _CloudOffset.xy * 1.35).r;
+                float clouds = saturate(c1 * 0.70 + c2 * 0.50);
 
-                float thr = lerp(0.75, 0.10, _CloudCoverage);
-                float mask = smoothstep(thr, thr + 0.35, clouds);
-                mask *= smoothstep(0.0, 0.22, h);
+                float thr = lerp(0.62, 0.06, _CloudCoverage);
+                float mask = smoothstep(thr, thr + 0.30, clouds);
+                mask *= smoothstep(0.0, 0.16, h);
 
-                fixed3 cloudCol = lerp(_CloudShade.rgb, _CloudLit.rgb, saturate(clouds * 1.3));
-                fixed3 col = lerp(sky, cloudCol, mask * 0.92);
+                fixed3 cloudCol = lerp(_CloudShade.rgb, _CloudLit.rgb, saturate(clouds * 1.4));
+                fixed3 col = lerp(sky, cloudCol, mask * 0.95);
                 return fixed4(col, 1);
             }
             ENDCG

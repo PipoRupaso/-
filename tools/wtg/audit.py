@@ -64,6 +64,10 @@ def audit(idx: int, verbose=True) -> list[str]:
         for p in n.parts:
             if not p.name.startswith("platform_") or "rail" in p.name or not p.verts:
                 continue
+            # внешнее кольцо верхней площадки — НАСТИЛ, он продолжает
+            # внутреннее кольцо, а не примыкает к башне отдельно
+            if p.name.endswith("_outer"):
+                continue
             M = n.world_matrix()
             pts = [m_apply(M, q) for q in p.verts]
             y = min(q[1] for q in pts)

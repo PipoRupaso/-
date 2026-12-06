@@ -465,7 +465,10 @@ def build_catalog(wear: int, paint_base: str, paint_second: str, number: str):
         "number": _spec(f"number_{number}_{w}",
                         lambda: number_tex(w, number, paint_tex(paint_base, w)),
                         1.0, 0.0, 0.3, cell=128, key=f"number{number}"),
-        "sign_warn": _spec(f"sign_warn_{w}", lambda: sign_tex(w, "warn"), 0.5, 0.0, 0.35),
-        "sign_elec": _spec(f"sign_elec_{w}", lambda: sign_tex(w, "elec"), 0.5, 0.0, 0.35),
-        "sign_info": _spec(f"sign_info_{w}", lambda: sign_tex(w, "info"), 0.5, 0.0, 0.35),
+        # ВНИМАНИЕ: у табличек UV уже в 0..1 (см. kit.door/curved_panel),
+        # поэтому metresPerTile должен быть ровно 1.0. Было 0.5 — текстура
+        # накладывалась ДВАЖДЫ и «ломалась» (рваные огромные наклейки).
+        "sign_warn": _spec(f"sign_warn_{w}", lambda: sign_tex(w, "warn"), 1.0, 0.0, 0.35),
+        "sign_elec": _spec(f"sign_elec_{w}", lambda: sign_tex(w, "elec"), 1.0, 0.0, 0.35),
+        "sign_info": _spec(f"sign_info_{w}", lambda: sign_tex(w, "info"), 1.0, 0.0, 0.35),
     }
