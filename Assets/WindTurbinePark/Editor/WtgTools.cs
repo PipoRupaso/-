@@ -52,6 +52,58 @@ namespace WindTurbinePark.EditorTools
             ti.alphaSource = TextureImporterAlphaSource.None;
         }
 
+        /// <summary>
+        /// Подготовка проекта под ассеты: режим ввода «Both» (иначе в Unity 6
+        /// контроллер игрока падает на Input.GetAxis) и цветовое пространство
+        /// Linear — так текстуры выглядят как в превью.
+        /// </summary>
+        [MenuItem("Tools/ВЭУ/0. Подготовить проект")]
+        public static void PrepareProject()
+        {
+            bool changed = false;
+
+            // 1) Ввод: разрешаем и старый, и новый бэкенд.
+            //    Настройка живёт в ProjectSettings.asset, меняем через SerializedObject.
+            var playerSettings = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+            if (playerSettings != null && playerSettings.Length > 0)
+            {
+                var so = new SerializedObject(playerSettings[0]);
+                var handler = so.FindProperty("activeInputHandler");
+                if (handler != null && handler.intValue != 2)
+                {
+                    handler.intValue = 2;      // 0 — старый, 1 — новый, 2 — оба
+                    so.ApplyModifiedProperties();
+                    changed = true;
+                    Debug.Log("[ВЭУ] режим ввода переключён на «Both» (старый + новый)");
+                }
+            }
+
+            // 2) Цветовое пространство Linear — иначе ретро-текстуры «серят».
+            if (PlayerSettings.colorSpace != ColorSpace.Linear)
+            {
+                PlayerSettings.colorSpace = ColorSpace.Linear;
+                changed = true;
+                Debug.Log("[ВЭУ] цветовое пространство: Linear");
+            }
+
+            // 3) Папки, куда меню складывают результат.
+            Directory.CreateDirectory(PrefabDir);
+            Directory.CreateDirectory(MaterialDir);
+            Directory.CreateDirectory(Root + "/Meshes");
+            Directory.CreateDirectory(Root + "/Scenes");
+            AssetDatabase.SaveAssets();
+
+            Debug.Log(changed
+                ? "[ВЭУ] проект подготовлен. Если Unity предложит перезапуск — согласитесь."
+                : "[ВЭУ] проект уже настроен: ввод Both, цветовое пространство Linear.");
+            EditorUtility.DisplayDialog("Парк ВЭУ",
+                changed
+                    ? "Проект подготовлен.\n\nЕсли Unity предложит перезапуститься " +
+                      "(смена режима ввода) — согласитесь, затем продолжайте с пункта 1."
+                    : "Всё уже настроено: ввод Both, цветовое пространство Linear.",
+                "Ок");
+        }
+
         /// <summary>Создать материалы по каталогу манифеста со ссылками на текстуры.</summary>
         [MenuItem("Tools/ВЭУ/1. Настроить текстуры и материалы")]
         public static void BuildMaterials()
@@ -215,7 +267,40 @@ namespace WindTurbinePark.EditorTools
             return sb.ToString();
         }
 
-        [MenuItem("Tools/ВЭУ/3. Выставить сцену с парком")]
+        /// <summary>
+        /// Поправить уже собранную сцену: если машины стоят на нуле, а рельеф
+        /// появился позже — поднять их на высоту карты. Полезно, когда меню 3
+        /// прогоняли до пересборки field.json.
+        /// </summary>
+        [MenuItem("Tools/ВЭУ/4. Поправить сцену (посадить машины на рельеф)")]
+        public static void FixScenePlacement()
+        {
+            var field = WtgField.Load();
+            if (field == null) return;
+            float unit = WtgTerrainBuilder.UnitsPublic(field);
+            var parks = Object.FindObjectsOfType<TurbineParkSpawner>();
+            if (parks == null || parks.Length == 0)
+            {
+                Debug.LogWarning("[ВЭУ] в сцене нет WindTurbinePark — сначала прогоните пункт 3");
+                return;
+            }
+            int fixedCount = 0;
+            foreach (var park in parks)
+            {
+                foreach (Transform child in park.transform)
+                {
+                    Vector3 p = child.position;
+                    float y = WtgTerrainBuilder.HeightAt(field, p.x, p.z, unit);
+                    if (Mathf.Abs(child.position.y - y) > 0.05f)
+                    {
+                        child.position = new Vector3(p.x, y, p.z);
+                        fixedCount++;
+                    }
+                }
+            }
+            Debug.Log($"[ВЭУ] машин посажено на рельеф: {fixedCount}");
+        }
+
         public static void BuildParkScene()
         {
             var manifest = WtgManifest.Load();
@@ -361,7 +446,11 @@ namespace WindTurbinePark.EditorTools
         }
 
         /// <summary>Множитель высот: в field.json они в дециметрах.</summary>
-        static float Units(WtgField f) => (f.heightUnit == "decimetres") ? 0.1f : 1f;
+        static float Units(WtgField f) => UnitsPublic(f);
+
+        /// <summary>То же для других инструментов (пункт меню 4).</summary>
+        public static float UnitsPublic(WtgField f) =>
+            (f.heightUnit == "decimetres") ? 0.1f : 1f;
 
         static GameObject BuildRoads(WtgField f)
         {

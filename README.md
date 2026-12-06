@@ -51,15 +51,18 @@ docs/WTG-Park-NW3.docx         документ с рендерами (опис�
 
 Подробная инструкция по установке Unity Hub, редактора и лицензии —
 в [`docs/UNITY-УСТАНОВКА.md`](docs/UNITY-УСТАНОВКА.md). Коротко:
-Unity Hub с unity.com/download → **Unity 6.3 LTS** → пустой 3D-проект →
-скопировать в него `Assets/WindTurbinePark`.
+Unity Hub с unity.com/download → **Unity 6.3 LTS** или **6.6** (её же
+предлагает Hub) → пустой 3D-проект → скопировать в него
+`Assets/WindTurbinePark`.
 
-1. Скопируйте папку `Assets/WindTurbinePark` в проект (Unity 2022.3+,
-   рекомендуется Unity 6.3 LTS).
+1. Скопируйте папку `Assets/WindTurbinePark` в проект (Unity 2022.3+;
+   проверено под 6.x — 6.3 LTS и 6.6).
 2. Дождитесь импорта `.dae` — Unity сама создаст меши, иерархия узлов
    сохранится (`Static`, `yaw`, `rotor`, `blade_0..2`, `tower_door`,
    `nacelle_hatch`, `crane_boom`, `gate_n/s`).
 3. Меню **Tools → ВЭУ**:
+   * `0. Подготовить проект` — режим ввода **Both** (в Unity 6 иначе
+     персонаж не двигается) и цветовое пространство Linear;
    * `1. Настроить текстуры и материалы` — Point-фильтр, uncompressed,
      материалы `M_*` на шейдере `WindTurbinePark/RetroPS1`;
    * `2. Собрать префабы с контроллерами` — материалы, MeshCollider,

@@ -34,6 +34,7 @@ namespace WindTurbinePark
 
         private void Awake()
         {
+            ParkInput.ValidateOnce();
             _cc = GetComponent<CharacterController>();
             if (view == null) view = Camera.main;
             _yaw = transform.eulerAngles.y;
@@ -48,7 +49,8 @@ namespace WindTurbinePark
 
             MoveUpdate();
 
-            if (Input.GetKeyDown(interractKey) && _exitCooldown <= 0f)
+            // E через общий шлюз ввода (Input Manager и новый Input System)
+            if (ParkInput.Down(interractKey) && _exitCooldown <= 0f)
             {
                 var zone = FindLadder(transform.position);
                 if (zone != null)
@@ -70,20 +72,20 @@ namespace WindTurbinePark
         private void Look()
         {
             if (view == null) return;
-            if (Input.GetMouseButtonDown(0))
+            if (ParkInput.MouseDown(0))
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
             }
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (ParkInput.Down(KeyCode.Escape))
             {
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
             }
             if (Cursor.lockState == CursorLockMode.Locked)
             {
-                _yaw += Input.GetAxis("Mouse X") * mouseSensitivity;
-                _pitch = Mathf.Clamp(_pitch - Input.GetAxis("Mouse Y") * mouseSensitivity, -80f, 80f);
+                _yaw += ParkInput.MouseX * mouseSensitivity;
+                _pitch = Mathf.Clamp(_pitch - ParkInput.MouseY * mouseSensitivity, -80f, 80f);
             }
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             view.transform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
@@ -91,16 +93,16 @@ namespace WindTurbinePark
 
         private void MoveUpdate()
         {
-            float h = Input.GetAxis("Horizontal");
-            float v = Input.GetAxis("Vertical");
+            float h = ParkInput.Axis("Horizontal");
+            float v = ParkInput.Axis("Vertical");
             Vector3 dir = transform.right * h + transform.forward * v;
             if (dir.sqrMagnitude > 1f) dir.Normalize();
-            float speed = Input.GetKey(KeyCode.LeftShift) ? runSpeed : walkSpeed;
+            float speed = ParkInput.Held(KeyCode.LeftShift) ? runSpeed : walkSpeed;
 
             if (_cc.isGrounded)
             {
                 if (_velocity.y < 0) _velocity.y = -2f;
-                if (Input.GetButtonDown("Jump"))
+                if (ParkInput.JumpDown())
                     _velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
             }
             _velocity.y += gravity * Time.deltaTime;
@@ -113,7 +115,7 @@ namespace WindTurbinePark
 
         private void ClimbUpdate()
         {
-            float v = Input.GetAxis("Vertical");
+            float v = ParkInput.Axis("Vertical");
             _climbH += v * climbSpeed * Time.deltaTime;
             _climbH = Mathf.Clamp(_climbH, 0f, _ladder.climbHeight);
 
@@ -127,7 +129,7 @@ namespace WindTurbinePark
             transform.rotation = Quaternion.Slerp(transform.rotation, face, 10f * Time.deltaTime);
 
             CurrentPrompt = "W/S — вверх/вниз, E — отпустить";
-            if (Input.GetKeyDown(interractKey) || Input.GetButtonDown("Jump"))
+            if (ParkInput.Down(interractKey) || ParkInput.JumpDown())
             {
                 _ladder = null;
                 _exitCooldown = 0.25f;
