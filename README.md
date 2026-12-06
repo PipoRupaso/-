@@ -49,7 +49,13 @@ docs/WTG-Park-NW3.docx         документ с рендерами (опис�
 
 ## Быстрый старт в Unity
 
-1. Скопируйте папку `Assets/WindTurbinePark` в проект (Unity 2021.3+).
+Подробная инструкция по установке Unity Hub, редактора и лицензии —
+в [`docs/UNITY-УСТАНОВКА.md`](docs/UNITY-УСТАНОВКА.md). Коротко:
+Unity Hub с unity.com/download → **Unity 6.3 LTS** → пустой 3D-проект →
+скопировать в него `Assets/WindTurbinePark`.
+
+1. Скопируйте папку `Assets/WindTurbinePark` в проект (Unity 2022.3+,
+   рекомендуется Unity 6.3 LTS).
 2. Дождитесь импорта `.dae` — Unity сама создаст меши, иерархия узлов
    сохранится (`Static`, `yaw`, `rotor`, `blade_0..2`, `tower_door`,
    `nacelle_hatch`, `crane_boom`, `gate_n/s`).
@@ -59,7 +65,8 @@ docs/WTG-Park-NW3.docx         документ с рендерами (опис�
    * `2. Собрать префабы с контроллерами` — материалы, MeshCollider,
      `WindTurbineController`, `DoorController`, зоны лазания `LadderClimbZone`,
      точка спавна игрока;
-   * `3. Выставить сцену с парком` — 8 машин в поле, свет и туман «под ретро».
+   * `3. Выставить сцену с парком` — рельеф 640 × 640 м из `field.json`,
+     дороги, 8 машин на своих точках карты, свет и туман «под ретро».
 
 Управление в прототипе (`PlayerClimber`): WASD — идти, Shift — бег,
 ЛКМ — захват мыши, **E** — взяться за лестницу / отпустить, W/S на лестнице —

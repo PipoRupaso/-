@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using WindTurbinePark;
 
 namespace WindTurbinePark.EditorTools
 {
@@ -36,12 +37,15 @@ namespace WindTurbinePark.EditorTools
 
         public static void ConfigureTexture(TextureImporter ti, string name)
         {
-            bool large = name.StartsWith("blade_") || name.StartsWith("concrete_base");
+            // тайлы поля — крупные поверхности, им нужен 256 px
+            bool large = name.StartsWith("blade_") || name.StartsWith("concrete_base")
+                         || name.StartsWith("field_");
             ti.textureType = TextureImporterType.Default;
             ti.filterMode = FilterMode.Point;      // ретро, но без муара: мипы остаются
             ti.mipmapEnabled = true;
             ti.anisoLevel = 2;
             ti.maxTextureSize = large ? 256 : 128;
+            if (name.StartsWith("field_")) ti.filterMode = FilterMode.Bilinear;
             ti.wrapMode = TextureWrapMode.Repeat;
             ti.textureCompression = TextureImporterCompression.Uncompressed;
             ti.sRGBTexture = true;
@@ -164,7 +168,7 @@ namespace WindTurbinePark.EditorTools
                     var zoneGo = new GameObject($"LadderZone_{li++}");
                     zoneGo.transform.SetParent(ladderRoot.transform, false);
                     var zone = zoneGo.AddComponent<LadderClimbZone>();
-                    zone.basePoint = new Vector3(l.basePoint[0], l.basePoint[1], l.basePoint[2]);
+                    zone.basePoint = new Vector3(l.base[0], l.base[1], l.base[2]);
                     zone.faceDir = new Vector3(l.face[0], l.face[1], l.face[2]);
                     zone.climbHeight = l.height;
                     zone.width = l.width + 0.15f;
@@ -188,6 +192,17 @@ namespace WindTurbinePark.EditorTools
             AssetDatabase.Refresh();
         }
 
+        /// <summary>Простой материал на шейдере проекта — если M_* ещё не собраны.</summary>
+        static Material MaterialForTexture(string texName)
+        {
+            var shader = Shader.Find("WindTurbinePark/RetroPS1") ?? Shader.Find("Standard");
+            var mat = new Material(shader) { name = "M_" + texName };
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/Textures/{texName}.png");
+            if (tex != null && mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            if (mat.HasProperty("_Snap")) mat.SetFloat("_Snap", 220f);
+            return mat;
+        }
+
         static string Slug(string s)
         {
             var map = new Dictionary<char, string>();
@@ -209,7 +224,6 @@ namespace WindTurbinePark.EditorTools
                 UnityEditor.SceneManagement.NewSceneSetup.DefaultGameObjects,
                 UnityEditor.SceneManagement.NewSceneMode.Single);
 
-            var park = new GameObject("WindTurbinePark").AddComponent<TurbineParkSpawner>();
             var prefabs = new List<GameObject>();
             foreach (var t in manifest.turbines)
             {
@@ -217,11 +231,44 @@ namespace WindTurbinePark.EditorTools
                 var go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
                 if (go != null) prefabs.Add(go);
             }
+
+            // Рельеф и расстановка берутся из field.json (его генерирует
+            // tools/wtg/field.py) — то же поле, что в браузерном превью.
+            var field = WtgField.Load();
+            if (field != null)
+                WtgTerrainBuilder.Build(field);
+
+            var parkGo = new GameObject("WindTurbinePark");
+            var park = parkGo.AddComponent<TurbineParkSpawner>();
             park.turbinePrefabs = prefabs.ToArray();
-            park.count = Mathf.Max(1, prefabs.Count);
+            if (field != null && field.sites.Count > 0)
+            {
+                park.useSites = true;
+                var sites = new List<TurbineParkSpawner.Site>();
+                foreach (var s in field.sites)
+                {
+                    int idx = Mathf.Clamp(s.id - 1, 0, Mathf.Max(0, prefabs.Count - 1));
+                    sites.Add(new TurbineParkSpawner.Site
+                    {
+                        prefabIndex = idx,
+                        position = new Vector3(s.x, s.y, s.z),
+                        yaw = s.yaw,
+                        groundY = s.y,
+                    });
+                }
+                park.sites = sites.ToArray();
+            }
+            else
+            {
+                park.count = Mathf.Max(1, prefabs.Count);
+            }
             park.Spawn();
 
+#if UNITY_2023_1_OR_NEWER
+            var sun = Object.FindFirstObjectByType<Light>();
+#else
             var sun = Object.FindObjectOfType<Light>();
+#endif
             if (sun != null && sun.type == LightType.Directional)
             {
                 sun.transform.rotation = Quaternion.Euler(38f, -35f, 0f);
@@ -242,6 +289,189 @@ namespace WindTurbinePark.EditorTools
             Directory.CreateDirectory(Root + "/Scenes");
             UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, Root + "/Scenes/WindTurbinePark.unity");
             Debug.Log("[ВЭУ] сцена парка создана");
+        }
+    }
+
+    /// <summary>Меш рельефа и полотна дорог из field.json.</summary>
+    public static class WtgTerrainBuilder
+    {
+        /// <summary>Собрать GameObject «Field» с мешем рельефа и дорог.</summary>
+        public static GameObject Build(WtgField f)
+        {
+            int n = f.grid;
+            if (f.heights == null || f.heights.Length != n * n)
+            {
+                Debug.LogError($"[ВЭУ] field.json: ожидалось {n * n} высот, пришло {f.heights?.Length ?? 0}");
+                return null;
+            }
+            // единицы: дециметры -> метры
+            float unit = Units(f);
+            float half = f.size * 0.5f;
+            float step = f.spacing > 0 ? f.spacing : f.size / (n - 1);
+
+            var verts = new Vector3[n * n];
+            var uvs = new Vector2[n * n];
+            for (int iz = 0; iz < n; iz++)
+            {
+                for (int ix = 0; ix < n; ix++)
+                {
+                    int i = iz * n + ix;
+                    float x = -half + ix * step;
+                    float z = -half + iz * step;
+                    verts[i] = new Vector3(x, f.heights[i] * unit, z);
+                    uvs[i] = new Vector2(x / 8f, z / 8f);   // тайл травы 8 м
+                }
+            }
+            var tris = new int[(n - 1) * (n - 1) * 6];
+            int t = 0;
+            for (int iz = 0; iz < n - 1; iz++)
+            {
+                for (int ix = 0; ix < n - 1; ix++)
+                {
+                    int a = iz * n + ix, b = a + 1, c = a + n + 1, d = a + n;
+                    tris[t++] = a; tris[t++] = c; tris[t++] = b;
+                    tris[t++] = a; tris[t++] = d; tris[t++] = c;
+                }
+            }
+            var mesh = new Mesh { name = "FieldMesh" };
+            if (n * n > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            Directory.CreateDirectory(Root + "/Meshes");
+            mesh.name = "FieldMesh";
+            AssetDatabase.CreateAsset(mesh, Root + "/Meshes/FieldMesh.asset");
+
+            var go = new GameObject("Field");
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/M_field_grass.mat")
+                     ?? MaterialForTexture("field_grass");
+            if (mat != null) mr.sharedMaterial = mat;
+            var mc = go.AddComponent<MeshCollider>();
+            mc.sharedMesh = mesh;
+
+            // дороги — отдельным мешем, чтобы им можно было дать свою текстуру
+            var roadGo = BuildRoads(f);
+            if (roadGo != null) roadGo.transform.SetParent(go.transform, false);
+            return go;
+        }
+
+        /// <summary>Множитель высот: в field.json они в дециметрах.</summary>
+        static float Units(WtgField f) => (f.heightUnit == "decimetres") ? 0.1f : 1f;
+
+        static GameObject BuildRoads(WtgField f)
+        {
+            if (f.roads == null || f.roads.Count == 0) return null;
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            float half = f.roadHalfWidth > 0 ? f.roadHalfWidth : 2.6f;
+            foreach (var line in f.roads)
+            {
+                for (int k = 0; k < line.Count - 1; k++)
+                {
+                    Vector2 a = new Vector2(line[k][0], line[k][1]);
+                    Vector2 b = new Vector2(line[k + 1][0], line[k + 1][1]);
+                    Vector2 d = b - a;
+                    float L = d.magnitude;
+                    if (L < 1e-4f) continue;
+                    Vector2 nrm = new Vector2(-d.y, d.x) / L * half;
+                    int baseIdx = verts.Count;
+                    Add(verts, uvs, f, new Vector2(a.x + nrm.x, a.y + nrm.y), 0f, k * 0.5f);
+                    Add(verts, uvs, f, new Vector2(a.x - nrm.x, a.y - nrm.y), 1f, k * 0.5f);
+                    Add(verts, uvs, f, new Vector2(b.x - nrm.x, b.y - nrm.y), 1f, (k + 1) * 0.5f);
+                    Add(verts, uvs, f, new Vector2(b.x + nrm.x, b.y + nrm.y), 0f, (k + 1) * 0.5f);
+                    tris.Add(baseIdx); tris.Add(baseIdx + 2); tris.Add(baseIdx + 1);
+                    tris.Add(baseIdx); tris.Add(baseIdx + 3); tris.Add(baseIdx + 2);
+                }
+            }
+            if (verts.Count == 0) return null;
+            var mesh = new Mesh { name = "RoadMesh" };
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+
+            Directory.CreateDirectory(Root + "/Meshes");
+            mesh.name = "RoadMesh";
+            AssetDatabase.CreateAsset(mesh, Root + "/Meshes/RoadMesh.asset");
+
+            var go = new GameObject("Roads");
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/M_field_track.mat")
+                     ?? MaterialForTexture("field_track");
+            if (mat != null) mr.sharedMaterial = mat;
+            return go;
+        }
+
+        /// <summary>Вершина полотна: высота берётся из рельефа (билинейно) + 8 см.</summary>
+        static void Add(List<Vector3> verts, List<Vector2> uvs, WtgField f,
+                        Vector2 xz, float u, float v)
+        {
+            verts.Add(new Vector3(xz.x, HeightAt(f, xz.x, xz.y, Units(f)) + 0.08f, xz.y));
+            uvs.Add(new Vector2(u, v));
+        }
+
+        /// <summary>Билинейная высота рельефа в метрах.</summary>
+        public static float HeightAt(WtgField f, float x, float z, float unit)
+        {
+            int n = f.grid;
+            float half = f.size * 0.5f;
+            float step = f.spacing > 0 ? f.spacing : f.size / (n - 1);
+            float fx = Mathf.Clamp((x + half) / step, 0f, n - 1.001f);
+            float fz = Mathf.Clamp((z + half) / step, 0f, n - 1.001f);
+            int ix = (int)fx, iz = (int)fz;
+            float tx = fx - ix, tz = fz - iz;
+            float h00 = f.heights[iz * n + ix];
+            float h10 = f.heights[iz * n + ix + 1];
+            float h01 = f.heights[(iz + 1) * n + ix];
+            float h11 = f.heights[(iz + 1) * n + ix + 1];
+            float a = Mathf.Lerp(h00, h10, tx);
+            float b = Mathf.Lerp(h01, h11, tx);
+            return Mathf.Lerp(a, b, tz) * unit;
+        }
+    }
+
+    /// <summary>Обёртка над field.json: рельеф поля и точки ВЭУ.</summary>
+    public class WtgField
+    {
+        public float size;
+        public int grid;
+        public float spacing;
+        public string heightUnit;
+        public int[] heights;
+        public List<Site> sites = new List<Site>();
+        public List<List<float[]>> roads = new List<List<float[]>>();
+        public float roadHalfWidth;
+        public string[] textures;
+
+        [System.Serializable]
+        public class Site
+        {
+            public int id;
+            public string name;
+            public float x;
+            public float y;
+            public float z;
+            public float yaw;
+            public int wear;
+        }
+
+        public static WtgField Load()
+        {
+            string path = Root + "/field.json";
+            if (!System.IO.File.Exists(path))
+            {
+                Debug.LogWarning("[ВЭУ] не найден field.json — запустите python3 tools/wtg/field.py");
+                return null;
+            }
+            return JsonUtility.FromJson<WtgField>(System.IO.File.ReadAllText(path, System.Text.Encoding.UTF8));
         }
     }
 
