@@ -689,6 +689,7 @@ namespace WindTurbinePark.EditorTools
                 rp.bypass = false;
                 rp.startEnabled = true;
                 rp.allowToggle = false;
+                rp.enabled = true;          // после пункта 4д фильтр был выключен
                 Debug.Log($"[ВЭУ] ретро-фильтр на камере «{cam.name}»: включён, " +
                           $"виньетка {rp.vignette:0.00}, зерно {rp.grain:0.00}, " +
                           $"мыло по краям {rp.edgeBlur:0.00}");
@@ -739,6 +740,42 @@ namespace WindTurbinePark.EditorTools
 
         [MenuItem("WtgTools/4d. Check ground tint")]
         public static void CheckGroundTint_EN() => CheckGroundTint();
+
+        /// <summary>
+        /// Ретро-фильтр и плашка «Display 1 · No cameras rendering».
+        ///
+        /// Плашка появляется потому, что камера игрока рендерит в
+        /// RenderTexture, а кадр на экран выводит OnGUI — для Unity такая
+        /// камера «ничего не выводит». Фильтр сам заводит камеру-заглушку,
+        /// которая плашку снимает. Если по какой-то причине это не сработало,
+        /// этот пункт просто выключает фильтр: камера снова рисует напрямую,
+        /// плашка гарантированно исчезает, картинка становится обычной.
+        /// </summary>
+        [MenuItem("Tools/ВЭУ/4д. Убрать плашку «No cameras rendering»")]
+        public static void FixNoCamerasBanner()
+        {
+            var all = ParkFind.All<RetroPost>();
+            if (all.Length == 0)
+            {
+                Debug.LogWarning("[ВЭУ] ретро-фильтра в сцене нет — плашке неоткуда " +
+                                 "взяться. Проверьте камеры: у них оба глаза (enable) " +
+                                 "включены, а Game-окно показывает нужный Display");
+                return;
+            }
+            foreach (var rp in all)
+            {
+                if (rp == null) continue;
+                rp.bypass = true;              // камера снова рисует напрямую
+                rp.enabled = false;
+                rp.RestoreCamera();
+                Debug.Log("[ВЭУ] ретро-фильтр выключен: камера рисует напрямую, " +
+                          "плашка «No cameras rendering» исчезнет. " +
+                          "Вернуть эффект: пункт 4в.");
+            }
+        }
+
+        [MenuItem("WtgTools/4e. Fix No cameras rendering banner")]
+        public static void FixNoCamerasBanner_EN() => FixNoCamerasBanner();
 
         static string Col(Color c) =>
             $"({Mathf.RoundToInt(c.r * 255f)}, {Mathf.RoundToInt(c.g * 255f)}, " +

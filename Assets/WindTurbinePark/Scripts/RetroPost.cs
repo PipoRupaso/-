@@ -58,6 +58,7 @@ namespace WindTurbinePark
         public bool startEnabled = true;
 
         const string ShaderName = "WindTurbinePark/RetroPost";
+        internal const string DummyName = "RetroDummyCamera";
 
         Material _mat;
         bool _on;
@@ -71,6 +72,29 @@ namespace WindTurbinePark
         bool _warnedNoCamera;
         bool _urp;
         int _lastW, _lastH;
+
+        // Камера-«пустышка» (см. UpdateDummyCamera).
+        Camera _dummy;
+
+        /// <summary>
+        /// Отключить режим рендера в RenderTexture.
+        ///
+        /// Зачем: окно Game пишет «No cameras rendering», когда включённая
+        /// камера не выводит кадр на экран. Наш фильтр рендерит камеру в RT
+        /// (targetTexture), а кадр показывает OnGUI — для Unity такая камера
+        /// «не выводит ничего», отсюда и плашка, хотя картинка на месте.
+        /// </summary>
+        public static void DisableInPlay()
+        {
+            var all = ParkFind.All<RetroPost>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] == null) continue;
+                all[i].enabled = false;
+                all[i].RestoreCamera();
+            }
+            Debug.Log("[ВЭУ] ретро-фильтр выключен, камера рисует напрямую");
+        }
 
         void Awake()
         {
@@ -223,6 +247,63 @@ namespace WindTurbinePark
             if (_cam.targetTexture != rt) _cam.targetTexture = rt;
 
             if (!active && _canvas != null) _canvas.enabled = false;
+            if (active) UpdateDummyCamera(); else ReleaseDummyCamera();
+        }
+
+        /// <summary>
+        /// Пустая камера-«заглушка», чтобы Unity не писала «No cameras rendering».
+        ///
+        /// Почему это вообще нужно: фильтр рендерит камеру игрока в
+        /// RenderTexture, а готовый кадр показывает OnGUI. С точки зрения
+        /// Unity камера с targetTexture ничего не выводит на экран, и если
+        /// такая камера в сцене одна, Game-окно показывает поверх картинки
+        /// служебную плашку «Display 1 · No cameras rendering». Сама сцена при
+        /// этом рисуется нормально — плашка просто висит сверху.
+        ///
+        /// Лечится камерой, которая действительно «выводит» кадр, но ничего
+        /// не стоит: clearFlags = Nothing, cullingMask = 0, depth сильно ниже
+        /// камеры игрока. Она не рисует ни одного объекта и не заливает фон —
+        /// её задача только снять плашку. Создаётся в рантайме (единственный
+        /// надёжный способ) и удаляется вместе с фильтром.
+        /// </summary>
+        void UpdateDummyCamera()
+        {
+            if (_dummy == null)
+            {
+                var go = new GameObject(DummyName);
+                go.hideFlags = HideFlags.DontSave;
+                go.transform.SetParent(transform, false);
+                _dummy = go.AddComponent<Camera>();
+                _dummy.clearFlags = CameraClearFlags.Nothing;
+                _dummy.cullingMask = 0;          // не рисует ни одного объекта
+                // ВЫШЕ камеры игрока и без заливки (clearFlags = Nothing):
+                // если камера выводится на экран ПОСЛЕ нас, её кадр — пустой
+                // «ничего» — вытер бы нашу картинку, которую мы показали в
+                // OnGUI. С depth -100 было именно так: экран шёл в зелёный
+                // туман, пока камера игрока рисовала в RenderTexture.
+                _dummy.depth = _cam != null ? _cam.depth + 100f : 100f;
+                _dummy.nearClipPlane = 0.3f;
+                _dummy.farClipPlane = Mathf.Max(10f, _cam != null ? _cam.farClipPlane : 1000f);
+                _dummy.allowHDR = false;
+                _dummy.allowMSAA = false;
+                _dummy.useOcclusionCulling = false;
+                _dummy.targetTexture = null;     // именно вывод на экран снимает плашку
+            }
+            _dummy.enabled = true;
+        }
+
+        void ReleaseDummyCamera()
+        {
+            if (_dummy == null) return;
+            _dummy.enabled = false;
+        }
+
+        void DestroyDummyCamera()
+        {
+            if (_dummy == null) return;
+            var go = _dummy.gameObject;
+            _dummy = null;
+            if (Application.isPlaying) Destroy(go); else DestroyImmediate(go);
         }
 
         RenderTexture EnsureRT()
@@ -264,15 +345,28 @@ namespace WindTurbinePark
             Graphics.Blit(src, dst, _mat);
         }
 
-        void OnDisable()
+        /// <summary>Вернуть камеру в обычный режим (кадр снова идёт на экран).</summary>
+        public void RestoreCamera()
         {
             if (_cam != null) _cam.targetTexture = null;
+            ReleaseDummyCamera();
+            ReleaseRT();
+        }
+
+        void OnDisable()
+        {
+            RestoreCamera();
             if (_canvas != null) _canvas.enabled = false;
+            // Пустышку убираем совсем. Иначе при выключенном фильтре камера
+            // игрока снова рисует на экран, а поверх неё остаётся висеть наша
+            // пустая камера — с clearFlags = Nothing она «ничего» вытирает.
+            DestroyDummyCamera();
         }
 
         void OnDestroy()
         {
             if (_cam != null) _cam.targetTexture = null;
+            DestroyDummyCamera();
             ReleaseRT();
             if (_mat != null)
             {
@@ -294,7 +388,11 @@ namespace WindTurbinePark
         {
             foreach (var cam in ParkFind.All<Camera>())
             {
+                // Пустышку фильтра пропускаем: она служебная, и повесить
+                // фильтр на неё — значит завести фильтр на фильтре
+                // (бесконечная цепочка камер и RenderTexture).
                 if (cam == null || !cam.isActiveAndEnabled) continue;
+                if (cam.name == DummyName) continue;
                 Ensure(cam);
             }
         }
