@@ -836,6 +836,70 @@ def check_shaders(problems):
                         f"в этой ветке — шейдер не скомпилируется"))
 
 
+HLSL_WORDS = set("""
+    return else if for while do switch case break continue
+    saturate distance length normalize smoothstep lerp clip sin cos frac dot mul
+    tex2D tex2Dlod SAMPLE_TEXTURE2D TRANSFORM_TEX ComputeFogFactor MixFog
+    TransformWorldToHClip UnityWorldToClipPos UnityObjectToClipPos GetMainLight
+    SampleSH ShadeSH9 UNITY_TRANSFER_FOG UNITY_APPLY_FOG UNITY_FOG_COORDS
+    sincos sqrt abs floor ceil pow min max step rsqrt
+    UNITY_MATRIX_VP UNITY_MATRIX_M UNITY_MATRIX_V UNITY_MATRIX_P
+    InitIndirectDrawArgs GetIndirectInstanceID GetCommandID
+    o i v p d h t s c
+    unity_ObjectToWorld unity_WorldToObject unity_MatrixVP
+""".split())
+
+
+def check_shader_locals(problems):
+    """HLSL: "undeclared identifier world" - переменная используется, но её нет.
+
+    Реальный случай: при правке затухания травы строку `float3 world = ...`
+    случайно удалили, а `o.pos = ...(world)` осталось. Unity: "Shader error
+    in 'WindTurbinePark/Grass': undeclared identifier 'world'" и трава не
+    рисовалась вообще.
+    """
+    for path in sorted(glob.glob(os.path.join(REPO, "Assets", "**", "*.shader"),
+                                 recursive=True)):
+        src = re.sub(r"//[^\n]*", "", open(path, encoding="utf-8-sig").read())
+        for open_tag, close_tag in (("HLSLPROGRAM", "ENDHLSL"),
+                                    ("CGPROGRAM", "ENDCG")):
+            pos = 0
+            while True:
+                a = src.find(open_tag, pos)
+                if a < 0:
+                    break
+                b = src.find(close_tag, a)
+                if b < 0:
+                    break
+                pos = b + len(close_tag)
+                block = src[a:b]
+                declared = set(re.findall(
+                    r"\b(?:float[234]?|half[234]?|fixed[234]?|int|uint|bool|"
+                    r"float[234]x[234]|sampler2D)\s+([a-zA-Z_]\w*)\s*[;=,)]",
+                    block))
+                declared |= set(re.findall(
+                    r"[(,]\s*(?:float[234]?|half[234]?|fixed[234]?|int|uint)\s+"
+                    r"([a-zA-Z_]\w*)", block))
+                # SAMPLER(name) и объявления через запятую: float s, c;
+                declared |= set(re.findall(r"SAMPLER\s*\(\s*(\w+)\s*\)", block))
+                for decl in re.findall(
+                        r"\b(?:float[234]?|half[234]?|int|uint)\s+([^;()]+);", block):
+                    for part in decl.split(","):
+                        nm = part.strip().split("=")[0].strip()
+                        if re.fullmatch(r"[a-zA-Z_]\w*", nm):
+                            declared.add(nm)
+                for m in re.finditer(r"[(,]\s*([a-z][A-Za-z0-9_]*)\s*[,)]", block):
+                    name = m.group(1)
+                    if len(name) == 1:
+                        continue
+                    if name in declared or name in HLSL_WORDS:
+                        continue
+                    line = block[:m.start()].count("\n") + 1
+                    problems.append((path,
+                        f"ветка {open_tag}, строка ~{line}: «{name}» передаётся в "
+                        f"вызов, но не объявлена — шейдер не скомпилируется"))
+
+
 def main():
     files = read_files()
     problems = []
@@ -851,6 +915,7 @@ def main():
     check_runtime_uses_editor_types(files, problems)
     check_all_member_access(files, problems)
     check_shaders(problems)
+    check_shader_locals(problems)
 
     seen, uniq = set(), []
     for p in problems:

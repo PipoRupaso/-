@@ -131,7 +131,9 @@ Shader "WindTurbinePark/Grass"
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distance(origin, _WorldSpaceCameraPos);
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                origin.y -= (1.0 - fade) * height * 1.05;
+                float sink = (1.0 - fade) * height * 1.05;
+
+                float3 world = origin + p + wind + bend + float3(0, -sink, 0);
 
                 o.pos = TransformWorldToHClip(world);
                 o.uv = v.uv;
@@ -258,7 +260,9 @@ Shader "WindTurbinePark/Grass"
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distance(origin, _WorldSpaceCameraPos);
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                origin.y -= (1.0 - fade) * height * 1.05;
+                float sink = (1.0 - fade) * height * 1.05;
+
+                float3 world = origin + p + wind + bend + float3(0, -sink, 0);
                 o.pos = UnityWorldToClipPos(world);
                 o.uv = v.uv;
                 o.heightFade = h;
