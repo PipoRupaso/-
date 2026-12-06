@@ -50,6 +50,11 @@ docs/WTG-Park-NW3.docx         документ с рендерами (опис�
 
 ## Быстрый старт в Unity
 
+**Впервые в Unity?** Читайте [`docs/НАЧАЛО.md`](docs/НАЧАЛО.md) — семь шагов
+от скачивания архива до Play. Готовый архив ассетов:
+`docs/WTG-WindTurbinePark-Unity.zip` (2.6 МБ, внутри одна папка
+`WindTurbinePark` — её кладут в `Assets` проекта).
+
 Подробная инструкция по установке Unity Hub, редактора и лицензии —
 в [`docs/UNITY-УСТАНОВКА.md`](docs/UNITY-УСТАНОВКА.md). Коротко:
 Unity Hub с unity.com/download → **Unity 6.3 LTS** или **6.6** (её же
