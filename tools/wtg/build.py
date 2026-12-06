@@ -114,7 +114,11 @@ def ladders_of(root: TB.Node) -> list[dict]:
     res = []
     for n in root.walk():
         for L in n.meta.get("ladders", []):
-            res.append(L)
+            # в JSON пишем "base" (как ждёт WtgManifest), а не "basePoint"
+            e = dict(L)
+            e["base"] = e.pop("base", None) or e.get("base")
+            e.pop("basePoint", None)
+            res.append(e)
         if n.meta.get("ladders"):
             n.meta.pop("ladders")
     return res
@@ -138,7 +142,10 @@ def build_one(v: V.Variant, cache: dict) -> dict:
         info["mpt"] = info["mpt"]
     fname = f"WTG_{v.idx:02d}.dae"
     path = os.path.join(MODEL_DIR, fname)
-    collada.write_dae(root, path, cat, tex_dir_rel="../Textures")
+    # номер на башне — отдельный материал у каждой машины (иначе Unity
+    # склеит их по имени и на всех башнях будет «1»)
+    alias = {"number": f"number{chr(95)}{v.number}"}
+    collada.write_dae(root, path, cat, tex_dir_rel="../Textures", alias=alias)
     info = {
         "id": v.idx,
         "name": v.name,
@@ -171,7 +178,8 @@ def build_one(v: V.Variant, cache: dict) -> dict:
             "foundationRadius": round(v.tower_r0 + 1.75, 3),
             "yawAxis": "y",
         },
-        "materials": [{"name": k,
+        "materials": [{"name": (f"number_{val['tex'].split('_')[1]}"
+                                if k == "number" else k),
                        "texture": f"Textures/{val['tex']}.png",
                        "metresPerTile": val["mpt"],
                        "metallic": val["metallic"],

@@ -53,7 +53,7 @@ class GeometryBuilder:
         L = math.sqrt(n[0] ** 2 + n[1] ** 2 + n[2] ** 2) or 1.0
         return (n[0] / L, n[1] / L, n[2] / L)
 
-    def add_part(self, part: Part, mpt: float):
+    def add_part(self, part: Part, mpt: float, material: str | None = None):
         V = part.verts
         # усреднённые нормали вершин (для сглаженных частей)
         if part.smooth:
@@ -72,7 +72,7 @@ class GeometryBuilder:
                 vn.append((v[0] / L, v[1] / L, v[2] / L))
         else:
             vn = None
-        g = self.groups.setdefault(part.material, [])
+        g = self.groups.setdefault(material or part.material, [])
         for f, uvf in zip(part.faces, part.uv_faces):
             fn = self._face_normal(V[f[0]], V[f[1]], V[f[2]])
             for k in range(1, len(f) - 1):
@@ -95,18 +95,35 @@ class GeometryBuilder:
 
 
 def write_dae(root: Node, path: str, catalogue: dict, tex_dir_rel="./Textures",
-              assets_width=1.0):
-    """Записать дерево в COLLADA. catalogue: material -> {"tex", "mpt", ...}."""
+              assets_width=1.0, alias: dict | None = None):
+    """Записать дерево в COLLADA.
+
+    alias — «паспортное» имя материала: номер на башне у каждой машины свой
+    (number_1, number_2 …), иначе Unity склеивает материалы по имени и всем
+    машинам достаётся номер первой.
+    """
+    alias = alias or {}
+
+    def mat_name(m: str) -> str:
+        return alias.get(m, m)
+
+    # обратное преобразование «паспортного» имени в ключ каталога
+    rev = {v: k for k, v in alias.items()}
+
+    def src_of(mname: str) -> str:
+        return rev.get(mname, mname)
+
     used_mats: list[str] = []
     for n in root.walk():
         for p in n.parts:
-            if p.material not in used_mats:
-                used_mats.append(p.material)
+            mn = mat_name(p.material)
+            if mn not in used_mats:
+                used_mats.append(mn)
 
     # текстуры, реально используемые
     used_tex: list[str] = []
     for mname in used_mats:
-        t = catalogue[mname]["tex"]
+        t = catalogue[src_of(mname)]["tex"]
         if t not in used_tex:
             used_tex.append(t)
 
@@ -129,7 +146,7 @@ def write_dae(root: Node, path: str, catalogue: dict, tex_dir_rel="./Textures",
     effects = ET.SubElement(doc, "library_effects")
     mats = ET.SubElement(doc, "library_materials")
     for mname in used_mats:
-        info = catalogue[mname]
+        info = catalogue[src_of(mname)]
         fx = ET.SubElement(effects, "effect", {"id": f"fx_{mname}"})
         prof = ET.SubElement(fx, "profile_COMMON")
         surf_sid = f"{mname}_surface"
@@ -163,8 +180,9 @@ def write_dae(root: Node, path: str, catalogue: dict, tex_dir_rel="./Textures",
             continue
         gb = GeometryBuilder()
         for p in node.parts:
-            info = catalogue[p.material]
-            gb.add_part(p, info["mpt"])
+            mn = mat_name(p.material)
+            info = catalogue[src_of(mn)]
+            gb.add_part(p, info["mpt"], material=mn)
         if not gb.verts:
             continue
         gid = f"geo_{node.name}"

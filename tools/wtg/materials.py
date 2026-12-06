@@ -411,10 +411,15 @@ _GLYPH = {
 # --------------------------------------------------------------------------
 #  Каталог
 # --------------------------------------------------------------------------
-def _spec(texname, gen, mpt, metallic=0.0, smoothness=0.4, cell=128):
-    """Описание материала: уникальное имя текстуры + фабрика изображения."""
+def _spec(texname, gen, mpt, metallic=0.0, smoothness=0.4, cell=128, key=None):
+    """Описание материала: уникальное имя текстуры + фабрика изображения.
+
+    key — по какому имени склеивать в один материал между машинами.
+    По умолчанию это имя материала; для номеров башни он свой у каждой
+    машины (см. «number» в build_catalog).
+    """
     return dict(tex=texname, gen=gen, mpt=mpt, metallic=metallic,
-                smoothness=smoothness, cell=cell)
+                smoothness=smoothness, cell=cell, key=key or None)
 
 
 def build_catalog(wear: int, paint_base: str, paint_second: str, number: str):
@@ -454,9 +459,12 @@ def build_catalog(wear: int, paint_base: str, paint_second: str, number: str):
         "paint_black": _spec(f"paint_black_{w}", lambda: paint_tex("black", w), 1.0, 0.15, 0.3),
         "label": _spec(f"label_{number}_{w}", lambda: label_tex(w, number), 1.0, 0.0, 0.3),
         # номер «впечён» в копию текстуры краски башни (без шва по краю панели)
+        # ИМЯ материала уникально для каждой машины (number_1, number_2 …).
+        # Иначе Unity склеивает материалы по имени и всем машинам достаётся
+        # текстура первой — на всех башнях была «1».
         "number": _spec(f"number_{number}_{w}",
                         lambda: number_tex(w, number, paint_tex(paint_base, w)),
-                        1.0, 0.0, 0.3, cell=128),
+                        1.0, 0.0, 0.3, cell=128, key=f"number{number}"),
         "sign_warn": _spec(f"sign_warn_{w}", lambda: sign_tex(w, "warn"), 0.5, 0.0, 0.35),
         "sign_elec": _spec(f"sign_elec_{w}", lambda: sign_tex(w, "elec"), 0.5, 0.0, 0.35),
         "sign_info": _spec(f"sign_info_{w}", lambda: sign_tex(w, "info"), 0.5, 0.0, 0.35),

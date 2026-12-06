@@ -58,6 +58,62 @@ def audit(idx: int, verbose=True) -> list[str]:
                                         ("foundation", "gravel", "ground", "pile", "skirt")):
                 problems.append(f"{p.name}: ниже земли (ymin={ymin:.2f})")
 
+    # --- ЗАЗОРЫ: «ничего не должно висеть в воздухе» ---------------------
+    # 1) площадки обслуживания должны примыкать к обечайке башни
+    for n in r.walk():
+        for p in n.parts:
+            if not p.name.startswith("platform_") or "rail" in p.name or not p.verts:
+                continue
+            M = n.world_matrix()
+            pts = [m_apply(M, q) for q in p.verts]
+            y = min(q[1] for q in pts)
+            ds = [math.hypot(q[0], q[2]) for q in pts]
+            rr = r0 + (r1 - r0) * (max(1e-3, y) / H) ** 0.92
+            gap = min(ds) - rr
+            if gap > 0.25:
+                problems.append(f"{p.name} на y={y:.1f}: щель до башни {gap:.2f} м "
+                                f"(площадка висит в воздухе)")
+            if verbose:
+                print(f"  площадка y={y:5.1f}: r_in {min(ds):.2f} vs башня {rr:.2f} "
+                      f"(зазор {gap:+.2f} м)")
+
+    # 2) лестница идёт по конусу: зазор до обечайки на трёх высотах
+    ladder_meta = next((l for n in r.walk() for l in n.meta.get("ladders", [])
+                        if l["name"] == "tower_ladder"), None)
+    if ladder_meta:
+        b = ladder_meta["base"]
+        top = ladder_meta.get("top", [b[0], b[1] + ladder_meta["height"], b[2]])
+        worst = 0.0
+        for t in (0.0, 0.5, 1.0):
+            y = b[1] + (top[1] - b[1]) * t
+            z = b[2] + (top[2] - b[2]) * t
+            rr = r0 + (r1 - r0) * (max(1e-3, y) / H) ** 0.92
+            worst = max(worst, abs(z) - rr)
+        if worst > 1.2:
+            problems.append(f"лестница отходит от башни на {worst:.2f} м")
+        if verbose:
+            print(f"  лестница: макс. отход от обечайки {worst:.2f} м "
+                  f"({'OK' if worst <= 1.2 else 'ВИСИТ'})")
+
+    # 3) дверь должна стоять вплотную к обечайке (не утоплена и не в воздухе)
+    dpart = None
+    dn = r.find("tower_door")
+    if dn:
+        for p in dn.parts:
+            if p.verts and ("door" in p.name or "panel" in p.name):
+                dpart = p
+                break
+    if dpart is not None:
+        M = dn.world_matrix()
+        pts = [m_apply(M, q) for q in dpart.verts]
+        y = sum(q[1] for q in pts) / len(pts)
+        rr = r0 + (r1 - r0) * (max(1e-3, y) / H) ** 0.92
+        g = min(math.hypot(q[0], q[2]) for q in pts) - rr
+        if abs(g) > 0.20:
+            problems.append(f"дверь: зазор до обечайки {g:+.2f} м")
+        if verbose:
+            print(f"  дверь: зазор до башни {g:+.2f} м")
+
     # лестница vs дверь
     lad = None
     for n in r.walk():

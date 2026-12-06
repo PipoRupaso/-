@@ -148,11 +148,12 @@ namespace WindTurbinePark
                 _exitCooldown = 0.25f;
                 _velocity = Vector3.zero;
             }
-            // на самом верху — шаг на площадку вперёд
+            // на самом верху — шаг НА площадку (наружу от башни, а не внутрь)
             if (_climbH >= _ladder.climbHeight - 0.02f && v > 0.1f)
             {
-                Vector3 step = _ladder.basePoint + Vector3.up * (_ladder.climbHeight + 0.15f)
-                               - _ladder.faceDir.normalized * 0.9f;
+                Vector3 top = _ladder.Top;
+                Vector3 step = top + Vector3.up * 0.15f
+                               + _ladder.faceDir.normalized * 0.9f;
                 _ladder = null;
                 _exitCooldown = 0.4f;
                 _cc.enabled = false;

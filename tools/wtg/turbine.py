@@ -184,19 +184,24 @@ def build_blade(node: Node, v: Variant, mat_root="blade_root", mat="blade",
 def build_hub(node: Node, v: Variant):
     """Ступица-обтекатель вдоль +Z (ось ротора)."""
     p = node.part("hub", "nacelle", smooth=True)
-    # тело вращения вокруг Z
+    # Ступица растёт вместе с гондолой: у толстой башни мелкая «пуговка»
+    # перед гондолой смотрелась как брак. Масштаб — от ширины гондолы.
+    k = max(1.0, v.nacelle_w / 3.6)
     prof = [(0.0, -0.35), (0.55, -0.35), (0.86, 0.0), (0.92, 0.18),
             (0.80, 0.42), (0.55, 0.66), (0.0, 0.86)]
-    revolve(p, prof, (0, 0, 0), axis=(0, 0, 1), segments=14)
+    prof = [(r * k, z * k) for (r, z) in prof]
+    revolve(p, prof, (0, 0, 0), axis=(0, 0, 1), segments=16)
     # ниша/шов обтекателя
-    torus(p, (0, 0, 0.05), 0.90, 0.035, axis=(0, 0, 1), segments=14, sides=4)
+    torus(p, (0, 0, 0.05 * k), 0.90 * k, 0.035 * k, axis=(0, 0, 1),
+          segments=16, sides=4)
     # болты ступицы
-    bolt_ring(node.part("hub_bolts", "steel_dark"), (0, 0, 0.02), (0, 0, 1),
-              0.80, 12, 0.032, 0.05, 4)
+    bolt_ring(node.part("hub_bolts", "steel_dark"), (0, 0, 0.02 * k), (0, 0, 1),
+              0.80 * k, 14, 0.036 * k, 0.05 * k, 4)
     # комлевой обтекатель (спиннер) отдельным конусом
     sp = node.part("spinner", "paint_acc", smooth=True)
-    revolve(sp, [(0.0, 0.86), (0.30, 0.99), (0.55, 1.10), (0.0, 1.30)],
-            (0, 0, 0), axis=(0, 0, 1), segments=14)
+    revolve(sp, [(r * k, z * k) for (r, z) in
+                 [(0.0, 0.86), (0.30, 0.99), (0.55, 1.10), (0.0, 1.30)]],
+            (0, 0, 0), axis=(0, 0, 1), segments=16)
     return p
 
 
@@ -396,34 +401,63 @@ def build_tower(node: Node, v: Variant):
     if side == (1 if v.door_side >= 0 else -1):
         side = -side
     facing = (0.0, 0.0, float(side))
-    ladder_base = (0.0, 0.55, side * (r0 + 0.30))
-    kit.ladder(node, "galv", ladder_base, H - 1.1, facing=facing,
+
+    def prof_radius(y: float) -> float:
+        """Радиус башни на высоте y — тот же профиль, что у оболочки."""
+        return r0 + (r1 - r0) * (max(0.0, y) / H) ** 0.92
+
+    # Лестница идёт ПО КОНУСУ башни. Раньше она стояла строго вертикально на
+    # радиусе основания: кверху башня сужается до r1, и лестница «висела»
+    # в воздухе в трёх метрах от стены.
+    y_lo, y_hi = 0.55, H - 1.1
+    off = 0.34                                   # зазор до обечайки
+    p_lo = (0.0, y_lo, side * (prof_radius(y_lo) + off))
+    p_hi = (0.0, y_hi, side * (prof_radius(y_hi) + off))
+    axis = vnorm(tuple(p_hi[i] - p_lo[i] for i in range(3)))
+    kit.ladder(node, "galv", p_lo, y_hi - y_lo, facing=facing, axis=axis,
                width=0.46, rung_step=0.30, cage=v.cage,
                cage_from=min(3.0, max(1.8, H * 0.12)), name="tower_ladder")
     # тумбы-отбойники и настил у подножия лестницы
     lp0 = node.part("ladder_apron", "concrete_base")
-    box(lp0, (0.0, 0.05, side * (r0 + 0.55)), (1.4, 0.10, 1.3))
+    box(lp0, (0.0, 0.05, side * (prof_radius(0.0) + 0.55)), (1.4, 0.10, 1.3))
     for sx in (-0.75, 0.75):
         tube(node.part("ladder_bollards", "paint_yellow"),
-             [(sx, 0.0, side * (r0 + 1.15)), (sx, 0.75, side * (r0 + 1.15))],
-             0.055, sides=6)
+             [(sx, 0.0, side * (prof_radius(0.0) + 1.15)),
+              (sx, 0.75, side * (prof_radius(0.0) + 1.15))], 0.055, sides=6)
         box(node.part("ladder_bollard_cap", "paint_black"),
-            (sx, 0.78, side * (r0 + 1.15)), (0.13, 0.06, 0.13))
+            (sx, 0.78, side * (prof_radius(0.0) + 1.15)), (0.13, 0.06, 0.13))
     # крепление лестницы к башне (скобы)
     sp = node.part("ladder_brackets", "galv")
     y = 1.2
-    while y < H - 1.2:
-        rr = r0 + (r1 - r0) * (y / H) ** 0.92
-        beam_between(sp, (0, y, side * (rr - 0.02)), (0, y, side * (rr + 0.30)),
-                     0.05, 0.05)
-        beam_between(sp, (-0.20, y, side * (rr + 0.30)), (0.20, y, side * (rr + 0.30)),
-                     0.05, 0.05)
+    while y < y_hi - 0.4:
+        # точка на тетиве лестницы на этой высоте (лестница наклонная)
+        t = (y - y_lo) / (y_hi - y_lo)
+        zl = p_lo[2] + (p_hi[2] - p_lo[2]) * t
+        rr = prof_radius(y)
+        beam_between(sp, (0, y, side * (rr - 0.02)), (0, y, zl), 0.05, 0.05)
+        beam_between(sp, (-0.22, y, zl), (0.22, y, zl), 0.05, 0.05)
         y += 1.55
 
     # площадки-отдыха вокруг башни (кольцо с проёмом под лестницу)
     rails_mat = "paint_yellow" if v.railing_style == "yellow" else "rails"
     side_deg = 90.0 if side > 0 else 270.0
     gap = (math.radians(side_deg) - 0.30, math.radians(side_deg) + 0.30)
+
+    # ВЕРХНЯЯ площадка у выхода с лестницы: без неё лестница обрывалась
+    # на 94 м в пустоту и сойти с неё было некуда
+    y_top = H - 1.15
+    rr_t = prof_radius(y_top)
+    kit.annular_deck(node, "grate", y_top, rr_t + 0.04, rr_t + 1.75,
+                     segments=14, name="platform_top")
+    kit.annular_railing(node, rails_mat, y_top + 0.02, rr_t + 1.70, segments=14,
+                        height=1.05, gap=gap, name="platform_rail_top")
+    tb = node.part("platform_braces_top", "galv")
+    for k in range(6):
+        a = math.pi * 0.25 + k * math.pi / 3
+        beam_between(tb,
+                     (math.cos(a) * (rr_t + 0.1), y_top - 1.15, math.sin(a) * (rr_t + 0.1)),
+                     (math.cos(a) * (rr_t + 1.65), y_top - 0.02,
+                      math.sin(a) * (rr_t + 1.65)), 0.05, 0.05)
     for i in range(v.platforms):
         fy = H * (0.26 + 0.22 * i)
         rr = r0 + (r1 - r0) * (fy / H) ** 0.92

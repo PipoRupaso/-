@@ -50,8 +50,11 @@ def main():
     matmap, teximgs = build_mats(v)
     H = v.tower_h
     R = v.tower_r0
-    shot(root, matmap, teximgs, (-5.2, 2.0, -6.0), (0, 3.2, -R - 0.4), 46, (900, 640),
-         "detail_ladder.png", fog_start=60, fog_end=300)
+    # лестницу снимаем СБОКУ и целиком: важно видеть, что она идёт по
+    # конусу башни, а не висит в воздухе
+    shot(root, matmap, teximgs, (-16.0, H * 0.30, -R - 14.0),
+         (0, H * 0.30, -R * 0.55), 52, (900, 640),
+         "detail_ladder.png", fog_start=H * 0.9, fog_end=H * 3.2)
     # камера смотрит на дверь: она теперь на середине грани (90°+10°),
     # поэтому целимся по нормали двери, а не строго по +Z
     import math as _m
@@ -67,6 +70,12 @@ def main():
          (900, 640), "detail_platform.png", fog_start=60, fog_end=300)
     shot(root, matmap, teximgs, (12.0, H + 2.0, 10.0), (0, H + 0.6, 2.0), 42,
          (900, 640), "detail_nacelle.png", fog_start=120, fog_end=500)
+    # низ лестницы: видно, примыкает ли она к бетону и к башне
+    shot(root, matmap, teximgs, (3.2, 2.4, -R - 9.0), (0, 1.2, -R - 0.6), 55,
+         (900, 640), "detail_ladder_base.png", fog_start=40, fog_end=220)
+    # верх: площадка у выхода с лестницы
+    shot(root, matmap, teximgs, (6.0, H - 0.6, -R - 7.0), (0, H - 1.2, -3.0), 55,
+         (900, 640), "detail_ladder_top.png", fog_start=120, fog_end=500)
 
     # 2. лист текстур: по одному представителю каждого семейства
     names = ["paint_offwhite_2", "paint_red_2", "blade_2", "concrete_2", "apron_2",

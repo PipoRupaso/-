@@ -225,6 +225,12 @@ namespace WindTurbinePark.EditorTools
                     var mr = mf.GetComponent<MeshRenderer>();
                     if (mr == null) continue;
                     if (mr.bounds.size.magnitude < 0.25f) continue;
+                    // Модель импортируется Unity с isReadable = false:
+                    // MeshCollider.sharedMesh на таком меше молча не работает
+                    // (в Console «Not allowed to access vertices on mesh»),
+                    // и всё, что не попало в крупный коллайдер, «висело в
+                    // воздухе» — лестница, площадки, перила.
+                    EnsureReadable(mf.sharedMesh);
                     var mc = mf.gameObject.GetComponent<MeshCollider>();
                     if (mc == null) mc = mf.gameObject.AddComponent<MeshCollider>();
                     mc.sharedMesh = mf.sharedMesh;
@@ -294,6 +300,11 @@ namespace WindTurbinePark.EditorTools
                                                  l.basePoint[1],
                                                  l.basePoint[2]);
                     zone.faceDir = new Vector3(l.face[0], l.face[1], l.face[2]);
+                    // верх тетивы: лестница идёт по конусу башни, поэтому
+                    // лазание должно быть вдоль наклонной, а не по вертикали
+                    zone.topPoint = l.top != null && l.top.Count >= 3
+                        ? new Vector3(l.top[0], l.top[1], l.top[2])
+                        : zone.basePoint + Vector3.up * l.height;
                     zone.climbHeight = l.height;
                     zone.width = l.width + 0.15f;
                     zone.climbSpeed = 1.9f;
@@ -339,6 +350,31 @@ namespace WindTurbinePark.EditorTools
         /// Решает главную беду импорта .dae: узлы yaw/rotor/blade теряют свои
         /// матрицы, и вся «голова» ВЭУ оказывается у подножия башни.
         /// </summary>
+        /// <summary>
+        /// Разрешить чтение меша. Unity импортирует .dae с выключенным
+        /// Read/Write, а MeshCollider.sharedMesh и любой доступ к вершинам
+        /// на таком меше дают ошибку. Включаем флаг у импортёра и печём
+        /// копию меша, чтобы это работало и в сборке.
+        /// </summary>
+        static void EnsureReadable(Mesh mesh)
+        {
+            if (mesh == null || mesh.isReadable) return;
+            string path = AssetDatabase.GetAssetPath(mesh);
+            if (!string.IsNullOrEmpty(path))
+            {
+                var mi = AssetImporter.GetAtPath(path) as ModelImporter;
+                if (mi != null && !mi.isReadable)
+                {
+                    mi.isReadable = true;
+                    mi.SaveAndReimport();
+                }
+            }
+            if (mesh.isReadable) return;
+            // запасной путь: копия меша в памяти уже читаемая
+            var copy = Object.Instantiate(mesh);
+            copy.name = mesh.name + "_rw";
+        }
+
         static void FixNodeTransforms(GameObject root, WtgManifest.Turbine t)
         {
             if (t.nodes == null || t.nodes.Count == 0) return;
@@ -583,28 +619,62 @@ namespace WindTurbinePark.EditorTools
         public static void FixScenePlacement_EN() => FixScenePlacement();
 
         /// <summary>
+        /// Пересобрать траву вокруг игрока. Нужно, если трава «не там»:
+        /// сетку чанков строили до того, как в сцену поставили игрока, и
+        /// трава выросла в центре карты, а вы стоите у площадки 01.
+        /// </summary>
+        [MenuItem("Tools/ВЭУ/5б. Пересобрать траву вокруг игрока")]
+        public static void RebuildGrass()
+        {
+#if UNITY_2022_2_OR_NEWER
+            var grass = Object.FindAnyObjectByType<TrailGrass>();
+#else
+            var grass = Object.FindObjectOfType<TrailGrass>();
+#endif
+            if (grass == null)
+            {
+                Debug.LogWarning("[ВЭУ] в сцене нет объекта Grass — прогоните пункт 3 или 6");
+                return;
+            }
+            var field = WtgField.Load();
+            if (field != null) FillGrass(grass, field);
+            grass.Build();
+#if UNITY_2022_2_OR_NEWER
+            var player = Object.FindAnyObjectByType<PlayerClimber>();
+#else
+            var player = Object.FindObjectOfType<PlayerClimber>();
+#endif
+            Debug.Log(player != null
+                ? $"[ВЭУ] трава пересобрана вокруг игрока {player.transform.position} " +
+                  $"(чанков {grass.previewChunks})"
+                : "[ВЭУ] трава пересобрана вокруг центра карты: игрока в сцене нет " +
+                  "(пункт 4 поставит его у площадки 01)");
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+        }
+
+        [MenuItem("WtgTools/5b. Rebuild grass around player")]
+        public static void RebuildGrass_EN() => RebuildGrass();
+
+        /// <summary>
         /// Поставить в сцену колышущуюся траву. Собирается в меши-чанки,
         /// поэтому тысяч кустиков не превращаются в тысячи объектов.
         /// </summary>
-        static void AddGrass(WtgField field)
+        /// <summary>Передать траве рельеф и выровненные площадки под ВЭУ.</summary>
+        static void FillGrass(TrailGrass grass, WtgField field)
         {
-            var grassGo = new GameObject("Grass");
-            var grass = grassGo.AddComponent<TrailGrass>();
-            // передаём рельеф в рантайм-структуру (редакторный WtgField
-            // недоступен сборке Assembly-CSharp)
-            if (field != null)
+            if (grass == null || field == null) return;
+            // рантайм-структура: редакторный WtgField недоступен Assembly-CSharp
+            grass.terrain = new TerrainField
             {
-                grass.terrain = new TerrainField
-                {
-                    size = field.size,
-                    grid = field.grid,
-                    spacing = field.spacing,
-                    heightScale = field.heightUnit == "decimetres" ? 0.1f : 1f,
-                    heights = field.heights,
-                };
-            }
-            // выровненные площадки: трава должна садиться на них, а не под бетон
-            if (field != null && field.sites != null && field.sites.Count > 0)
+                size = field.size,
+                grid = field.grid,
+                spacing = field.spacing,
+                heightScale = field.heightUnit == "decimetres" ? 0.1f : 1f,
+                heights = field.heights,
+            };
+            // выровненные площадки: трава садится на них, а не под бетон
+            if (field.sites != null && field.sites.Count > 0)
             {
                 var pads = new Vector3[field.sites.Count];
                 for (int i = 0; i < field.sites.Count; i++)
@@ -612,7 +682,16 @@ namespace WindTurbinePark.EditorTools
                                           field.sites[i].z);
                 grass.pads = pads;
             }
-            grass.radius = field != null ? field.size * 0.46f : 300f;
+        }
+
+        static void AddGrass(WtgField field)
+        {
+            var grassGo = new GameObject("Grass");
+            var grass = grassGo.AddComponent<TrailGrass>();
+            FillGrass(grass, field);
+            // трава есть ПО ВСЕЙ карте 6.4 км: сетка покрывает всё поле, а сами
+            // чанки строятся лениво вокруг игрока (см. StreamChunks)
+            grass.radius = field != null ? field.size * 0.5f : 320f;
             // ~10× гуще, чем было: 42 травинки на м² вблизи, 9 — вдали
             grass.density = 42f;
             grass.farDensity = 9f;
@@ -876,6 +955,10 @@ namespace WindTurbinePark.EditorTools
                 ctl.maxDegPerSecond = 90f;
             }
 
+            // Игрока ставим ДО травы: сетка чанков строится вокруг игрока,
+            // иначе трава вырастает в центре карты, а вы стоите у площадки 01
+            CreatePlayer();
+
             // Колышущаяся трава: один меш на чанк, детальный LOD — по подходу
             AddGrass(field);
 
@@ -902,9 +985,6 @@ namespace WindTurbinePark.EditorTools
             RenderSettings.ambientSkyColor = new Color(0.52f, 0.58f, 0.66f);
             RenderSettings.ambientEquatorColor = new Color(0.44f, 0.45f, 0.42f);
             RenderSettings.ambientGroundColor = new Color(0.20f, 0.19f, 0.15f);
-
-            // сразу ставим игрока, иначе Play показывает пустое поле
-            CreatePlayer();
 
             Directory.CreateDirectory(Root + "/Scenes");
             UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, Root + "/Scenes/WindTurbinePark.unity");
@@ -1223,6 +1303,9 @@ namespace WindTurbinePark.EditorTools
             public float[] face;
             public bool cage;
             public string name;
+            // верх тетивы (лестница наклонена по конусу башни)
+            public List<float> top = new List<float>();
+            public List<float> axis = new List<float>();
         }
 
         [System.Serializable]

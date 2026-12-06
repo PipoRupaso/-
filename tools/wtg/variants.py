@@ -23,7 +23,10 @@ SHAPE = dict(
     # это «толстая» башня с отношением ~14:1 — читается монументально.
     tower_h=95.0 * SCALE, tower_r0=3.4 * 2.0 * SCALE, tower_r1=1.9 * 2.0 * SCALE,
     sections=6,
-    nacelle_len=11.0 * SCALE, nacelle_w=3.6 * SCALE, nacelle_h=3.6 * SCALE,
+    # Гондола: при толстой башне (Ø13.6 м внизу) прежняя «сигара» 11×3.6×3.6
+    # выглядела игрушечной. Увеличиваем до 16×6.4×6.4 — машина читается
+    # тяжелее, ступица и комли лопастей сидят по месту.
+    nacelle_len=16.0 * SCALE, nacelle_w=6.4 * SCALE, nacelle_h=6.4 * SCALE,
     nacelle_kind="can",
     rotor_r=41.0 * SCALE, blade_c=2.6 * SCALE, blades=3, pitch_deg=3.0, cone_deg=4.0,
     platforms=3, cage=True, ladder_side=1, door_side=1,
@@ -102,6 +105,14 @@ VARIANTS: list[Variant] = [
        wear=3, has_solar=False, has_toolbox=True, has_spare_blade=True,
        has_metmast=False, ground_decor=("apron", "weeds", "puddle"),
        rotor_phase=50.0, yaw_deg=52.0),
+
+    # 9 — недавно поставленная на окраине парка: свежая, но площадка
+    # ещё «стройплощадка» — поддон, стяжки, следы техники
+    _v(9, "новая на окраине", "Девятая машина парка: свежая краска, "
+                                "но площадка ещё не убрана после монтажа.",
+       wear=0, has_solar=False, has_toolbox=True, has_ground_hatch=True,
+       has_spare_blade=False, ground_decor=("apron", "weeds"),
+       rotor_phase=15.0, yaw_deg=-48.0),
 ]
 
 

@@ -30,6 +30,7 @@ namespace WindTurbinePark
     /// передаётся позиция игрока (глобально), и трава у его ног наклоняется
     /// в стороны от него.
     /// </summary>
+    [ExecuteAlways]   // трава видна в редакторе, не только в Play
     public class TrailGrass : MonoBehaviour
     {
         [Header("Плотность и охват")]
@@ -59,6 +60,8 @@ namespace WindTurbinePark
         [Range(2, 5)] public int animSteps = 3;
         [Tooltip("Обновлять траву вблизи с этой частотой, раз в секунду (0 — каждый кадр)")]
         public float animRate = 15f;
+        [Tooltip("Сколько чанков построить сразу при сборке (видно траву в редакторе), макс. 400")]
+        [Range(0, 400)] public int previewChunks = 120;
         [Tooltip("Сколько чанков травы строить за кадр (меньше — плавнее, но позже появляется)")]
         [Range(1, 48)] public int chunksPerFrame = 8;
         [Tooltip("Радиус приминания травы игроком, м")]
@@ -115,18 +118,37 @@ namespace WindTurbinePark
 
         void OnDestroy() => Clear();
 
+        /// <summary>
+        /// Удалить объект правильно для текущего режима: в Play — Destroy,
+        /// в редакторе — DestroyImmediate. DestroyImmediate прямо из Update
+        /// в редакторе сносит объекты сцены насовсем.
+        /// </summary>
+        static void Kill(Object o)
+        {
+            if (o == null) return;
+            if (Application.isPlaying) Destroy(o);
+            else DestroyImmediate(o);
+        }
+
         public void Clear()
         {
             for (int i = 0; i < _live.Count; i++)
             {
                 var c = _live[i];
-                if (c.meshNear != null) DestroyImmediate(c.meshNear);
-                if (c.meshFar != null) DestroyImmediate(c.meshFar);
-                if (c.root != null) DestroyImmediate(c.root);
+                Kill(c.meshNear);
+                Kill(c.meshFar);
+                Kill(c.root);
             }
             _live.Clear();
             _slots = null;
             _tried = null;
+        }
+
+        // Гарантия: если сцена пришла без сохранённых чанков (или включился
+        // Play), трава всё равно построится вокруг игрока.
+        void Start()
+        {
+            if (_slots == null) Build();
         }
 
         // --- сетка чанков: карта 6.4 км, поэтому строим только то, что рядом ---
@@ -136,6 +158,8 @@ namespace WindTurbinePark
         GrassChunk[] _slots;       // чанки по индексам, null — ещё не построен
         bool[] _tried;             // чанк уже пытались построить
         readonly List<GrassChunk> _live = new List<GrassChunk>();
+        /// <summary>Точка, вокруг которой построена сетка (игрок или центр поля).</summary>
+        Vector3 _seedPoint;
 
         /// <summary>Собрать сетку чанков (вызывается из меню 3 и на старте).</summary>
         public void Build()
@@ -181,8 +205,8 @@ namespace WindTurbinePark
             // сразу заполняем то, что рядом с игроком (в редакторе — у старта),
             // остальное достроится в Play по мере ходьбы
             var pc = GetPlayer();
-            Vector3 seed = pc != null ? pc.position : Vector3.zero;
-            for (int i = 0; i < 40; i++) StreamChunks(seed);
+            _seedPoint = pc != null ? pc.position : Vector3.zero;
+            for (int i = 0; i < previewChunks && i < 400; i++) StreamChunks(_seedPoint);
 
             Debug.Log($"[ВЭУ] трава: сетка {_nx}×{_nz} чанков по {chunkSize:0} м " +
                       $"(радиус {radius:0} м), чанки строятся на подходе: " +
@@ -459,17 +483,40 @@ namespace WindTurbinePark
 
         void Update()
         {
+            // Play ещё не начался, но трава обязана быть видна в редакторе:
+            // первый кадр досчитываем, дальше — обычная логика.
             var player = GetPlayer();
-            Vector3 pPos = player != null ? player.position : Vector3.zero;
+            Vector3 pPos = player != null ? player.position : _seedPoint;
+
+            // Трава построена ВОКРУГ СТАРОЙ точки (например, игрока поставили
+            // после трава) — пересобираем сетку около него. Проверяем редко,
+            // чтобы не строить чанки каждый кадр.
+            if (Application.isPlaying && _slots != null && Time.frameCount % 60 == 0)
+            {
+                float ddx = pPos.x - _seedPoint.x, ddz = pPos.z - _seedPoint.z;
+                if (ddx * ddx + ddz * ddz > 600f * 600f)
+                {
+                    Debug.Log($"[ВЭУ] трава: игрок ушёл от точки сборки на " +
+                              $"{Mathf.Sqrt(ddx * ddx + ddz * ddz):0} м — пересобираю вокруг него");
+                    Build();
+                    return;
+                }
+            }
 
             // Ветер публикует WindSystem; здесь — страховка, если его нет
             var wind = WindSystem.Instance != null ? WindSystem.Instance
                                                    : WindSystem.GetOrCreate();
 
+            // страховка: сетки нет (старая сцена, объект добавлен вручную)
+            if (_slots == null && grassShader != null) Build();
+
             // ---- 1. Потоковая подгрузка: только чанки рядом с игроком ------
             // Кадр разбит на «звенья»: за один кадр строим не больше
             // chunksPerFrame чанков, чтобы не было фризов при ходьбе.
-            if (_slots != null && Time.frameCount % 2 == 0)
+            // в редакторе не строим всё сразу: поле 6.4 км, а сцена должна
+            // оставаться отзывчивой (в Play строим сколько нужно вокруг)
+            bool mayStream = Application.isPlaying || _live.Count < previewChunks;
+            if (_slots != null && mayStream && Time.frameCount % 2 == 0)
                 StreamChunks(pPos);
 
             // ---- 2. LOD: переключаем меши только при смене состояния -------
@@ -489,12 +536,14 @@ namespace WindTurbinePark
                 float dx = cp.x - pPos.x, dz = cp.z - pPos.z;
                 c.sqrDist = dx * dx + dz * dz;
 
-                // утилизация: чанк далеко — освобождаем меш и слот сетки
-                if (c.sqrDist > keepSqr)
+                // утилизация: чанк далеко — освобождаем меш и слот сетки.
+                // ТОЛЬКО в Play: в редакторе DestroyImmediate прямо из Update
+                // сносит объекты сцены насовсем, и трава исчезает.
+                if (Application.isPlaying && c.sqrDist > keepSqr)
                 {
-                    if (c.meshNear != null) DestroyImmediate(c.meshNear);
-                    if (c.meshFar != null) DestroyImmediate(c.meshFar);
-                    DestroyImmediate(c.root);
+                    Kill(c.meshNear);
+                    Kill(c.meshFar);
+                    Kill(c.root);
                     if (_tried != null && _slots != null)
                     {
                         int k = c.cz * _nx + c.cx;
@@ -517,7 +566,7 @@ namespace WindTurbinePark
                     if (!wantNear && c.meshNear != null)
                     {
                         // память: ушли далеко — детальный меш больше не держим
-                        DestroyImmediate(c.meshNear);
+                        Kill(c.meshNear);
                         c.meshNear = null;
                         c.restVerts = null;
                         c.animVerts = null;
@@ -531,6 +580,10 @@ namespace WindTurbinePark
                 }
                 if (wantNear) _nearCount++; else _farCount++;
             }
+
+            // В редакторе дальше делать нечего: анимация и приминание
+            // нужны только в Play, а DestroyImmediate из Update ломает сцену.
+            if (!Application.isPlaying) return;
 
             // ---- 3. Анимация: гнём травинки САМИ, по шагам вдоль стебля -----
             // Только близкие чанки и не каждый кадр: амплитуда ветра меняется

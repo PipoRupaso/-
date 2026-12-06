@@ -18,21 +18,29 @@ def ladder(node: Node, mat: str, base: tuple[float, float, float],
            width: float = 0.44, rung_step: float = 0.31, cage: bool = True,
            side_rails: bool = True, rail_r: float = 0.028,
            stile_mat: str | None = None, cage_from: float = 2.2,
-           anchor_to=None, name="ladder"):
+           anchor_to=None, name="ladder",
+           axis: tuple[float, float, float] = (0, 1, 0)):
     """Лестница: два профиля-тетивы, ступени, при желании — обруч-клетка.
 
     base — точка нижней ступени; facing — куда смотрит лицевая сторона
-    (спина к стене). Локальные оси: X — вдоль ступени, Y — вверх,
-    Z — «от стены» = facing.
+    (спина к стене); axis — вдоль тетивы (по умолчанию вертикально).
+    Ось НУЖНА для конической башни: вертикальная лестница на радиусе
+    основания отходит от сужающейся башни на метры и «висит в воздухе».
     """
     node.meta.setdefault("ladders", []).append({
         "base": [float(x) for x in base], "height": float(height),
         "width": float(width), "face": [float(x) for x in vnorm(facing)],
-        "cage": bool(cage), "name": name})
+        "cage": bool(cage), "name": name,
+        # низ и верх тетивы: по ним игрок лазает вдоль наклонной лестницы
+        "top": [float(base[i] + vnorm(axis)[i] * height) for i in range(3)],
+        "axis": [float(x) for x in vnorm(axis)]})
     p = node.part(name, mat)
     f = vnorm(facing)
-    up = (0.0, 1.0, 0.0)
+    up = vnorm(axis)
     right = vnorm(vcross(up, f))
+    # facing должен быть перпендикулярен оси: у наклонной лестницы
+    # «вперёд» = от стены в плоскости, перпендикулярной тетиве
+    f = vnorm(vcross(right, up))
     stile_mat = stile_mat or mat
 
     half = width * 0.5

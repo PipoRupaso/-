@@ -406,6 +406,14 @@ def type_members(files):
             if mprop:
                 out[cur].add(mprop.group(1))
                 continue
+            # свойство-выражение: `public Vector3 Top => ...;`
+            m_arrow = re.fullmatch(
+                r"\s*(?:(?:public|private|protected|internal|static|override|"
+                r"virtual|abstract|sealed|new|readonly|unsafe|extern)\s+)*"
+                r"[\w<>\[\],\.\?]+\s+(\w+)\s*=>.*", body_line.rstrip())
+            if m_arrow:
+                out[cur].add(m_arrow.group(1))
+                continue
             # свойство с фигурной скобкой на следующей строке:
             #   public Vector3 Direction
             #   { get { ... } }
