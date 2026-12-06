@@ -613,9 +613,14 @@ namespace WindTurbinePark.EditorTools
                 grass.pads = pads;
             }
             grass.radius = field != null ? field.size * 0.46f : 300f;
-            grass.density = 7f;
-            grass.farDensity = 2.2f;
-            grass.nearDistance = 45f;
+            // ~10× гуще, чем было: 42 травинки на м² вблизи, 9 — вдали
+            grass.density = 42f;
+            grass.farDensity = 9f;
+            // одна травинка, а не букет
+            grass.bladeSize = new Vector3(0.16f, 0.62f, 0.16f);
+            grass.nearDistance = 38f;
+            // дальше этого травы нет: обрабатываем только видимое рядом
+            grass.viewDistance = 110f;
             grass.chunkSize = 32f;
             grass.bendPower = 2f;
             grass.swayAmount = 0.55f;
@@ -634,7 +639,7 @@ namespace WindTurbinePark.EditorTools
         static Texture2D[] LoadTufts()
         {
             var list = new List<Texture2D>();
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 4; i++)
             {
                 var t = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/Textures/tuft_{i}.png");
                 if (t == null) break;
@@ -1037,9 +1042,9 @@ namespace WindTurbinePark.EditorTools
 
         /// <summary>Билинейная высота рельефа в метрах.</summary>
         /// <summary>Радиус ровной площадки вокруг машины, м (плита + откос).</summary>
-        public const float PAD_FLAT = 9.5f;
+        public const float PAD_FLAT = 12.5f;
         /// <summary>Ширина плавного перехода от площадки к рельефу, м.</summary>
-        public const float PAD_BLEND = 9f;
+        public const float PAD_BLEND = 10f;
 
         /// <summary>
         /// Высоты поля с выровненными площадками под ВЭУ.

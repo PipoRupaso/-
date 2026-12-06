@@ -67,15 +67,57 @@ def make_tuft(seed: int, blades: int = 9, height: int = 44) -> Image.Image:
     return img
 
 
+def make_blade(seed: int, height: float = 0.94, curve: float = 0.16) -> Image.Image:
+    """ОДНА травинка: узкий изогнутый стебель от низа карточки до верха.
+
+    Карточка 64×128: четверть ширины — сам стебель, остальное — прозрачный
+    запас, чтобы наклон и изгиб не обрезались. Текстура не «пучок», поэтому
+    каждая травинка в поле выглядит самостоятельной.
+    """
+    rng = random.Random(seed)
+    W, H = 64, 128
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    base_y = H - 1
+    top_y = int(H * (1.0 - height))
+    # наклон: чем ближе к кончику, тем сильнее уводит в сторону
+    bend = rng.choice((-1, 1)) * curve * W
+    x0 = W * 0.5 + rng.uniform(-2.0, 2.0)
+    steps = 26
+    prev = None
+    for i in range(steps + 1):
+        t = i / steps
+        y = base_y - (base_y - top_y) * t
+        x = x0 + bend * (t ** 1.8)
+        # ширина: у корня толстая, к кончику тонкая
+        w = (2.6 - 2.15 * t) * rng.uniform(0.92, 1.08)
+        # цвет: тёмный низ, светлее к кончику, лёгкий разброс по травинке
+        k = 0.55 + 0.45 * t
+        col = (int(46 + 62 * k + rng.uniform(-4, 4)),
+               int(74 + 70 * k + rng.uniform(-4, 4)),
+               int(30 + 34 * k + rng.uniform(-3, 3)), 255)
+        col = tuple(max(0, min(255, c)) for c in col[:3]) + (255,)
+        if prev is not None:
+            px, py, pw = prev
+            d.polygon([(px - pw, py), (px + pw, py), (x + w, y), (x - w, y)], fill=col)
+        prev = (x, y, w)
+    # кончик светлее — читаемый силуэт
+    if prev:
+        px, py, _ = prev
+        d.point((int(px), int(py)), fill=(140, 168, 92, 255))
+    return img
+
+
 def main():
     os.makedirs(TEX, exist_ok=True)
     made = []
-    for i in range(3):
-        img = make_tuft(seed=1000 + i, blades=14 + i * 4, height=46 + i * 3)
+    for i in range(4):
+        img = make_blade(seed=4200 + i * 37, height=0.88 + 0.03 * i,
+                         curve=0.12 + 0.04 * i)
         path = os.path.join(TEX, f"tuft_{i}.png")
         img.save(path)
         made.append(os.path.basename(path))
-    print(f"grass_tex: {len(made)} карточки -> {', '.join(made)}")
+    print(f"grass_tex: {len(made)} одиночных травинки -> {', '.join(made)}")
 
 
 if __name__ == "__main__":

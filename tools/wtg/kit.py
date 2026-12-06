@@ -245,44 +245,68 @@ def cable_tray(node: Node, mat: str, points, width=0.30, name="tray", mat_cable=
 
 def door(node: Node, mat_leaf: str, mat_frame: str, center, size, normal=(0, 0, 1),
          name="door", hinge_left=True, handle=True, sign_mat=None):
-    """Створка двери как отдельный узел (для анимации) + неподвижная рама."""
+    """Створка двери как отдельный узел (для анимации) + неподвижная рама.
+
+    Геометрия в МИРОВЫХ осях узла-родителя: створка всегда стоит ровно в
+    проёме, а узел-шарнир смещается к краю и ставится в нужную плоскость.
+
+    Раньше створка была смещена: узел ставился в центр ШАРНИРА, а сама
+    створка — в (w/2, 0, 0), т.е. по мировой оси X. Для двери с нормалью ±Z
+    это совпадало, а вот центр проёма оказывался сдвинут на пол-ширины
+    вправо от оси башни — отсюда «дверь смещена вправо».
+    """
+    from geom import m_translate, m_mul
     w, h = size
     n = vnorm(normal)
-    right = vnorm(vcross((0, 1, 0), n))
-    # рама (в родителе)
+    up = (0.0, 1.0, 0.0)
+    # правая ось проёма В КАРТИНКЕ (смотрим снаружи на нормаль)
+    right = vnorm(vcross(n, up)) if abs(n[1]) < 0.9 else (1.0, 0.0, 0.0)
+    # ось створки в мировых координатах: вдоль проёма
+    side = right if abs(right[1]) < 0.9 else (1.0, 0.0, 0.0)
+
     fp = node.part(name + "_frame", mat_frame)
     t = 0.08
-    for s in (-1, 1):
-        c = vadd(center, vmul(right, s * (w * 0.5 + t * 0.5)))
-        box(fp, c, (t if abs(right[0]) > 0.5 else 0.1, h + t * 2,
-                    t if abs(right[2]) > 0.5 else 0.1))
+    # боковые стойки рамы
+    for s_sign in (-1, 1):
+        c = vadd(center, vmul(side, s_sign * (w * 0.5 + t * 0.5)))
+        box(fp, c, (t if abs(side[0]) > 0.5 else 0.1, h + t * 2,
+                    t if abs(side[2]) > 0.5 else 0.1))
     box(fp, vadd(center, (0, h * 0.5 + t * 0.5, 0)),
-        (w + t * 2, t, 0.1) if abs(right[0]) > 0.5 else (0.1, t, w + t * 2))
-    # порог
+        (w + t * 2, t, 0.1) if abs(side[0]) > 0.5 else (0.1, t, w + t * 2))
     box(fp, vadd(center, (0, -h * 0.5, 0)),
-        (w + t * 2, 0.06, 0.14) if abs(right[0]) > 0.5 else (0.14, 0.06, w + t * 2))
+        (w + t * 2, 0.06, 0.14) if abs(side[0]) > 0.5 else (0.14, 0.06, w + t * 2))
 
-    # створка — дочерний узел с шарниром на краю
-    hinge_off = vmul(right, (-w * 0.5 if hinge_left else w * 0.5))
-    dn = node.add(name, transform=None)
-    # смещение шарнира: точка на раме
-    from geom import m_translate, m_mul, m_rot_y, m_identity
-    hinge = vadd(center, hinge_off)
-    dn.transform = m_translate(*hinge)
-    dn.meta = {"role": "door", "open_angle": 95.0,
-               "axis": "y", "sign": 1 if hinge_left else -1}
+    # узел-шарнир: середина створки (у края проёма), в плоскости двери
+    hinge_side = -1.0 if hinge_left else 1.0
+    hinge_pos = vadd(center, vmul(side, hinge_side * w * 0.5))
+    hinge_pos = vadd(hinge_pos, vmul(n, 0.03))
+    dn = node.add(name, m_translate(*hinge_pos))
+    dn.meta = {"role": "door", "open_angle": 95.0, "axis": "y",
+               "sign": 1 if hinge_left else -1}
+
+    # створка стоит в ПРОЁМЕ: от шарнира до середины проёма (-hinge_side*w/2)
+    leaf_c = vmul(side, -hinge_side * w * 0.5)
     lp = dn.part(name + "_leaf", mat_leaf)
-    lc = (w * 0.5 if hinge_left else -w * 0.5, 0.0, 0.0)
-    box(lp, lc, (w, h, 0.06) if abs(right[0]) > 0.5 else (0.06, h, w))
+    if abs(side[0]) > 0.5:
+        box(lp, leaf_c, (w, h, 0.05))
+    else:
+        box(lp, leaf_c, (0.05, h, w))
+
+    # ручка — у противоположного края створки
     if handle:
         hp = dn.part(name + "_handle", "steel_dark")
-        hx = (w * 0.9 if hinge_left else -w * 0.9)
-        cylinder(hp, (hx, -h * 0.05, 0.06), (0, 0, 1), 0.03, 0.022, 0.12, 6)
+        hc = vadd(vmul(side, -hinge_side * (w - 0.10)), vmul(n, 0.05))
+        hc = vadd(hc, (0.0, -h * 0.05, 0.0))
+        cylinder(hp, hc, n, 0.03, 0.022, 0.10, 6)
+
+    # табличка по центру створки
     if sign_mat:
         sp = dn.part(name + "_sign", sign_mat)
-        cx0 = w * 0.5 if hinge_left else -w * 0.5   # по центру створки
-        quad(sp, (cx0 - 0.10, h * 0.15, 0.041), (cx0 + 0.10, h * 0.15, 0.041),
-             (cx0 + 0.10, h * 0.15 - 0.28, 0.041), (cx0 - 0.10, h * 0.15 - 0.28, 0.041))
+        c0 = vadd(leaf_c, vmul(n, 0.032))
+        quad(sp, vadd(c0, vadd(vmul(side, -0.10), (0, 0.15, 0))),
+             vadd(c0, vadd(vmul(side, 0.10), (0, 0.15, 0))),
+             vadd(c0, vadd(vmul(side, 0.10), (0, -0.13, 0))),
+             vadd(c0, vadd(vmul(side, -0.10), (0, -0.13, 0))))
     return dn
 
 

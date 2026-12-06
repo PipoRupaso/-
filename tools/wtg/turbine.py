@@ -455,8 +455,11 @@ def build_tower(node: Node, v: Variant):
     if len(tray_pts) >= 2:
         kit.cable_tray(node, "galv_fine", tray_pts, 0.24, name="cable_tray")
 
-    # крупный красный номер на обечайке — с лицевой стороны, над входом
-    num_ang = math.radians(90.0 if (1 if v.door_side >= 0 else -1) > 0 else 270.0)
+    # Крупный красный номер на обечайке — над входом, на лицевой стороне.
+    # Дверь стоит при z = +r0 (или -r0), т.е. на угле 90° / 270° в плоскости XZ:
+    # раньше здесь был ВСЕГДА 90°, и у машин с дверью на -Z номер уезжал
+    # на противоположную сторону башни (пол-оборота).
+    num_ang = math.radians(90.0 if v.door_side >= 0 else 270.0)
     # Пропорционально высоте башни: на 30-метровой это было 10.25..12.95,
     # на 85-метровой иначе уезжает под лопасти
     y_num0 = H * 0.34
@@ -478,20 +481,25 @@ def build_tower(node: Node, v: Variant):
         return _rad(y) * (1.0 - math.cos(math.pi / faces)) + 0.012
 
     lp = node.part("tower_number", "number")
-    # a0 -> a1 по убыванию угла: так картинка не зеркалится при взгляде снаружи
+    # Панель идёт по дуге; UV задаём так, чтобы цифра читалась снаружи:
+    #   • по горизонтали a0 -> a1 и значения u 0 -> 1 (без зеркала);
+    #   • по вертикали v = 0 ВНИЗУ панели, v = 1 ВВЕРХУ. Раньше было
+    #     наоборот (uv_v=(1,0)) — отсюда перевёрнутые цифры.
     curved_panel(lp, y_num0, y_num1, _rad(y_num0) + _out(y_num0),
-                 num_ang + span / 2, num_ang - span / 2, segments=10,
-                 uv_v=(1.0, 0.0), radius1=_rad(y_num1) + _out(y_num1))
+                 num_ang + span / 2, num_ang - span / 2, segments=12,
+                 uv_v=(0.0, 1.0), radius1=_rad(y_num1) + _out(y_num1))
 
-    # знак электрической опасности — сбоку от двери, не на створке
-    sp2 = node.part("tower_signs", "sign_elec")
+    # Знак электрической опасности — рядом с дверью. Ставим его по ДУГЕ
+    # (как номер), а не плоским квадратом: иначе на 18-гранной башне край
+    # таблички утопает в корпусе и «рябит».
     ds = 1 if v.door_side >= 0 else -1
-    # табличка висит на грани призмы (18 граней) — отступ от описанной
-    # окружности, иначе край таблички утопает в корпусе
-    rrd = r0 * math.cos(math.pi / 18) + 0.012
-    quad(sp2, (0.78, 2.30, ds * (rrd + 0.012)), (1.10, 2.30, ds * (rrd + 0.012)),
-         (1.10, 1.98, ds * (rrd + 0.012)), (0.78, 1.98, ds * (rrd + 0.012)),
-         uv_scale=0.32)
+    sign_ang = num_ang + ds * span * 0.62
+    sp2 = node.part("tower_signs", "sign_elec")
+    y_s0, y_s1 = 1.55, 2.05
+    sp_span = (y_s1 - y_s0) / _rad((y_s0 + y_s1) / 2) * 0.55
+    curved_panel(sp2, y_s0, y_s1, _rad(y_s0) + _out(y_s0),
+                 sign_ang + sp_span / 2, sign_ang - sp_span / 2, segments=6,
+                 uv_v=(0.0, 1.0), radius1=_rad(y_s1) + _out(y_s1))
     return p
 
 
@@ -554,107 +562,20 @@ def build_base(node: Node, v: Variant):
     kit.door(node, "paint_acc", "galv", door_c, (0.82, 1.55),
              normal=(0, 0, side), name="tower_door", sign_mat="sign_info")
 
-    # козырёк над дверью
-    cp = node.part("door_canopy", "galv")
-    box(cp, (0.0, 2.42, side * (rr + 0.28)), (1.15, 0.06, 0.62))
-    for sx in (-0.5, 0.5):
-        beam_between(cp, (sx, 2.39, side * (rr + 0.55)),
-                     (sx, 1.95, side * (rr + 0.02)), 0.04, 0.04)
-    # фонарь над дверью
-    lamp = node.part("door_lamp", "plastic")
-    box(lamp, (0.0, 2.30, side * (rr + 0.10)), (0.16, 0.10, 0.10))
-
-    # ступень перед дверью
-    st = node.part("door_step", "galv")
-    box(st, (0.0, 0.50, side * (r0 + 0.42)), (0.95, 0.10, 0.55))
-    for sx in (-0.42, 0.42):
-        box(st, (sx, 0.26, side * (r0 + 0.42)), (0.06, 0.42, 0.5))
-    # ящик/шкаф снаружи
-    if v.has_toolbox:
-        tp = node.part("toolbox", "paint_yellow")
-        box(tp, (-1.35, 0.72, side * (r0 + 0.55)), (0.75, 1.0, 0.45))
-        box(tp, (-1.35, 1.25, side * (r0 + 0.55)), (0.80, 0.06, 0.50))
-        box(node.part("toolbox_door", "paint_yellow"),
-            (-1.35, 0.72, side * (r0 + 0.79)), (0.62, 0.86, 0.03))
-        cylinder(node.part("toolbox_handle", "steel_dark"),
-                 (-1.55, 0.72, side * (r0 + 0.80)), (0, 0, 1), 0.02, 0.02, 0.05, 5)
-
-    # знаки у подножия
-    ds = 1 if v.door_side >= 0 else -1
-    signs = node.part("signs", "sign_warn")
-    sx0 = 1.9
-    post = node.part("sign_posts", "galv_fine")
-    for i, (sm, txt) in enumerate(((None, "warn"),)):
-        x = sx0 + i * 0.9
-        zz = side * 2.15
-        tube(post, [(x, 0.0, zz), (x, 1.62, zz)], 0.035, sides=5)
-        back = node.part("signs_back", "galv_fine")
-        box(back, (x, 1.32, zz), (0.52, 0.52, 0.03))
-        quad(signs, (x - 0.24, 1.56, zz + side * 0.017), (x + 0.24, 1.56, zz + side * 0.017),
-             (x + 0.24, 1.08, zz + side * 0.017), (x - 0.24, 1.08, zz + side * 0.017),
-             uv_scale=1.0)
-    # табличка с электрической опасностью
-    sp = node.part("sign_elec_plate", "sign_elec")
-    x = sx0 + 0.95
-    zz = side * 2.15
-    tube(post, [(x, 0.0, zz), (x, 1.58, zz)], 0.035, sides=5)
-    box(node.part("sign_elec_back", "galv_fine"), (x, 1.28, zz), (0.48, 0.52, 0.03))
-    quad(sp, (x - 0.22, 1.52, zz + side * 0.017), (x + 0.22, 1.52, zz + side * 0.017),
-         (x + 0.22, 1.04, zz + side * 0.017), (x - 0.22, 1.04, zz + side * 0.017),
-         uv_scale=1.0)
-
-    # наземный люк кабельного ввода (вплотную к фундаменту)
-    if v.has_ground_hatch:
-        gp2 = node.part("ground_hatch", "steel_dark")
-        box(gp2, (r0 + 1.35, 0.035, ds * 0.55), (0.6, 0.06, 0.6))
+    # Мелкий декор у подножия убран по просьбе: у машины не должно быть
+    # нагромождения мелочи (шкаф, ступень, козырёк, знаки, столбики, люк).
+    # Осталось главное: чистая плита и сама дверь — ровно по центру входа.
 
 
 def build_decor(node: Node, v: Variant):
-    """Минимум вокруг машины: только то, что относится к эксплуатации.
-
-    Забор, ворота, бочки и прочий антураж убраны: внимание должно быть
-    на самой ВЭУ. Осталось: отбойники у входа, тент на профилактике,
-    сорняки/лужа у уставших машин.
-    """
+    """У подножия — ничего лишнего, только данные для игрока."""
     ds = 1 if v.door_side >= 0 else -1
-
-    # зона шасси в метаданных: где ставить игрока, чтобы не проваливаться
     node.meta["chassis"] = {
         "center": [0.0, 0.0, ds * (v.tower_r0 + 2.1)],
         "radius": 3.2,
         "ground_y": 0.0,
         "square": [-3.4, -3.4, 3.4, 3.4],
     }
-
-    # отбойники у входа (две тумбы со стороны двери)
-    bp = node.part("bollards", "hazard")
-    for sx in (-1.35, 1.35):
-        cylinder(bp, (sx, 0.0, ds * (v.tower_r0 + 1.9)), (0, 1, 0),
-                 0.10, 0.07, 0.9, 6)
-        box(node.part("bollard_caps", "paint_black"),
-            (sx, 0.93, ds * (v.tower_r0 + 1.9)), (0.18, 0.05, 0.18))
-
-    # пучки травы у фундамента (только у потёртых машин)
-    if "weeds" in v.ground_decor:
-        wp = node.part("weeds", "grass")
-        r = 3.6
-        for i in range(10):
-            a = 2 * math.pi * i / 10 * 1.37
-            rr = r + 0.3 * (i % 4)
-            x, z = math.cos(a) * rr, math.sin(a) * rr
-            h = 0.30 + 0.08 * (i % 3)
-            for k in range(3):
-                ang = 2 * math.pi * k / 3 + a
-                dx, dz = math.cos(ang) * 0.10, math.sin(ang) * 0.10
-                quad(wp, (x - dx, 0.0, z - dz), (x + dx, 0.0, z + dz),
-                     (x + dx * 0.5, h, z + dz * 0.5), (x - dx * 0.5, h, z - dz * 0.5),
-                     uv_scale=1.0)
-
-    # лужа у бетона
-    if "puddle" in v.ground_decor:
-        pp = node.part("puddle", "glass")
-        disc(pp, (2.1, 0.018, -1.7), (0, 1, 0), 0.8, 9)
-        disc(pp, (2.7, 0.018, -1.2), (0, 1, 0), 0.42, 8)
 
 
 # ---------------------------------------------------------------------------

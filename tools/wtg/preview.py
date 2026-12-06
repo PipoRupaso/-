@@ -149,7 +149,10 @@ def render(node: Node, mats: dict, texes: dict, cam: Camera, bg=None,
         else:
             th, tw = tex_img.shape[:2]
             ix = (np.mod(u, 1.0) * (tw - 1)).astype(int)
-            iy = (np.mod(v, 1.0) * (th - 1)).astype(int)
+            # V в Unity/COLLADA: 0 — НИЗ картинки, а строка 0 массива — её верх.
+            # Раньше здесь не было переворота: превью показывало перевёрнутые
+            # надписи, и по нему нельзя было проверить номер на башне.
+            iy = ((1.0 - np.mod(v, 1.0)) * (th - 1)).astype(int)
             col = tex_img[iy, ix].astype(np.float32)
         lit = col * shade[i]
         # туман

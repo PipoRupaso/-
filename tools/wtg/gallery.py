@@ -55,8 +55,8 @@ def main():
     shot(root, matmap, teximgs, (5.6, 2.3, 6.4), (0, 1.7, R), 50, (900, 640),
          "detail_door.png", fog_start=60, fog_end=300)
     # номер на корпусе крупным планом
-    shot(root, matmap, teximgs, (1.6, 11.0, 15.5), (0, 11.0, 0), 34, (900, 640),
-         "detail_number.png", fog_start=120, fog_end=400)
+    shot(root, matmap, teximgs, (2.0, H * 0.385, 16.0), (0, H * 0.385, 0), 34,
+         (900, 640), "detail_number.png", fog_start=200, fog_end=700)
     shot(root, matmap, teximgs, (7.0, H * 0.31 + 2.2, 7.5), (0, H * 0.30, R), 46,
          (900, 640), "detail_platform.png", fog_start=60, fog_end=300)
     shot(root, matmap, teximgs, (12.0, H + 2.0, 10.0), (0, H + 0.6, 2.0), 42,

@@ -17,7 +17,10 @@ Shader "WindTurbinePark/Grass"
 {
     Properties
     {
-        _MainTex ("Tuft (alpha)", 2D) = "white" {}
+        _MainTex ("Blade 1 (alpha)", 2D) = "white" {}
+        _MainTex2 ("Blade 2 (alpha)", 2D) = "white" {}
+        _MainTex3 ("Blade 3 (alpha)", 2D) = "white" {}
+        _MainTex4 ("Blade 4 (alpha)", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
         _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.42
         _SwayAmount ("Sway Amount", Range(0,2)) = 0.55
@@ -53,6 +56,16 @@ Shader "WindTurbinePark/Grass"
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
             float4 _MainTex_ST;
+            // 4 варианта одиночной травинки: выбор по uv1.x
+            TEXTURE2D(_MainTex2);
+            SAMPLER(sampler_MainTex2);
+            float4 _MainTex2_ST;
+            TEXTURE2D(_MainTex3);
+            SAMPLER(sampler_MainTex3);
+            float4 _MainTex3_ST;
+            TEXTURE2D(_MainTex4);
+            SAMPLER(sampler_MainTex4);
+            float4 _MainTex4_ST;
             half4 _Color;
             float _Cutoff;
             float _SwayAmount;
@@ -71,6 +84,7 @@ Shader "WindTurbinePark/Grass"
             {
                 float4 vertex : POSITION;
                 float2 uv : TEXCOORD0;
+                float2 uv1 : TEXCOORD1;   // x — вариант текстуры, y — фаза
             };
 
             struct v2f
@@ -79,6 +93,7 @@ Shader "WindTurbinePark/Grass"
                 float2 uv : TEXCOORD0;
                 float heightFade : TEXCOORD1;
                 float fogCoord : TEXCOORD2;
+                float variant : TEXCOORD3;
             };
 
             // интеграл «мягкости» стебля: 0 у корня, 1 у кончика, кривая — дуга
@@ -96,8 +111,10 @@ Shader "WindTurbinePark/Grass"
                 float t = saturate(v.vertex.y);
                 float bend = stemBend(t, _BendPower);
 
-                // фаза зависит от мировой позиции: соседние кустики не в такт
-                float phase = wpos.x * 0.42 + wpos.z * 0.37 + _GrassWindTime * _SwaySpeed;
+                // Фаза у КАЖДОЙ травинки своя (v.uv1.y — случайное число из
+                // меша), поэтому поле колышется волной, а не «одним кустом».
+                float phase = wpos.x * 0.42 + wpos.z * 0.37
+                            + v.uv1.y * 6.2831 + _GrassWindTime * _SwaySpeed;
                 float wave = sin(phase) * 0.55 + sin(phase * 2.31 + 1.7) * 0.30
                            + sin(phase * 0.47 + 0.6) * 0.15;
 
@@ -132,13 +149,20 @@ Shader "WindTurbinePark/Grass"
                 o.pos = TransformWorldToHClip(wpos);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.heightFade = t;
+                o.variant = v.uv1.x;
                 o.fogCoord = ComputeFogFactor(o.pos.z);
                 return o;
             }
 
             half4 frag (v2f i) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv) * _Color;
+                // выбор варианта: у каждой травинки своя картинка
+                float vsel = i.variant;
+                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+                if (vsel >= 0.25) tex = SAMPLE_TEXTURE2D(_MainTex2, sampler_MainTex2, i.uv);
+                if (vsel >= 0.50) tex = SAMPLE_TEXTURE2D(_MainTex3, sampler_MainTex3, i.uv);
+                if (vsel >= 0.75) tex = SAMPLE_TEXTURE2D(_MainTex4, sampler_MainTex4, i.uv);
+                tex *= _Color;
                 clip(tex.a - _Cutoff);
 
                 Light mainLight = GetMainLight();
@@ -178,6 +202,10 @@ Shader "WindTurbinePark/Grass"
 
             sampler2D _MainTex;
             float4 _MainTex_ST;
+            // 4 варианта одиночной травинки
+            sampler2D _MainTex2;
+            sampler2D _MainTex3;
+            sampler2D _MainTex4;
             fixed4 _Color;
             float _Cutoff;
             float _SwayAmount;
@@ -195,6 +223,7 @@ Shader "WindTurbinePark/Grass"
             {
                 float4 vertex : POSITION;
                 float2 uv : TEXCOORD0;
+                float2 uv1 : TEXCOORD1;   // x — вариант текстуры, y — фаза
             };
 
             struct v2f
@@ -202,6 +231,7 @@ Shader "WindTurbinePark/Grass"
                 float4 pos : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 float heightFade : TEXCOORD1;
+                float variant : TEXCOORD3;
                 UNITY_FOG_COORDS(2)
             };
 
@@ -217,7 +247,8 @@ Shader "WindTurbinePark/Grass"
                 float t = saturate(v.vertex.y);
                 float bend = stemBend(t, _BendPower);
 
-                float phase = wpos.x * 0.42 + wpos.z * 0.37 + _GrassWindTime * _SwaySpeed;
+                float phase = wpos.x * 0.42 + wpos.z * 0.37
+                            + v.uv1.y * 6.2831 + _GrassWindTime * _SwaySpeed;
                 float wave = sin(phase) * 0.55 + sin(phase * 2.31 + 1.7) * 0.30
                            + sin(phase * 0.47 + 0.6) * 0.15;
                 float push = _SwayAmount * bend * wave * saturate(_GrassWind.z) * _GrassWind.w;
@@ -241,13 +272,18 @@ Shader "WindTurbinePark/Grass"
                 o.pos = UnityWorldToClipPos(wpos);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.heightFade = t;
+                o.variant = v.uv1.x;
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
 
             fixed4 frag (v2f i) : SV_Target
             {
-                fixed4 tex = tex2D(_MainTex, i.uv) * _Color;
+                fixed4 tex = tex2D(_MainTex, i.uv);
+                if (i.variant >= 0.25) tex = tex2D(_MainTex2, i.uv);
+                if (i.variant >= 0.50) tex = tex2D(_MainTex3, i.uv);
+                if (i.variant >= 0.75) tex = tex2D(_MainTex4, i.uv);
+                tex *= _Color;
                 clip(tex.a - _Cutoff);
 
                 float ndl = saturate(dot(float3(0, 1, 0), _WorldSpaceLightPos0.xyz)) * 0.75 + 0.25;

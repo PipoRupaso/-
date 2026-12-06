@@ -31,10 +31,10 @@ namespace WindTurbinePark
     public class TrailGrass : MonoBehaviour
     {
         [Header("Плотность и охват")]
-        [Tooltip("Кустиков на 10 м² в ближней зоне")]
-        public float density = 7f;
-        [Tooltip("Кустиков на 10 м² в дальней зоне (дешевле)")]
-        public float farDensity = 2.2f;
+        [Tooltip("Травинок на 1 м² в ближней зоне")]
+        public float density = 42f;
+        [Tooltip("Травинок на 1 м² в дальней зоне (дешевле)")]
+        public float farDensity = 9f;
         [Tooltip("Радиус травы от центра, м")]
         public float radius = 320f;
         const float PAD_FLAT = 9.5f;
@@ -42,7 +42,9 @@ namespace WindTurbinePark
         [Tooltip("Размер чанка, м")]
         public float chunkSize = 32f;
         [Tooltip("До этого расстояния от игрока трава детальная")]
-        public float nearDistance = 45f;
+        public float nearDistance = 38f;
+        [Tooltip("Дальше этого расстояния трава ВООБЩЕ не рисуется (только видимое)")]
+        public float viewDistance = 110f;
 
         [Header("Ветер")]
         [Range(0f, 2f)] public float swayAmount = 0.55f;
@@ -51,7 +53,8 @@ namespace WindTurbinePark
         [Range(1f, 6f)] public float bendPower = 2f;
 
         [Header("Вид")]
-        public Vector3 tuftSize = new Vector3(0.62f, 0.85f, 0.62f);
+        [Tooltip("Размер ОДНОЙ травинки: x — ширина, y — высота")]
+        public Vector3 bladeSize = new Vector3(0.16f, 0.62f, 0.16f);
         public Color tint = Color.white;
         [Range(0f, 1f)] public float cutoff = 0.42f;
 
@@ -126,20 +129,16 @@ namespace WindTurbinePark
                 return;
             }
 
-            // ближние материалы: по одному на каждую текстуру кустика
-            var nearMats = new Material[tuftTextures.Length];
-            for (int i = 0; i < tuftTextures.Length; i++)
-            {
-                var m = MakeMaterial($"M_grass_tuft{i}", tuftTextures[i]);
-                m.SetFloat("_BendPower", bendPower);
-                nearMats[i] = m;
-            }
-            // дальний материал: одна текстура, приглушённый цвет, тот же шейдер
-            var farMat = MakeMaterial("M_grass_far", tuftTextures[0]);
+            // Один материал на всё поле: ВСЕ 4 текстуры травинок лежат в нём
+            // сразу, а шейдер выбирает вариант по UV1 каждой травинки.
+            // Так поле не делится на «сорта» и всё батчится вместе.
+            var mat = MakeMaterial("M_grass_blades", tuftTextures);
+            // дальний вариант — тот же материал, только дешевле по цвету
+            var farMat = MakeMaterial("M_grass_blades_far", tuftTextures);
             farMat.SetColor("_Color", tint * 0.82f);
             farMat.SetFloat("_Cutoff", Mathf.Min(cutoff + 0.08f, 0.95f));
-            // вдали не нужен «дорогой» изгиб — меньше вычислений на вершину
             farMat.SetFloat("_BendPower", bendPower + 1f);
+            var nearMats = new Material[] { mat };
 
             int perSide = Mathf.Max(1, Mathf.CeilToInt(radius * 2f / chunkSize));
             float origin = -radius;
@@ -160,14 +159,17 @@ namespace WindTurbinePark
             }
 
             Debug.Log($"[ВЭУ] трава: {_chunks.Count} чанков по {chunkSize:0} м, " +
-                      $"кустиков ~{total} (дальний слой), ближний LOD {nearDistance:0} м " +
-                      $"(2 квада, {nearMats.Length} текстур), деталь строится на подходе");
+                      $"травинок ~{total} (дальний слой), ближний LOD {nearDistance:0} м, " +
+                      $"вариантов текстуры {tuftTextures.Length}, деталь строится на подходе");
         }
 
-        Material MakeMaterial(string name, Texture2D tex)
+        Material MakeMaterial(string name, Texture2D[] texs)
         {
             var mat = new Material(grassShader) { name = name };
-            mat.SetTexture("_MainTex", tex);
+            // 4 слота текстур травинок; если текстур меньше — повторяем первую
+            string[] slots = { "_MainTex", "_MainTex2", "_MainTex3", "_MainTex4" };
+            for (int i = 0; i < slots.Length; i++)
+                mat.SetTexture(slots[i], texs[Mathf.Min(i, texs.Length - 1)]);
             mat.SetColor("_Color", tint);
             mat.SetFloat("_Cutoff", cutoff);
             mat.SetFloat("_SwayAmount", swayAmount);
@@ -245,10 +247,11 @@ namespace WindTurbinePark
             public List<Vector3> verts;
             public List<Vector2> uvs;
             public List<int> tris;
+            public List<Vector2> uvs1;   // вариант текстуры + фаза
         }
 
         MeshData GenerateMesh(float ox, float oz, int cx, int cz,
-                              float perTenSqm, Vector3 centre, bool detail)
+                              float perSqm, Vector3 centre, bool detail)
         {
             var rng = new System.Random(cx * 73856093 ^ cz * 19349663);
             var data = new MeshData
@@ -256,10 +259,12 @@ namespace WindTurbinePark
                 verts = new List<Vector3>(),
                 uvs = new List<Vector2>(),
                 tris = new List<int>(),
+                uvs1 = new List<Vector2>(),
             };
 
-            int quads = detail ? 2 : 1;
-            int count = Mathf.Max(1, Mathf.RoundToInt(perTenSqm / 10f * chunkSize * chunkSize));
+            // Каждая травинка — отдельный квад со своим поворотом, высотой,
+            // наклоном и текстуркой (вариант по UV1). Никаких «кустиков».
+            int count = Mathf.Max(1, Mathf.RoundToInt(perSqm * chunkSize * chunkSize));
 
             for (int i = 0; i < count; i++)
             {
@@ -268,42 +273,56 @@ namespace WindTurbinePark
                 if (x * x + z * z > radius * radius) continue;
 
                 float y = HeightAt(x, z);
-                // меш живёт в локальных координатах чанка: объект стоит в centre,
-                // поэтому вершины тоже сдвигаем на centre (иначе трава уезжает)
-                Vector3 basePos = new Vector3(x, y - 0.03f, z) - centre;
+                // меш живёт в локальных координатах чанка
+                Vector3 basePos = new Vector3(x, y - 0.02f, z) - centre;
 
-                float scale = 0.75f + (float)rng.NextDouble() * 0.75f;
+                // масштаб: одна травинка, а не букет
+                float scale = 0.55f + (float)rng.NextDouble() * 0.55f;
                 float rot = (float)rng.NextDouble() * 360f;
+                // 0..1 — какой из вариантов текстуры рисовать
+                float variant = (float)rng.NextDouble();
 
-                for (int q = 0; q < quads; q++)
-                    AddBlade(data, basePos, scale, rot + q * 90f, tuftSize);
+                AddBlade(data, basePos, scale, rot, bladeSize, variant,
+                         (float)rng.NextDouble(), (float)rng.NextDouble());
             }
             return data;
         }
 
         /// <summary>
-        /// Один «кустик»: вершинный шейдер считает изгиб по локальной высоте,
-        /// поэтому Y вершин задаём как 0 (корень) и 1 (кончик) в масштабе.
+        /// ОДНА травинка: плоский квад, у которого низ широкий, а верх сведён
+        /// почти в точку, поэтому силуэт читается как стебель, а не «карточка».
+        /// Ветвится и гнётся уже в вершинном шейдере.
         /// </summary>
         static void AddBlade(MeshData d, Vector3 basePos, float scale, float rotDeg,
-                             Vector3 size)
+                             Vector3 size, float variant, float leanX, float leanZ)
         {
             float rad = rotDeg * Mathf.Deg2Rad;
-            Vector3 right = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad)) *
-                            (0.5f * size.x * scale);
+            // поперёк травинки
+            Vector3 across = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad)) *
+                             (0.5f * size.x * scale);
             float h = size.y * scale;
+            // небольшой природный наклон: каждая травинка растёт под своим углом
+            Vector3 lean = new Vector3((leanX - 0.5f) * 0.22f, 0f,
+                                       (leanZ - 0.5f) * 0.22f) * h;
+            Vector3 up = Vector3.up * h + lean;
 
-            // средняя точка чуть выше основания: даёт «дугу» у шейдера
             int i0 = d.verts.Count;
-            d.verts.Add(basePos - right);
-            d.verts.Add(basePos + right);
-            d.verts.Add(basePos + right + Vector3.up * h);
-            d.verts.Add(basePos - right + Vector3.up * h);
+            // низ — широкий, верх — узкий (0.18 ширины): силуэт стебля
+            d.verts.Add(basePos - across);
+            d.verts.Add(basePos + across);
+            d.verts.Add(basePos + across * 0.18f + up);
+            d.verts.Add(basePos - across * 0.18f + up);
 
             d.uvs.Add(new Vector2(0f, 0f));
             d.uvs.Add(new Vector2(1f, 0f));
             d.uvs.Add(new Vector2(1f, 1f));
             d.uvs.Add(new Vector2(0f, 1f));
+
+            // UV1: x — номер варианта текстуры, y — случайная фаза колыхания
+            d.uvs1.Add(new Vector2(variant, leanX));
+            d.uvs1.Add(new Vector2(variant, leanX));
+            d.uvs1.Add(new Vector2(variant, leanX));
+            d.uvs1.Add(new Vector2(variant, leanX));
 
             d.tris.Add(i0); d.tris.Add(i0 + 1); d.tris.Add(i0 + 2);
             d.tris.Add(i0); d.tris.Add(i0 + 2); d.tris.Add(i0 + 3);
@@ -315,6 +334,7 @@ namespace WindTurbinePark
             // меш в локальных координатах чанка (объект стоит в его центре)
             mesh.SetVertices(d.verts);
             mesh.SetUVs(0, d.uvs);
+            if (d.uvs1 != null) mesh.SetUVs(1, d.uvs1);
             mesh.SetTriangles(d.tris, 0);
             mesh.RecalculateBounds();
             return mesh;
@@ -339,6 +359,7 @@ namespace WindTurbinePark
 
             // LOD: переключаем меши только при пересечении порога (без аллокаций)
             float thresholdSqr = nearDistance * nearDistance;
+            float viewSqr = viewDistance * viewDistance;
             _nearCount = 0;
             _farCount = 0;
             for (int i = 0; i < _chunks.Count; i++)
@@ -348,6 +369,11 @@ namespace WindTurbinePark
                 Vector3 cp = c.root.transform.position;
                 float dx = cp.x - pPos.x, dz = cp.z - pPos.z;
                 c.sqrDist = dx * dx + dz * dz;
+
+                // «обрабатывается только видимое»: дальние чанки просто выключены
+                bool wantVisible = c.sqrDist < viewSqr;
+                if (c.root.activeSelf != wantVisible) c.root.SetActive(wantVisible);
+                if (!wantVisible) { _farCount++; continue; }
 
                 bool wantNear = c.sqrDist < thresholdSqr;
                 if (wantNear != c.isNear)
@@ -360,6 +386,12 @@ namespace WindTurbinePark
                                              c.centre, detail: true);
                         c.meshNear = ToMesh(d, $"GrassNear_{c.cx}_{c.cz}");
                         c.bladesNear = d.verts.Count / 4;
+                    }
+                    // память: ушли далеко — детальный меш больше не держим
+                    if (!wantNear && c.meshNear != null)
+                    {
+                        DestroyImmediate(c.meshNear);
+                        c.meshNear = null;
                     }
                     c.filter.sharedMesh = wantNear && c.meshNear != null
                                         ? c.meshNear : c.meshFar;
