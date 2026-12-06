@@ -727,8 +727,7 @@ namespace WindTurbinePark.EditorTools
             Color grass = ParkGround.GrassMid;
 
             Debug.Log($"[ВЭУ] тон земли {Col(ground)} · травы {Col(grass)} · " +
-                      $"дороги {Col(track)}
-" +
+                      $"дороги {Col(track)}\n" +
                       $"      разница по зелёному: {(ground.g - grass.g) * 255f:+0;-0} " +
                       $"из 255 (в норме ±18)");
             if (Mathf.Abs(ground.g - grass.g) > 0.12f || ground.b > grass.b + 0.10f)

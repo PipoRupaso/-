@@ -725,6 +725,118 @@ def check_unknown_variables(files, problems):
                                        f"у класса {cls} нет такого члена"))
 
 
+def check_string_literals(path, src, problems):
+    """CS1039/CS1003: обычная строка не закрыта на своей строке.
+
+    Реальный случай: в Debug.Log попал настоящий перевод строки —
+
+        Debug.Log($"... дороги {x}
+    " +                               // <- лишняя кавычка на новой строке
+                  $"      разница ...");
+
+    Компилятор: «Syntax error, value expected» и ВЕСЬ проект не собирается
+    (в Unity пропадают меню и трава). Проверка на баланс скобок такое не
+    видит: кавычка со следующей строки формально «закрывает» строку, и
+    скобки сходятся. Поэтому смотрим на строки отдельно.
+
+    Многострочными законно бывают только verbatim (@"...") и raw-строки
+    (тройные кавычки).
+    """
+    # Шаг 1. Гасим литералы, которые ЗАКОННО бывают многострочными:
+    #   @"..." (verbatim, с "" как экранированной кавычкой), $@"...", @$"..."
+    #   и raw-строки из трёх и более кавычек. Иначе продолжение verbatim-строки
+    #   на следующей строке выглядит как незакрытая обычная строка.
+    # Переводы строк сохраняем — нумерация должна остаться прежней.
+    def blank(text):
+        res = []
+        i, n = 0, len(text)
+        while i < n:
+            # verbatim: @"..." или $@"..." / @$"..."
+            if text[i] == "@" and i + 1 < n and text[i + 1] == '"':
+                res.append("  ")
+                i += 2
+                while i < n:
+                    if text[i] == '"':
+                        if i + 1 < n and text[i + 1] == '"':
+                            res.append("  ")
+                            i += 2
+                            continue
+                        res.append(" ")
+                        i += 1
+                        break
+                    res.append("\n" if text[i] == "\n" else " ")
+                    i += 1
+                continue
+            # raw-строка: три и более кавычек подряд
+            if text.startswith('"""', i):
+                run = 0
+                while i + run < n and text[i + run] == '"':
+                    run += 1
+                fence = '"' * run
+                res.append(" " * run)
+                i += run
+                while i < n:
+                    if text.startswith(fence, i):
+                        res.append(" " * run)
+                        i += run
+                        break
+                    res.append("\n" if text[i] == "\n" else " ")
+                    i += 1
+                continue
+            res.append(text[i])
+            i += 1
+        return "".join(res)
+
+    masked = blank(src)
+
+    # Шаг 2. Построчный проход по остатку: обычная строка должна закрыться
+    # на своей строке. Продолжение через «\» в конце строки законно.
+    # Явный автомат: внутри строки символ ' — это просто символ (в наших
+    # строках бывают апострофы: registry-ключи, словари транслитерации).
+    lines = masked.split("\n")
+    raw_lines = src.split("\n")
+    for no, line in enumerate(lines, 1):
+        i, n = 0, len(line)
+        in_str = False
+        opened_at = -1
+        while i < n:
+            c = line[i]
+            if in_str:
+                if c == "\\":              # экранирование: \" не закрывает
+                    i += 2
+                    continue
+                if c == '"':
+                    in_str = False
+                i += 1
+                continue
+            # --- вне строки ---
+            if c == "/" and i + 1 < n and line[i + 1] in "/*":
+                break                       # комментарий до конца строки
+            if c == "'":                    # символьный литерал: 'a' '\n'
+                i += 1
+                while i < n:
+                    if line[i] == "\\":
+                        i += 2
+                        continue
+                    if line[i] == "'":
+                        i += 1
+                        break
+                    i += 1
+                continue
+            if c == '"':
+                in_str = True
+                opened_at = i
+            i += 1
+        if not in_str:
+            continue
+        if line.rstrip().endswith("\\"):
+            continue                        # законное продолжение строки
+        problems.append((path,
+            f"строка {no}: строковый литерал не закрыт на этой строке "
+            f"(CS1039/CS1003) — проверьте кавычки: "
+            f"«{raw_lines[no - 1].strip()[:60]}»"))
+
+
 def check_keyword_fields(files, problems):
     for path in files:
         for no, line in enumerate(open(path, encoding="utf-8-sig"), 1):
@@ -1007,9 +1119,11 @@ def main():
     files = read_files()
     problems = []
     for path in files:
-        code = strip_code(open(path, encoding="utf-8-sig").read())
+        raw = open(path, encoding="utf-8-sig").read()
+        code = strip_code(raw)
         check_balance(path, code, problems)
         check_use_before_decl(path, code, problems)
+        check_string_literals(path, raw, problems)
     check_cross_class(files, problems)
     check_keyword_fields(files, problems)
     check_duplicate_attributes(files, problems)
