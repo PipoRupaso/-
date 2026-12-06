@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Парк ВЭУ — интерактивный осмотр</title>
+<title>Парк ВЭУ на карте поля — интерактивный осмотр</title>
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #10131a;
@@ -41,6 +41,16 @@
   #loading .bar { width: 220px; height: 3px; background: #1c2530; margin-top: 12px;
     border-radius: 2px; overflow: hidden; }
   #loading .fill { height: 100%; width: 0%; background: #6fae7e; transition: width .2s; }
+  #map-wrap { right: 14px; bottom: 60px; padding: 6px; display: none; }
+  #map-wrap.on { display: block; }
+  #map-wrap .head { padding: 4px 2px 0; font-size: 10px; letter-spacing: .1em;
+    text-transform: uppercase; color: #66727f; }
+  #minimap { display: block; image-rendering: pixelated; border-radius: 3px; }
+  #toast { position: fixed; left: 50%; top: 74px; transform: translateX(-50%);
+    padding: 7px 14px; border-radius: 4px; background: rgba(20,28,24,.9);
+    border: 1px solid #3c5a44; color: #b8e6c2; font-size: 12px; opacity: 0;
+    transition: opacity .25s; pointer-events: none; }
+  #toast.on { opacity: 1; }
   #climb-meter { position: fixed; right: 24px; top: 50%; height: 220px; width: 6px;
     transform: translateY(-50%); background: #1a2129; border-radius: 3px;
     display: none; overflow: hidden; }
@@ -52,24 +62,31 @@
 <div id="app"></div>
 
 <div id="hud" class="panel">
-  <h1>ВЭУ · осмотр парка</h1>
+  <h1>ВЭУ · поле 640 м</h1>
   <div class="row"><span class="k">машина</span><span class="val" id="hud-name">—</span></div>
   <div class="row"><span class="k">высота</span><span class="val" id="hud-height">—</span></div>
   <div class="row"><span class="k">ротор</span><span class="val" id="hud-rotor">—</span></div>
   <div class="row"><span class="k">износ</span><span class="val" id="hud-wear">—</span></div>
   <div class="row"><span class="k">полигоны</span><span class="val" id="hud-tris">—</span></div>
+  <div class="row"><span class="k">режим</span><span class="val" id="hud-mode">ходьба</span></div>
   <div class="row"><span class="k">высота глаз</span><span class="val" id="hud-alt">—</span></div>
   <div class="row"><span class="k">fps</span><span class="val" id="hud-fps">—</span></div>
 </div>
 
 <div id="variants" class="panel">
-  <div class="head">состояние NW-3</div>
+  <div class="head">машины парка · 1..8</div>
+</div>
+
+<div id="map-wrap" class="panel">
+  <canvas id="minimap" width="220" height="220"></canvas>
+  <div class="head">карта поля 640 м</div>
 </div>
 
 <div id="crosshair"></div>
 <div id="ladder">E — взобраться</div>
 <div id="climb-meter"><i></i></div>
-<div id="hint">WASD — идти · Shift — бег · ПКМ — обзор · E — лазать · 1..8 — состояние машины · R — сброс</div>
+<div id="toast"></div>
+<div id="hint">WASD — идти · Shift — бег · ПКМ — обзор · E — лазать · 1..8 — к машине · M — карта · F — свободный полёт · R — сброс</div>
 
 <div id="loading"><div>
   <div>загрузка моделей…</div>

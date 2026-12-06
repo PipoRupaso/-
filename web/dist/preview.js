@@ -778,8 +778,8 @@
     }
     determinant() {
       const te = this.elements;
-      const a = te[0], b = te[1], c = te[2], d2 = te[3], e = te[4], f = te[5], g = te[6], h = te[7], i = te[8];
-      return a * e * i - a * f * h - b * d2 * i + b * f * g + c * d2 * h - c * e * g;
+      const a = te[0], b = te[1], c = te[2], d = te[3], e = te[4], f = te[5], g = te[6], h = te[7], i = te[8];
+      return a * e * i - a * f * h - b * d * i + b * f * g + c * d * h - c * e * g;
     }
     invert() {
       const te = this.elements, n11 = te[0], n21 = te[1], n31 = te[2], n12 = te[3], n22 = te[4], n32 = te[5], n13 = te[6], n23 = te[7], n33 = te[8], t11 = n33 * n22 - n32 * n23, t12 = n32 * n13 - n33 * n12, t13 = n23 * n12 - n22 * n13, det = n11 * t11 + n21 * t12 + n31 * t13;
@@ -3517,24 +3517,24 @@
       const te = this.elements;
       const x = euler.x, y = euler.y, z = euler.z;
       const a = Math.cos(x), b = Math.sin(x);
-      const c = Math.cos(y), d2 = Math.sin(y);
+      const c = Math.cos(y), d = Math.sin(y);
       const e = Math.cos(z), f = Math.sin(z);
       if (euler.order === "XYZ") {
         const ae = a * e, af = a * f, be = b * e, bf = b * f;
         te[0] = c * e;
         te[4] = -c * f;
-        te[8] = d2;
-        te[1] = af + be * d2;
-        te[5] = ae - bf * d2;
+        te[8] = d;
+        te[1] = af + be * d;
+        te[5] = ae - bf * d;
         te[9] = -b * c;
-        te[2] = bf - ae * d2;
-        te[6] = be + af * d2;
+        te[2] = bf - ae * d;
+        te[6] = be + af * d;
         te[10] = a * c;
       } else if (euler.order === "YXZ") {
-        const ce = c * e, cf = c * f, de = d2 * e, df = d2 * f;
+        const ce = c * e, cf = c * f, de = d * e, df = d * f;
         te[0] = ce + df * b;
         te[4] = de * b - cf;
-        te[8] = a * d2;
+        te[8] = a * d;
         te[1] = a * f;
         te[5] = a * e;
         te[9] = -b;
@@ -3542,43 +3542,43 @@
         te[6] = df + ce * b;
         te[10] = a * c;
       } else if (euler.order === "ZXY") {
-        const ce = c * e, cf = c * f, de = d2 * e, df = d2 * f;
+        const ce = c * e, cf = c * f, de = d * e, df = d * f;
         te[0] = ce - df * b;
         te[4] = -a * f;
         te[8] = de + cf * b;
         te[1] = cf + de * b;
         te[5] = a * e;
         te[9] = df - ce * b;
-        te[2] = -a * d2;
+        te[2] = -a * d;
         te[6] = b;
         te[10] = a * c;
       } else if (euler.order === "ZYX") {
         const ae = a * e, af = a * f, be = b * e, bf = b * f;
         te[0] = c * e;
-        te[4] = be * d2 - af;
-        te[8] = ae * d2 + bf;
+        te[4] = be * d - af;
+        te[8] = ae * d + bf;
         te[1] = c * f;
-        te[5] = bf * d2 + ae;
-        te[9] = af * d2 - be;
-        te[2] = -d2;
+        te[5] = bf * d + ae;
+        te[9] = af * d - be;
+        te[2] = -d;
         te[6] = b * c;
         te[10] = a * c;
       } else if (euler.order === "YZX") {
-        const ac = a * c, ad = a * d2, bc = b * c, bd = b * d2;
+        const ac = a * c, ad = a * d, bc = b * c, bd = b * d;
         te[0] = c * e;
         te[4] = bd - ac * f;
         te[8] = bc * f + ad;
         te[1] = f;
         te[5] = a * e;
         te[9] = -b * e;
-        te[2] = -d2 * e;
+        te[2] = -d * e;
         te[6] = ad * f + bc;
         te[10] = ac - bd * f;
       } else if (euler.order === "XZY") {
-        const ac = a * c, ad = a * d2, bc = b * c, bd = b * d2;
+        const ac = a * c, ad = a * d, bc = b * c, bd = b * d;
         te[0] = c * e;
         te[4] = -f;
-        te[8] = d2 * e;
+        te[8] = d * e;
         te[1] = ac * f + bd;
         te[5] = a * e;
         te[9] = ad * f - bc;
@@ -4014,13 +4014,13 @@
       const y = 2 * near / (top - bottom);
       const a = (right + left) / (right - left);
       const b = (top + bottom) / (top - bottom);
-      let c, d2;
+      let c, d;
       if (coordinateSystem === WebGLCoordinateSystem) {
         c = -(far + near) / (far - near);
-        d2 = -2 * far * near / (far - near);
+        d = -2 * far * near / (far - near);
       } else if (coordinateSystem === WebGPUCoordinateSystem) {
         c = -far / (far - near);
-        d2 = -far * near / (far - near);
+        d = -far * near / (far - near);
       } else {
         throw new Error("THREE.Matrix4.makePerspective(): Invalid coordinate system: " + coordinateSystem);
       }
@@ -4035,7 +4035,7 @@
       te[2] = 0;
       te[6] = 0;
       te[10] = c;
-      te[14] = d2;
+      te[14] = d;
       te[3] = 0;
       te[7] = 0;
       te[11] = -1;
@@ -7149,9 +7149,9 @@
             const a = numberOfVertices + ix + gridX1 * iy;
             const b = numberOfVertices + ix + gridX1 * (iy + 1);
             const c = numberOfVertices + (ix + 1) + gridX1 * (iy + 1);
-            const d2 = numberOfVertices + (ix + 1) + gridX1 * iy;
-            indices.push(a, b, d2);
-            indices.push(b, c, d2);
+            const d = numberOfVertices + (ix + 1) + gridX1 * iy;
+            indices.push(a, b, d);
+            indices.push(b, c, d);
             groupCount += 6;
           }
         }
@@ -8156,9 +8156,9 @@
           const a = ix + gridX1 * iy;
           const b = ix + gridX1 * (iy + 1);
           const c = ix + 1 + gridX1 * (iy + 1);
-          const d2 = ix + 1 + gridX1 * iy;
-          indices.push(a, b, d2);
-          indices.push(b, c, d2);
+          const d = ix + 1 + gridX1 * iy;
+          indices.push(a, b, d);
+          indices.push(b, c, d);
         }
       }
       this.setIndex(indices);
@@ -18779,11 +18779,11 @@
           const a = grid[iy][ix + 1];
           const b = grid[iy][ix];
           const c = grid[iy + 1][ix];
-          const d2 = grid[iy + 1][ix + 1];
+          const d = grid[iy + 1][ix + 1];
           if (iy !== 0 || thetaStart > 0)
-            indices.push(a, b, d2);
+            indices.push(a, b, d);
           if (iy !== heightSegments - 1 || thetaEnd < Math.PI)
-            indices.push(b, c, d2);
+            indices.push(b, c, d);
         }
       }
       this.setIndex(indices);
@@ -21747,10 +21747,10 @@
           }
           vertexSkinData.sort(descending);
           for (j = 0; j < BONE_LIMIT; j++) {
-            const d2 = vertexSkinData[j];
-            if (d2 !== void 0) {
-              build.indices.array.push(d2.index);
-              build.weights.array.push(d2.weight);
+            const d = vertexSkinData[j];
+            if (d !== void 0) {
+              build.indices.array.push(d.index);
+              build.weights.array.push(d.weight);
             } else {
               build.indices.array.push(0);
               build.weights.array.push(0);
@@ -22725,13 +22725,13 @@
               const a = index + stride * 0;
               const b = index + stride * 1;
               const c = index + stride * 2;
-              const d2 = index + stride * 3;
+              const d = index + stride * 3;
               pushVector(a);
               pushVector(b);
-              pushVector(d2);
+              pushVector(d);
               pushVector(b);
               pushVector(c);
-              pushVector(d2);
+              pushVector(d);
             } else if (count2 === 3) {
               const a = index + stride * 0;
               const b = index + stride * 1;
@@ -23626,114 +23626,241 @@
     }
   };
 
+  // src/terrain.js
+  var FIELD = 640;
+  var Field = class {
+    constructor(data) {
+      this.data = data;
+      this.size = data.size ?? FIELD;
+      this.n = data.grid;
+      this.step = data.spacing ?? this.size / (this.n - 1);
+      this.heights = data.heights.map((v) => v / 10);
+      this.sites = data.sites;
+      this.roads = data.roads;
+      this.roadHalf = data.roadHalfWidth ?? 2.6;
+      this.entry = data.entry;
+    }
+    /** билинейная высота в метрах; за пределами поля — край */
+    heightAt(x, z) {
+      const n = this.n;
+      const fx = Math.min(n - 1.001, Math.max(0, (x + this.size / 2) / this.step));
+      const fz = Math.min(n - 1.001, Math.max(0, (z + this.size / 2) / this.step));
+      const ix = Math.floor(fx), iz = Math.floor(fz);
+      const tx = fx - ix, tz = fz - iz;
+      const h = this.heights;
+      const a = h[iz * n + ix] * (1 - tx) + h[iz * n + ix + 1] * tx;
+      const b = h[(iz + 1) * n + ix] * (1 - tx) + h[(iz + 1) * n + ix + 1] * tx;
+      return a * (1 - tz) + b * tz;
+    }
+    /** нормаль поверхности — для наклона камеры у кромки и мелочей */
+    normalAt(x, z) {
+      const e = this.step;
+      const hx = this.heightAt(x + e, z) - this.heightAt(x - e, z);
+      const hz = this.heightAt(x, z + e) - this.heightAt(x, z - e);
+      return new Vector3(-hx, 2 * e, -hz).normalize();
+    }
+    /** сетка рельефа: stride=1 все узлы, больше — грубее */
+    buildTerrain(texGrass, texRock, stride = 1) {
+      const n = this.n, st = this.step * stride;
+      const cols = Math.floor((n - 1) / stride) + 1;
+      const pos = new Float32Array(cols * cols * 3);
+      const uv = new Float32Array(cols * cols * 2);
+      const idx = [];
+      let p = 0, u = 0;
+      for (let jz = 0; jz < cols; jz++) {
+        for (let jx = 0; jx < cols; jx++) {
+          const x = -this.size / 2 + jx * st;
+          const z = -this.size / 2 + jz * st;
+          pos[p++] = x;
+          pos[p++] = this.heightAt(x, z);
+          pos[p++] = z;
+          uv[u++] = x / 8;
+          uv[u++] = z / 8;
+        }
+      }
+      for (let jz = 0; jz < cols - 1; jz++) {
+        for (let jx = 0; jx < cols - 1; jx++) {
+          const a = jz * cols + jx, b = a + 1, c = a + cols + 1, d = a + cols;
+          idx.push(a, b, c, a, c, d);
+        }
+      }
+      const g = new BufferGeometry();
+      g.setAttribute("position", new BufferAttribute(pos, 3));
+      g.setAttribute("uv", new BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      const mat = new MeshLambertMaterial({ map: texGrass });
+      const mesh = new Mesh(g, mat);
+      mesh.name = "terrain";
+      mesh.receiveShadow = false;
+      return mesh;
+    }
+    /** дороги: ленты по рельефу, слегка приподнятые над травой */
+    buildRoads(texTrack) {
+      const group = new Group();
+      group.name = "roads";
+      const pos = [], uv = [], idx = [];
+      let base = 0;
+      const push = (x, z, u, v) => {
+        pos.push(x, this.heightAt(x, z) + 0.1, z);
+        uv.push(u, v);
+      };
+      for (const line of this.roads) {
+        for (let k = 0; k < line.length - 1; k++) {
+          const [ax, az] = line[k];
+          const [bx, bz] = line[k + 1];
+          const dx = bx - ax, dz = bz - az;
+          const L = Math.hypot(dx, dz);
+          if (L < 1e-4)
+            continue;
+          const nx = -dz / L * this.roadHalf;
+          const nz = dx / L * this.roadHalf;
+          const v0 = k * 0.5, v1 = (k + 1) * 0.5;
+          push(ax + nx, az + nz, 0, v0);
+          push(ax - nx, az - nz, 1, v0);
+          push(bx - nx, bz - nz, 1, v1);
+          push(bx + nx, bz + nz, 0, v1);
+          idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          base += 4;
+        }
+      }
+      const g = new BufferGeometry();
+      g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+      g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      const mat = new MeshLambertMaterial({
+        map: texTrack,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
+      });
+      const mesh = new Mesh(g, mat);
+      mesh.name = "road_mesh";
+      group.add(mesh);
+      return group;
+    }
+  };
+
   // src/main.js
   var ROOT = "../Assets/WindTurbinePark/";
   var app = document.getElementById("app");
   var loading2 = document.getElementById("loading");
   var loadFill = document.getElementById("load-fill");
+  var toastEl = document.getElementById("toast");
+  var mapWrap = document.getElementById("map-wrap");
+  var mapCanvas = document.getElementById("minimap");
   var renderer = new WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
   renderer.setPixelRatio(1);
-  renderer.setSize(innerWidth, innerHeight);
-  renderer.outputColorSpace = SRGBColorSpace;
   var RENDER_SCALE = 0.62;
-  renderer.setPixelRatio(1);
   renderer.setSize(innerWidth * RENDER_SCALE, innerHeight * RENDER_SCALE, false);
   renderer.domElement.style.width = "100%";
   renderer.domElement.style.height = "100%";
+  renderer.outputColorSpace = SRGBColorSpace;
   app.appendChild(renderer.domElement);
   var scene = new Scene();
-  scene.background = new Color(9214630);
-  scene.fog = new Fog(10135212, 120, 780);
-  var camera = new PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 1400);
-  var sun = new DirectionalLight(16774109, 1.55);
-  sun.position.set(-0.55, 0.75, 0.35).multiplyScalar(100);
+  scene.background = new Color(10135730);
+  scene.fog = new Fog(11056312, 260, 1100);
+  var camera = new PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 2600);
+  var sun = new DirectionalLight(16773592, 1.35);
+  sun.position.set(-0.5, 0.78, 0.32).multiplyScalar(200);
   scene.add(sun);
-  var hemi = new HemisphereLight(11059416, 6117447, 0.85);
-  scene.add(hemi);
-  var fill = new DirectionalLight(10137800, 0.25);
-  fill.position.set(60, 30, -70);
+  scene.add(new HemisphereLight(11847900, 6972496, 0.95));
+  var fill = new DirectionalLight(10137800, 0.22);
+  fill.position.set(120, 60, -160);
   scene.add(fill);
+  var skyMesh = null;
   {
-    const skyGeo = new SphereGeometry(900, 16, 10);
     const skyMat = new ShaderMaterial({
       side: BackSide,
       depthWrite: false,
       fog: false,
       uniforms: {
-        top: { value: new Color(6123654) },
-        mid: { value: new Color(11121332) },
-        bot: { value: new Color(6974040) }
+        top: { value: new Color(5927560) },
+        mid: { value: new Color(11713726) },
+        bot: { value: new Color(7831662) }
       },
       vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);} `,
       fragmentShader: `varying vec3 vP; uniform vec3 top, mid, bot;
       void main(){ float h = normalize(vP).y;
-        vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.7)) : mix(mid, bot, pow(-h, 0.5));
+        vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.65)) : mix(mid, bot, pow(-h, 0.45));
         gl_FragColor = vec4(c, 1.0); }`
     });
-    scene.add(new Mesh(skyGeo, skyMat));
-  }
-  {
-    const g = new PlaneGeometry(1600, 1600, 1, 1);
-    const m = new MeshLambertMaterial({ color: 7172952 });
-    const mesh = new Mesh(g, m);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.y = -0.04;
-    scene.add(mesh);
+    skyMesh = new Mesh(new SphereGeometry(1800, 20, 12), skyMat);
+    scene.add(skyMesh);
   }
   var state = {
+    field: null,
     manifest: null,
+    objects: [],
+    // по машине: { info, root, rotor, yaw, crane, blades, ladders, pos }
     current: null,
-    // { info, root, ladders, yawNode, rotorNode, blades }
-    pos: new Vector3(14, 1.7, 18),
+    pos: new Vector3(0, 2, 0),
     vel: new Vector3(),
     yaw: 0,
-    pitch: -0.06,
+    pitch: -0.05,
     onGround: true,
     climbing: null,
-    // { base: Vector3, face: Vector3, height, t }
+    fly: false,
     keys: /* @__PURE__ */ new Set(),
-    locked: false,
-    objects: []
+    showMap: false
   };
   var EYE = 1.68;
-  var WALK = 4.2;
-  var RUN = 7.4;
+  var WALK = 5;
+  var RUN = 9.5;
   var GRAV = 22;
   var JUMP = 6.4;
-  var CLIMB = 2;
+  var CLIMB = 2.2;
+  var FLY_SPEED = 55;
+  var NEAR = 40;
+  function toast(msg, ms = 1600) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("on");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => toastEl.classList.remove("on"), ms);
+  }
   async function load() {
-    const manifest = await fetch(ROOT + "wtg_manifest.json").then((r) => r.json());
+    const [fdata, manifest] = await Promise.all([
+      fetch(ROOT + "field.json").then((r) => r.json()),
+      fetch(ROOT + "wtg_manifest.json").then((r) => r.json())
+    ]);
     state.manifest = manifest;
-    const loader = new ColladaLoader();
+    const field = new Field(fdata);
+    state.field = field;
     const texLoader = new TextureLoader();
+    const pix = (t) => {
+      t.magFilter = NearestFilter;
+      t.minFilter = NearestMipmapNearestFilter;
+      t.generateMipmaps = true;
+      t.wrapS = t.wrapT = RepeatWrapping;
+      t.colorSpace = SRGBColorSpace;
+      t.anisotropy = 1;
+      return t;
+    };
+    const texGrass = pix(texLoader.load(ROOT + "Textures/field_grass.png"));
+    const texTrack = pix(texLoader.load(ROOT + "Textures/field_track.png"));
+    scene.add(field.buildTerrain(texGrass, null, 1));
+    scene.add(field.buildRoads(texTrack));
+    const loader = new ColladaLoader();
     const texCache = /* @__PURE__ */ new Map();
-    let done = 0;
     const total = manifest.turbines.length;
     const btns = document.getElementById("variants");
-    const list = [];
     for (const info of manifest.turbines) {
-      const collada = await new Promise((res, rej) => loader.load(ROOT + info.model, res, void 0, (e) => rej(new Error(info.model + ": " + e))));
+      const collada = await new Promise((res, rej) => loader.load(
+        ROOT + info.model,
+        res,
+        void 0,
+        (e) => rej(new Error(info.model + ": " + (e?.message || e)))
+      ));
       const root = collada.scene;
       root.name = "WTG_" + info.id;
-      root.visible = false;
-      scene.add(root);
       const matByName = /* @__PURE__ */ new Map();
       for (const m of info.materials) {
-        if (!texCache.has(m.texture)) {
-          const t = texLoader.load(ROOT.replace("WindTurbinePark/", "") + m.texture);
-          t.magFilter = NearestFilter;
-          t.minFilter = NearestMipmapNearestFilter;
-          t.generateMipmaps = true;
-          t.wrapS = t.wrapT = RepeatWrapping;
-          t.colorSpace = SRGBColorSpace;
-          texCache.set(m.texture, t);
+        const key = m.texture;
+        if (!texCache.has(key)) {
+          texCache.set(key, pix(texLoader.load(ROOT.replace("WindTurbinePark/", "") + m.texture)));
         }
-        const mat = new MeshLambertMaterial({
-          map: texCache.get(m.texture),
-          color: 16777215,
-          side: FrontSide
-        });
-        matByName.set(m.name, mat);
+        matByName.set(m.name, new MeshLambertMaterial({ map: texCache.get(key) }));
       }
       const tune = (m) => {
         if (!m)
@@ -23742,9 +23869,7 @@
         if (m.map) {
           m.map.magFilter = NearestFilter;
           m.map.minFilter = NearestMipmapNearestFilter;
-          m.map.generateMipmaps = true;
-          if (m.map.anisotropy !== void 0)
-            m.map.anisotropy = 1;
+          m.map.anisotropy = 1;
           m.map.needsUpdate = true;
         } else {
           const alt = matByName.get((m.name || "").trim());
@@ -23761,73 +23886,124 @@
           o.material.forEach(tune);
         else
           tune(o.material);
-        o.frustumCulled = true;
       });
       let rotor = null, yaw = null, crane = null;
       const blades = [];
       root.traverse((o) => {
-        if (/^(rotor)$/.test(o.name))
+        if (/^rotor$/.test(o.name))
           rotor = o;
-        else if (/^(yaw)$/.test(o.name))
+        else if (/^yaw$/.test(o.name))
           yaw = o;
         else if (/^crane_boom$/.test(o.name))
           crane = o;
         else if (/^blade_\d$/.test(o.name))
           blades.push(o);
       });
-      const entry = { info, root, rotor, yaw, crane, blades, ladders: info.runtime.ladders };
-      list.push(entry);
+      scene.add(root);
+      const H = info.towerHeight;
+      const rt0 = info.runtime;
+      const platforms = [0, 1, 2].map((i) => {
+        const y = H * (0.26 + 0.22 * i);
+        const rr = rt0.towerRadiusBottom + (rt0.towerRadiusTop - rt0.towerRadiusBottom) * Math.pow(y / H, 0.92);
+        return { y, rIn: rr + 0.35, rOut: rr + 1.15 };
+      });
+      state.objects.push({
+        info,
+        root,
+        rotor,
+        yaw,
+        crane,
+        blades,
+        ladders: info.runtime.ladders,
+        pos: new Vector3(),
+        spin: 0,
+        rotorZ: rotor ? rotor.rotation.z : 0,
+        platforms
+      });
       const b = document.createElement("button");
       b.textContent = `${info.id}. ${info.name}`;
-      b.onclick = () => select(info.id - 1);
+      b.onclick = () => goTo(info.id - 1);
       btns.appendChild(b);
-      done++;
-      loadFill.style.width = done / total * 100 + "%";
+      loadFill.style.width = state.objects.length / total * 100 + "%";
     }
-    state.objects = list;
-    select(0);
+    for (const s of field.sites) {
+      const e = state.objects.find((o) => o.info.id === s.id);
+      if (!e)
+        continue;
+      e.pos.set(s.x, s.y, s.z);
+      e.site = s;
+      e.root.position.set(s.x, s.y, s.z);
+      e.root.rotation.y = MathUtils.degToRad(s.yaw || 0);
+    }
+    drawMinimapBase();
+    updateHud();
+    spawnAt(0);
     loading2.style.opacity = 0;
     setTimeout(() => loading2.remove(), 450);
   }
-  function select(i) {
+  function spawnAt(i) {
     const e = state.objects[i];
     if (!e)
       return;
-    state.objects.forEach((o) => o.root.visible = false);
-    e.root.visible = true;
-    state.current = e;
+    const s = e.site;
+    const yaw = MathUtils.degToRad(s.yaw || 0);
+    const off = new Vector3(0, 0, 1).applyAxisAngle(new Vector3(0, 1, 0), yaw);
+    const px = s.x + off.x * 9 + 4;
+    const pz = s.z + off.z * 9 + 4;
+    state.pos.set(px, state.field.heightAt(px, pz) + EYE, pz);
+    state.vel.set(0, 0, 0);
+    state.yaw = Math.atan2(s.x - px, s.z - pz) + Math.PI;
+    state.pitch = -0.1;
     state.climbing = null;
-    const c = e.info.runtime.chassisCenter;
-    state.pos.set(c[0] + 6.5, EYE, c[2] + 8.5);
-    state.yaw = Math.PI + Math.atan2(c[0] - state.pos.x, c[2] - state.pos.z);
-    state.pitch = -0.12;
-    document.querySelectorAll("#variants button").forEach((b, k) => b.classList.toggle("on", k === i));
-    const hud = (id, v) => document.getElementById(id).textContent = v;
-    hud("hud-name", `${e.info.id}. ${e.info.name}`);
-    hud("hud-height", `${e.info.towerHeight} \u043C`);
-    hud("hud-rotor", `${e.info.rotorDiameter} \u043C \xB7 ${e.info.blades} \u043B\u043E\u043F.`);
-    hud("hud-wear", ["\u043D\u043E\u0432\u0430\u044F", "\u043E\u0431\u043A\u0430\u0442\u0430\u043D\u0430", "\u043F\u043E\u0442\u0451\u0440\u0442\u0430", "\u043F\u043E\u0440\u0430 \u043A\u0440\u0430\u0441\u0438\u0442\u044C"][e.info.wear] + ` (${e.info.wear}/3)`);
-    hud("hud-tris", e.info.triangles.toLocaleString("ru-RU"));
+    state.current = e;
   }
-  addEventListener("keydown", (e) => {
-    state.keys.add(e.code);
-    if (e.code === "KeyE")
-      toggleClimb();
-    if (e.code === "KeyR")
-      resetPlayer();
-    if (e.code.startsWith("Digit")) {
-      const n = parseInt(e.code.slice(5), 10);
-      if (n >= 1 && n <= state.objects.length)
-        select(n - 1);
+  function goTo(i) {
+    spawnAt(i);
+    const e = state.objects[i];
+    if (e)
+      toast(`${e.info.id}. ${e.info.name} \xB7 ${e.info.notes.slice(0, 60)}\u2026`, 2600);
+    document.querySelectorAll("#variants button").forEach((b, k) => b.classList.toggle("on", k === i));
+    updateHud();
+  }
+  function nearestTurbine(p) {
+    let best = null, bd = Infinity;
+    for (const e of state.objects) {
+      const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z);
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
     }
-    if (e.code === "Space")
-      e.preventDefault();
+    return { e: best, d: bd };
+  }
+  addEventListener("keydown", (ev) => {
+    state.keys.add(ev.code);
+    if (ev.code === "KeyE")
+      toggleClimb();
+    if (ev.code === "KeyR")
+      spawnAt(Math.max(0, state.objects.indexOf(state.current)));
+    if (ev.code === "KeyM") {
+      state.showMap = !state.showMap;
+      mapWrap.classList.toggle("on", state.showMap);
+    }
+    if (ev.code === "KeyF") {
+      state.fly = !state.fly;
+      state.climbing = null;
+      toast(state.fly ? "\u0441\u0432\u043E\u0431\u043E\u0434\u043D\u044B\u0439 \u043F\u043E\u043B\u0451\u0442: Space \u2014 \u0432\u0432\u0435\u0440\u0445, Ctrl \u2014 \u0432\u043D\u0438\u0437" : "\u0445\u043E\u0434\u044C\u0431\u0430 \u043F\u043E \u0440\u0435\u043B\u044C\u0435\u0444\u0443");
+    }
+    if (ev.code.startsWith("Digit")) {
+      const n = parseInt(ev.code.slice(5), 10);
+      if (n >= 1 && n <= state.objects.length)
+        goTo(n - 1);
+    }
+    if (ev.code === "Space")
+      ev.preventDefault();
   });
-  addEventListener("keyup", (e) => state.keys.delete(e.code));
+  addEventListener("keyup", (ev) => state.keys.delete(ev.code));
   var dragging = false;
-  renderer.domElement.addEventListener("mousedown", (e) => {
+  renderer.domElement.addEventListener("mousedown", (ev) => {
     dragging = true;
-    if (e.button === 2) {
+    if (ev.button === 2) {
       try {
         renderer.domElement.requestPointerLock?.();
       } catch (_) {
@@ -23837,13 +24013,13 @@
   addEventListener("mouseup", () => {
     dragging = false;
   });
-  addEventListener("contextmenu", (e) => e.preventDefault());
-  addEventListener("mousemove", (e) => {
+  addEventListener("contextmenu", (ev) => ev.preventDefault());
+  addEventListener("mousemove", (ev) => {
     const free = document.pointerLockElement;
     if (free || dragging) {
       const k = free ? 22e-4 : 35e-4;
-      state.yaw -= (e.movementX || 0) * k;
-      state.pitch = Math.max(-1.35, Math.min(1.25, state.pitch - (e.movementY || 0) * k));
+      state.yaw -= (ev.movementX || 0) * k;
+      state.pitch = Math.max(-1.35, Math.min(1.25, state.pitch - (ev.movementY || 0) * k));
     }
   });
   renderer.domElement.addEventListener("click", () => renderer.domElement.focus());
@@ -23852,109 +24028,196 @@
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth * RENDER_SCALE, innerHeight * RENDER_SCALE, false);
   });
-  function resetPlayer() {
-    const c = state.current.info.runtime.chassisCenter;
-    state.pos.set(c[0] + 6.5, EYE, c[2] + 8.5);
-    state.climbing = null;
-  }
   function ladderAt(p) {
-    for (const L of state.current.ladders) {
-      const base = new Vector3(...L.base);
-      const face = new Vector3(...L.face).normalize();
-      const right = new Vector3().crossVectors(new Vector3(0, 1, 0), face);
-      const d2 = new Vector3().subVectors(p, base);
-      const y = d2.y, x = d2.dot(right), z = d2.dot(face);
-      if (y > -0.4 && y < L.height + 0.4 && Math.abs(x) < L.width * 0.5 + 0.55 && z > -0.25 && z < 0.95) {
-        return { L, base, face, y: MathUtils.clamp(y, 0, L.height) };
+    for (const e of state.objects) {
+      const d0 = Math.hypot(e.pos.x - p.x, e.pos.z - p.z);
+      if (d0 > 12)
+        continue;
+      for (const L of e.ladders) {
+        const ca = Math.cos(e.root.rotation.y), sa = Math.sin(e.root.rotation.y);
+        const dx = p.x - e.pos.x, dz = p.z - e.pos.z;
+        const lx = dx * ca - dz * sa;
+        const lz = dx * sa + dz * ca;
+        const base = new Vector3(L.base[0], L.base[1], L.base[2]);
+        const face = L.face;
+        const rx = -face[2], rz = face[0];
+        const along = lx * face[0] + lz * face[2];
+        const across = lx * rx + lz * rz;
+        const yy = p.y - (e.pos.y + base.y);
+        if (yy > -0.6 && yy < L.height + 0.6 && Math.abs(across) < L.width * 0.5 + 0.6 && along > -0.35 && along < 1.1) {
+          return {
+            e,
+            L,
+            base: new Vector3(
+              e.pos.x + (base.x * ca + base.z * sa),
+              e.pos.y + base.y,
+              e.pos.z + (-base.x * sa + base.z * ca)
+            ),
+            faceWorld: new Vector3(
+              face[0] * ca + face[2] * sa,
+              0,
+              -face[0] * sa + face[2] * ca
+            ).normalize(),
+            y: MathUtils.clamp(yy, 0, L.height)
+          };
+        }
       }
     }
     return null;
   }
   function toggleClimb() {
     if (state.climbing) {
+      const cl = state.climbing;
+      const target = cl.e.platforms.find((pf) => Math.abs(pf.y - cl.y) < 1.1);
+      if (target) {
+        const d = (target.rIn + target.rOut) * 0.5;
+        const dir = cl.faceWorld.clone().multiplyScalar(-1);
+        state.pos.set(
+          cl.base.x + dir.x * (d - 1.6),
+          cl.e.pos.y + target.y + EYE,
+          cl.base.z + dir.z * (d - 1.6)
+        );
+        state.vel.set(0, 0, 0);
+        toast("\u0432\u044B \u043D\u0430 \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0435 \u043E\u0431\u0441\u043B\u0443\u0436\u0438\u0432\u0430\u043D\u0438\u044F \xB7 E \u0443 \u043B\u0435\u0441\u0442\u043D\u0438\u0446\u044B \u2014 \u043E\u0431\u0440\u0430\u0442\u043D\u043E");
+      }
       state.climbing = null;
       return;
     }
     const hit = ladderAt(state.pos);
-    if (hit)
+    if (hit) {
       state.climbing = hit;
-  }
-  function collide(p) {
-    const rt = state.current.info.runtime;
-    const r0 = rt.towerRadiusBottom;
-    const r1 = rt.towerRadiusTop;
-    const baseR = rt.foundationRadius;
-    const y = p.y - EYE;
-    const fd = Math.hypot(p.x, p.z);
-    if (fd < baseR && y < 0.9) {
-      const k = baseR / Math.max(fd, 1e-3);
-      p.x *= k;
-      p.z *= k;
+      state.vel.set(0, 0, 0);
+      state.current = hit.e;
+      updateHud();
+      toast("\u043B\u0435\u0441\u0442\u043D\u0438\u0446\u0430 \xB7 W/S \u2014 \u0432\u0432\u0435\u0440\u0445-\u0432\u043D\u0438\u0437 \xB7 E \u2014 \u043E\u0442\u043F\u0443\u0441\u0442\u0438\u0442\u044C");
     }
-    if (y > 0.2 && y < rt.nacelleY) {
-      const t = Math.min(1, y / (rt.nacelleY - rt.nacelleHeight * 0.5));
-      const r = r0 + (r1 - r0) * Math.pow(t, 0.92);
-      const d2 = Math.hypot(p.x, p.z);
-      if (d2 < r + 0.55) {
-        const k = (r + 0.55) / Math.max(d2, 1e-3);
-        p.x *= k;
-        p.z *= k;
+  }
+  function resolveCollisions(p) {
+    for (const e of state.objects) {
+      const rt = e.info.runtime;
+      const dx = p.x - e.pos.x, dz = p.z - e.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 14)
+        continue;
+      const y = p.y - e.pos.y - EYE;
+      if (y > 0 && y < rt.nacelleY) {
+        const t = Math.min(1, y / (rt.nacelleY - rt.nacelleHeight * 0.5));
+        const r = rt.towerRadiusBottom + (rt.towerRadiusTop - rt.towerRadiusBottom) * Math.pow(t, 0.92);
+        const rr = r + 0.55;
+        if (d < rr && d > 1e-3) {
+          p.x = e.pos.x + dx / d * rr;
+          p.z = e.pos.z + dz / d * rr;
+        }
       }
     }
-    return p;
   }
-  function groundHeight(p) {
-    const baseR = state.current.info.runtime.foundationRadius;
-    if (d < baseR + 1.2)
-      return 0.45;
-    return 0;
+  function groundAt(p) {
+    let g = state.field.heightAt(p.x, p.z);
+    const feet = p.y - EYE;
+    for (const e of state.objects) {
+      const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z);
+      if (d > 40)
+        continue;
+      const rt = e.info.runtime;
+      const fR = rt.towerRadiusBottom + 1.25;
+      if (d < fR) {
+        g = Math.max(g, e.pos.y + 0.45);
+      } else if (d < fR + 0.9) {
+        const t = 1 - (d - fR) / 0.9;
+        g = Math.max(g, e.pos.y + 0.45 * t * t * (3 - 2 * t));
+      } else if (d < rt.foundationRadius + 4.4) {
+        g = Math.max(g, e.pos.y + 0.02);
+      }
+      for (const pf of e.platforms) {
+        if (d > pf.rIn - 0.15 && d < pf.rOut + 0.12) {
+          const py = e.pos.y + pf.y;
+          if (feet > py - 0.45 && feet < py + 0.9)
+            g = Math.max(g, py);
+        }
+      }
+    }
+    return g;
   }
   var last = performance.now();
   var fpsAcc = 0;
   var fpsN = 0;
+  var hudTick = 0;
   function update(dt) {
-    const cur = state.current;
-    if (!cur)
+    if (!state.field)
       return;
-    const wind = 0.85;
-    if (cur.rotor)
-      cur.rotor.rotation.z -= cur.info.runtime.nominalRpm * 6 * Math.PI / 180 * dt * wind;
-    if (cur.crane)
-      cur.crane.rotation.y = Math.sin(performance.now() * 4e-4) * 0.9;
+    const rpm = 15;
+    for (const e of state.objects) {
+      const d = Math.hypot(e.pos.x - state.pos.x, e.pos.z - state.pos.z);
+      if (d > 520)
+        continue;
+      if (e.rotor) {
+        e.spin += rpm * 6 * Math.PI / 180 * dt * 0.9;
+        e.rotor.rotation.z = e.rotorZ - e.spin;
+      }
+      if (e.crane)
+        e.crane.rotation.y = Math.sin(performance.now() * 4e-4 + e.info.id) * 0.9;
+    }
     const k = state.keys;
+    const run = k.has("ShiftLeft") || k.has("ShiftRight");
     const fwd = new Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
     const right = new Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
-    const run = k.has("ShiftLeft") || k.has("ShiftRight");
-    const speed = run ? RUN : WALK;
     if (state.climbing) {
       const cl = state.climbing;
-      const target = cl.base.clone().add(new Vector3(0, cl.y, 0)).add(cl.face.clone().multiplyScalar(0.3));
+      const target = cl.base.clone().add(new Vector3(0, cl.y, 0)).add(cl.faceWorld.clone().multiplyScalar(0.3));
       state.pos.lerp(target, 1 - Math.pow(1e-4, dt));
+      state.pos.y = cl.base.y + cl.y + EYE * 0.62;
       let dir = 0;
       if (k.has("KeyW") || k.has("ArrowUp"))
         dir += 1;
       if (k.has("KeyS") || k.has("ArrowDown"))
         dir -= 1;
       cl.y = MathUtils.clamp(cl.y + dir * CLIMB * dt, 0, cl.L.height);
-      if (cl.y >= cl.L.height - 0.01 && dir > 0) {
-        state.pos.set(cl.base.x - cl.face.x * 1.1, cl.L.height + EYE, cl.base.z - cl.face.z * 1.1);
-        state.climbing = null;
-      } else if (cl.y <= 0.01 && dir < 0) {
+      if (cl.y >= cl.L.height - 0.02 && dir > 0 && !cl.topWarn) {
+        cl.topWarn = true;
+        const near2 = cl.e.platforms.find((pf) => Math.abs(pf.y - cl.y) < 1.4);
+        toast(near2 ? "\u0432\u0435\u0440\u0445 \u043B\u0435\u0441\u0442\u043D\u0438\u0446\u044B \xB7 E \u2014 \u0441\u043E\u0439\u0442\u0438 \u043D\u0430 \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0443" : "\u0432\u0435\u0440\u0445 \u043B\u0435\u0441\u0442\u043D\u0438\u0446\u044B \xB7 E \u2014 \u043E\u0442\u043F\u0443\u0441\u0442\u0438\u0442\u044C, S \u2014 \u0432\u043D\u0438\u0437");
+      } else if (cl.y <= 0.02 && dir < 0) {
         state.climbing = null;
       }
-      state.pos.y = cl.base.y + cl.y + EYE * 0.65;
       document.getElementById("ladder").style.display = "block";
       document.getElementById("ladder").textContent = "W/S \u2014 \u0432\u0432\u0435\u0440\u0445/\u0432\u043D\u0438\u0437 \xB7 E \u2014 \u043E\u0442\u043F\u0443\u0441\u0442\u0438\u0442\u044C";
       const meter = document.getElementById("climb-meter");
       meter.style.display = "block";
       meter.firstElementChild.style.height = cl.y / cl.L.height * 100 + "%";
+      updateHud();
       return;
     }
     document.getElementById("climb-meter").style.display = "none";
+    if (state.fly) {
+      const dir = new Vector3();
+      camera.getWorldDirection(dir);
+      const sp = run ? FLY_SPEED * 2.2 : FLY_SPEED;
+      const wish2 = new Vector3();
+      if (k.has("KeyW") || k.has("ArrowUp"))
+        wish2.add(dir);
+      if (k.has("KeyS") || k.has("ArrowDown"))
+        wish2.sub(dir);
+      if (k.has("KeyD") || k.has("ArrowRight"))
+        wish2.add(right);
+      if (k.has("KeyA") || k.has("ArrowLeft"))
+        wish2.sub(right);
+      if (k.has("Space"))
+        wish2.y += 1;
+      if (k.has("ControlLeft") || k.has("ControlRight"))
+        wish2.y -= 1;
+      if (wish2.lengthSq() > 0)
+        wish2.normalize().multiplyScalar(sp);
+      state.pos.addScaledVector(wish2, dt);
+      state.pos.y = Math.max(state.pos.y, state.field.heightAt(state.pos.x, state.pos.z) + 1.2);
+      document.getElementById("ladder").style.display = "none";
+      updateHud();
+      return;
+    }
     const near = ladderAt(state.pos);
-    document.getElementById("ladder").style.display = near ? "block" : "none";
+    const lad = document.getElementById("ladder");
+    lad.style.display = near ? "block" : "none";
     if (near)
-      document.getElementById("ladder").textContent = "E \u2014 \u0432\u0437\u043E\u0431\u0440\u0430\u0442\u044C\u0441\u044F";
+      lad.textContent = "E \u2014 \u0432\u0437\u043E\u0431\u0440\u0430\u0442\u044C\u0441\u044F";
     const wish = new Vector3();
     if (k.has("KeyW") || k.has("ArrowUp"))
       wish.add(fwd);
@@ -23964,46 +24227,201 @@
       wish.add(right);
     if (k.has("KeyA") || k.has("ArrowLeft"))
       wish.sub(right);
+    const speed = run ? RUN : WALK;
     if (wish.lengthSq() > 0)
       wish.normalize().multiplyScalar(speed);
-    state.pos.x += wish.x * dt;
-    state.pos.z += wish.z * dt;
-    collide(state.pos);
+    const gy0 = groundAt(state.pos);
+    const ahead = state.pos.clone().addScaledVector(wish.clone().normalize(), 1.2);
+    const slope = wish.lengthSq() > 0 ? (groundAt(ahead) - gy0) / 1.2 : 0;
+    const k_slope = MathUtils.clamp(1 - slope * 1.6, 0.35, 1.25);
+    state.pos.x += wish.x * dt * k_slope;
+    state.pos.z += wish.z * dt * k_slope;
+    resolveCollisions(state.pos);
     state.vel.y -= GRAV * dt;
     state.pos.y += state.vel.y * dt;
-    const gy = groundHeight(state.pos) + EYE;
+    const gy = groundAt(state.pos) + EYE;
     if (state.pos.y <= gy) {
       state.pos.y = gy;
       state.vel.y = 0;
       state.onGround = true;
     } else
       state.onGround = false;
-    if (k.has("Space") && state.onGround) {
+    if (k.has("Space") && state.onGround)
       state.vel.y = JUMP;
+    if (state.onGround) {
+      const g = groundAt(state.pos) + EYE;
+      if (Math.abs(state.pos.y - g) < 1.2)
+        state.pos.y += (g - state.pos.y) * Math.min(1, dt * 12);
+    }
+    const nt = nearestTurbine(state.pos);
+    if (nt.e && nt.d < NEAR && state.current !== nt.e) {
+      state.current = nt.e;
+      updateHud();
+      hudTick = 0;
+    }
+    hudTick += dt;
+    if (hudTick > 0.25) {
+      hudTick = 0;
+      updateHud();
     }
   }
+  function updateHud() {
+    const me = document.getElementById("hud-mode");
+    if (me)
+      me.textContent = state.fly ? "\u043F\u043E\u043B\u0451\u0442" : state.climbing ? "\u043B\u0435\u0441\u0442\u043D\u0438\u0446\u0430" : "\u0445\u043E\u0434\u044C\u0431\u0430";
+    const e = state.current;
+    const hud = (id, v) => {
+      const el = document.getElementById(id);
+      if (el)
+        el.textContent = v;
+    };
+    if (!e)
+      return;
+    hud("hud-name", `${e.info.id}. ${e.info.name}`);
+    hud("hud-height", `${e.info.towerHeight} \u043C${e.site ? ` \xB7 \u043F\u043E\u0434\u043E\u0448\u0432\u0430 ${e.site.y.toFixed(0)} \u043C` : ""}`);
+    hud("hud-rotor", `${e.info.rotorDiameter} \u043C \xB7 ${e.info.blades} \u043B\u043E\u043F.`);
+    hud("hud-wear", ["\u043D\u043E\u0432\u0430\u044F", "\u043E\u0431\u043A\u0430\u0442\u0430\u043D\u0430", "\u043F\u043E\u0442\u0451\u0440\u0442\u0430", "\u043F\u043E\u0440\u0430 \u043A\u0440\u0430\u0441\u0438\u0442\u044C"][e.info.wear] + ` (${e.info.wear}/3)`);
+    hud("hud-tris", e.info.triangles.toLocaleString("ru-RU"));
+  }
+  var mapBase = null;
+  function drawMinimapBase() {
+    const S = mapCanvas.width;
+    const c = document.createElement("canvas");
+    c.width = S;
+    c.height = S;
+    const g = c.getContext("2d");
+    const f = state.field;
+    const n = f.n;
+    const hs = f.heights;
+    let lo = Infinity, hi = -Infinity;
+    for (const v of hs) {
+      if (v < lo)
+        lo = v;
+      if (v > hi)
+        hi = v;
+    }
+    const img = g.createImageData(S, S);
+    for (let py = 0; py < S; py++) {
+      for (let px = 0; px < S; px++) {
+        const ix = Math.min(n - 1, Math.round(px / S * (n - 1)));
+        const iz = Math.min(n - 1, Math.round(py / S * (n - 1)));
+        const h = hs[iz * n + ix];
+        const t = (h - lo) / Math.max(1e-6, hi - lo);
+        const hx = hs[iz * n + Math.min(n - 1, ix + 1)] - hs[iz * n + Math.max(0, ix - 1)];
+        const hz = hs[Math.min(n - 1, iz + 1) * n + ix] - hs[Math.max(0, iz - 1) * n + ix];
+        const sh = Math.max(0, Math.min(1.4, 0.95 - hx * 0.06 - hz * 0.05));
+        const r = (86 + t * 96) * sh;
+        const gg = (100 + t * 88) * sh;
+        const b = (60 + t * 62) * sh;
+        const o = (py * S + px) * 4;
+        img.data[o] = Math.max(0, Math.min(255, r));
+        img.data[o + 1] = Math.max(0, Math.min(255, gg));
+        img.data[o + 2] = Math.max(0, Math.min(255, b));
+        img.data[o + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const toPx = (x, z) => [(x + f.size / 2) / f.size * S, (z + f.size / 2) / f.size * S];
+    g.strokeStyle = "rgba(190,168,132,.85)";
+    g.lineWidth = 1.6;
+    for (const line of f.roads) {
+      g.beginPath();
+      line.forEach(([x, z], i) => {
+        const [px, py] = toPx(x, z);
+        if (i === 0)
+          g.moveTo(px, py);
+        else
+          g.lineTo(px, py);
+      });
+      g.stroke();
+    }
+    mapBase = c;
+    drawMinimap();
+  }
+  function drawMinimap() {
+    if (!mapBase || !state.field)
+      return;
+    const S = mapCanvas.width;
+    const g = mapCanvas.getContext("2d");
+    g.drawImage(mapBase, 0, 0);
+    const f = state.field;
+    const toPx = (x, z) => [(x + f.size / 2) / f.size * S, (z + f.size / 2) / f.size * S];
+    for (const e of state.objects) {
+      const [px, py] = toPx(e.pos.x, e.pos.z);
+      const active = e === state.current;
+      g.strokeStyle = active ? "rgba(255,240,220,.55)" : "rgba(220,225,210,.22)";
+      g.lineWidth = 1;
+      g.beginPath();
+      g.arc(px, py, e.info.rotorDiameter / 2 / f.size * S, 0, Math.PI * 2);
+      g.stroke();
+      g.beginPath();
+      g.arc(px, py, active ? 4.4 : 3.2, 0, Math.PI * 2);
+      g.fillStyle = `rgb(${150 + e.info.wear * 26}, ${44 - e.info.wear * 6}, ${34 - e.info.wear * 4})`;
+      g.fill();
+      g.strokeStyle = active ? "#fff6e8" : "rgba(240,240,230,.55)";
+      g.lineWidth = active ? 2 : 1;
+      g.stroke();
+      if (active) {
+        g.fillStyle = "#fff6e8";
+        g.font = "bold 10px ui-monospace, monospace";
+        g.fillText(String(e.info.id), px + 6, py - 6);
+      }
+    }
+    const [ppx, ppy] = toPx(state.pos.x, state.pos.z);
+    const dirx = -Math.sin(state.yaw), dirz = -Math.cos(state.yaw);
+    g.strokeStyle = "#9fe0b0";
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.moveTo(ppx, ppy);
+    g.lineTo(ppx + dirx * 11, ppy + dirz * 11);
+    g.stroke();
+    g.beginPath();
+    g.arc(ppx, ppy, 2.6, 0, Math.PI * 2);
+    g.fillStyle = "#c9f0d2";
+    g.fill();
+  }
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1e3);
+    let dt = (now - last) / 1e3;
     last = now;
+    if (!Number.isFinite(dt) || dt < 0)
+      dt = 0;
+    dt = Math.min(0.05, dt);
     update(dt);
     camera.position.copy(state.pos);
     camera.rotation.set(state.pitch, state.yaw, 0, "YXZ");
+    if (skyMesh)
+      skyMesh.position.copy(state.pos);
+    const fog = scene.fog;
+    if (fog) {
+      const far = state.fly ? 2200 : 1100;
+      fog.near = state.fly ? 700 : 260;
+      fog.far = far;
+      camera.far = state.fly ? 3200 : 2600;
+      camera.updateProjectionMatrix();
+    }
     renderer.render(scene, camera);
     fpsAcc += dt;
     fpsN++;
     if (fpsAcc > 0.4) {
-      document.getElementById("hud-fps").textContent = Math.round(fpsN / fpsAcc);
-      document.getElementById("hud-alt").textContent = (state.pos.y - EYE).toFixed(1) + " \u043C";
+      const hp = document.getElementById("hud-fps");
+      if (hp)
+        hp.textContent = Math.round(fpsN / fpsAcc);
+      const ha = document.getElementById("hud-alt");
+      if (ha) {
+        ha.textContent = state.field ? (state.pos.y - EYE - state.field.heightAt(state.pos.x, state.pos.z)).toFixed(1) + " \u043C \u043D\u0430\u0434 \u0437\u0435\u043C\u043B\u0451\u0439" : "\u2014";
+      }
       fpsAcc = 0;
       fpsN = 0;
+      if (state.showMap)
+        drawMinimap();
     }
     requestAnimationFrame(frame);
   }
   load().then(() => requestAnimationFrame(frame)).catch((err) => {
-    loading2.innerHTML = `<div style="color:#e08a7a;max-width:520px;text-align:center">
-    \u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u043C\u043E\u0434\u0435\u043B\u0438.<br><br><code>${err.message}</code><br><br>
-    \u041D\u0443\u0436\u043D\u043E \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0442\u044C \u0447\u0435\u0440\u0435\u0437 HTTP-\u0441\u0435\u0440\u0432\u0435\u0440 \u0438\u0437 \u043A\u043E\u0440\u043D\u044F \u0440\u0435\u043F\u043E\u0437\u0438\u0442\u043E\u0440\u0438\u044F (\u0441\u043C. README).</div>`;
     console.error(err);
+    loading2.innerHTML = `<div style="color:#e08a7a;max-width:560px;text-align:center">
+    \u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u043F\u043E\u043B\u0435 \u0438\u043B\u0438 \u043C\u043E\u0434\u0435\u043B\u0438.<br><br><code>${err.message}</code><br><br>
+    \u0417\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 <code>python3 tools/serve.py</code> \u0438\u0437 \u043A\u043E\u0440\u043D\u044F \u0440\u0435\u043F\u043E\u0437\u0438\u0442\u043E\u0440\u0438\u044F.</div>`;
   });
 })();
 /*! Bundled license information:
