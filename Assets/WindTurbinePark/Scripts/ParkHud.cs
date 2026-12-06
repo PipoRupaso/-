@@ -30,11 +30,7 @@ namespace WindTurbinePark
         {
             if (_player == null)
             {
-#if UNITY_2022_2_OR_NEWER
-                _player = Object.FindAnyObjectByType<PlayerClimber>();
-#else
-                _player = Object.FindObjectOfType<PlayerClimber>();
-#endif
+                _player = ParkFind.First<PlayerClimber>();
             }
             _fpsAcc += Time.unscaledDeltaTime;
             _fpsN++;
@@ -99,11 +95,7 @@ namespace WindTurbinePark
         /// <summary>Поставить HUD в сцену, если его ещё нет.</summary>
         public static ParkHud Ensure()
         {
-#if UNITY_2022_2_OR_NEWER
-            var existing = Object.FindAnyObjectByType<ParkHud>();
-#else
-            var existing = Object.FindObjectOfType<ParkHud>();
-#endif
+            var existing = ParkFind.First<ParkHud>();
             if (existing != null) return existing;
             var go = new GameObject("HUD");
             return go.AddComponent<ParkHud>();

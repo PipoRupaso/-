@@ -112,7 +112,7 @@ namespace WindTurbinePark
             if (sun == null)
             {
                 // ищем направленный свет в открытой сцене, чтобы не требовать настройки
-                foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                foreach (var l in ParkFind.All<Light>())
                     if (l.type == LightType.Directional) { sun = l; break; }
             }
             if (sun != null)
@@ -181,11 +181,7 @@ namespace WindTurbinePark
         /// <summary>Создать цикл суток в сцене (вызывает меню).</summary>
         public static DaylightCycle Ensure()
         {
-#if UNITY_2022_2_OR_NEWER
-            var existing = FindAnyObjectByType<DaylightCycle>();
-#else
-            var existing = FindObjectOfType<DaylightCycle>();
-#endif
+            var existing = ParkFind.First<DaylightCycle>();
             if (existing != null) return existing;
             var go = new GameObject("Daylight");
             return go.AddComponent<DaylightCycle>();

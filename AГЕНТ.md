@@ -81,6 +81,11 @@ python3 tools/wtg/docbuild.py      # docs/WTG-Park-NW3.docx
 
 1. **Анимация травы только в C#.** Вершинный сдвиг в шейдере отрывает травинку от земли — так уже было, не повторять.
 2. **`DestroyImmediate` в `Update` запрещён** в редакторском режиме — только `Kill()` в Play-режиме.
+3. **Никаких `FindObjectOfType` / `FindObjectsByType(sortMode)` напрямую.**
+   Unity меняет сигнатуры поиска между версиями (в Unity 6 параметр
+   `FindObjectsSortMode` устарел → CS0618, а `AppDomain.GetAssemblies()` →
+   UAC0005). Все поиски идут через `ParkFind.First<T>()` и `ParkFind.All<T>()` —
+   версии разведены `#if` в одном файле.
 3. **`MeshCollider.sharedMesh` требует читаемого меша** — `ModelImporter.isReadable = true` (это делает `unityfix.py`).
 4. **Не сливать материалы по имени.** Имя материала номера уникально (`number_1_…`), иначе «у всех номер 1».
 5. **Ранний `return` при `!Application.isPlaying`** ломает видимость травы в редакторе — так уже было.

@@ -48,11 +48,7 @@ namespace WindTurbinePark
 
         void Start()
         {
-#if UNITY_2022_2_OR_NEWER
-            var pc = Object.FindAnyObjectByType<PlayerClimber>();
-#else
-            var pc = Object.FindObjectOfType<PlayerClimber>();
-#endif
+            var pc = ParkFind.First<PlayerClimber>();
             if (pc != null) _player = pc.transform;
         }
 

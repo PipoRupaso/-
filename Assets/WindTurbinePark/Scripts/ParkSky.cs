@@ -239,11 +239,7 @@ namespace WindTurbinePark
         /// <summary>Создать небо в сцене, если его ещё нет.</summary>
         public static ParkSky Ensure()
         {
-#if UNITY_2022_2_OR_NEWER
-            var existing = Object.FindAnyObjectByType<ParkSky>();
-#else
-            var existing = Object.FindObjectOfType<ParkSky>();
-#endif
+            var existing = ParkFind.First<ParkSky>();
             if (existing != null) return existing;
             var go = new GameObject("Sky");
             go.transform.position = Vector3.zero;

@@ -486,6 +486,12 @@ def check_typed_member_access(files, problems):
                         vartypes[var] = tname
                     continue
                 # foreach (var ctl in x.GetComponentsInChildren<T>(true))
+                # var x = ParkFind.First<T>() / ParkFind.All<T>()[0]
+                m = re.search(r"\bvar\s+(\w+)\s*=\s*ParkFind\.(?:First|All)"
+                              r"<([A-Z]\w*)>", line)
+                if m and m.group(2) in known:
+                    vartypes[m.group(1)] = m.group(2)
+                    continue
                 m = re.search(r"\bforeach\s*\(\s*(?:var\s+)?([A-Z]\w*)?\s*"
                               r"(\w+)\s+in\s+.*?<([A-Z]\w*)>", line)
                 if m and m.group(3) in known:
@@ -495,7 +501,7 @@ def check_typed_member_access(files, problems):
                 if m and m.group(1) in known:
                     vartypes[m.group(2)] = m.group(1)
                     continue
-                m = re.search(r"\bvar\s+(\w+)\s*=\s*(?:new\s+)?([A-Z]\w*)\b", line)
+                m = re.search(r"\bvar\s+(\w+)\s*=\s*(?:new\s+)?([A-Z]\w*)(?![.<])\b", line)
                 if m and m.group(2) in known:
                     vartypes[m.group(1)] = m.group(2)
                     continue
@@ -572,12 +578,19 @@ def check_all_member_access(files, problems):
                 if m.group(1) in known:
                     vartypes[m.group(2)] = m.group(1)
             for line in body:
+                # переменная из нашего хелпера: var x = ParkFind.First<T>()
+                # ParkFind возвращает чужой тип (Light, TrailGrass — из Unity
+                # или проекта), поэтому «известность в проекте» не требуется:
+                # для неизвестного типа проверка просто ничего не найдёт.
+                for m in re.finditer(r"\b(?:var|([A-Z]\w*))\s+(\w+)\s*=\s*"
+                                     r"ParkFind\.(?:First|All)<([A-Z]\w*)>", line):
+                    vartypes[m.group(2)] = m.group(3)
                 for m in re.finditer(r"\b(?:var|([A-Z]\w*))\s+(\w+)\s*=\s*.*?"
                                      r"(?:Add|Get)Component(?:InChildren|InParent|s)?"
                                      r"<([A-Z]\w*)>", line):
                     if m.group(3) in known:
                         vartypes[m.group(2)] = m.group(3)
-                for m in re.finditer(r"\bvar\s+(\w+)\s*=\s*(?:new\s+)?([A-Z]\w*)\b", line):
+                for m in re.finditer(r"\bvar\s+(\w+)\s*=\s*(?:new\s+)?([A-Z]\w*)(?![.<])\b", line):
                     if m.group(2) in known:
                         vartypes[m.group(1)] = m.group(2)
                 for m in re.finditer(r"\bforeach\s*\(\s*(?:var\s+)?(?:([A-Z]\w*))?\s*"
@@ -590,6 +603,10 @@ def check_all_member_access(files, problems):
 
             for idx, line in enumerate(body):
                 for var, tname in vartypes.items():
+                    # тип из Unity (Light, Camera…): его членов мы не знаем,
+                    # поэтому проверять нечем — не выдаём ложных тревог
+                    if tname not in known:
+                        continue
                     for m in re.finditer(r"(?<![\w.])" + re.escape(var) +
                                          r"\s*\.\s*([A-Za-z_]\w*)", line):
                         prop = m.group(1)
@@ -598,6 +615,29 @@ def check_all_member_access(files, problems):
                         problems.append((path,
                             f"строка {first_line + idx}: {var}.{prop} — "
                             f"у типа {tname} нет такого члена"))
+
+
+def check_unknown_variables(files, problems):
+    """`X.метод` где X — имя класса проекта, но у класса нет такого члена.
+
+    Так ловится путаница «ParkFind.First<T>() превратился в ParkFind.что-то»:
+    если имя совпадает с классом, оно регистрочувствительно, и все его члены
+    известны — значит промах виден сразу.
+    """
+    types = type_members(files)
+    for path in files:
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        for no, line in enumerate(code.split("\n"), 1):
+            for m in re.finditer(r"(?<![\w.])([A-Z]\w*)\.([A-Za-z_]\w*)", line):
+                cls, member = m.group(1), m.group(2)
+                if cls not in types:
+                    continue
+                if member in types[cls]:
+                    continue
+                # статические члены Unity/BCL не перечислены — пропускаем,
+                # если класс объявлен не в проекте (его тут нет в types)
+                problems.append((path, f"строка {no}: {cls}.{member} — "
+                                       f"у класса {cls} нет такого члена"))
 
 
 def check_keyword_fields(files, problems):

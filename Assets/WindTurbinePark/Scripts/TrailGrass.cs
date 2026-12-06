@@ -346,19 +346,11 @@ namespace WindTurbinePark
 
         Vector3 GetPlayerPos()
         {
-#if UNITY_2022_2_OR_NEWER
-            var pc = Object.FindAnyObjectByType<PlayerClimber>();
-#else
-            var pc = Object.FindObjectOfType<PlayerClimber>();
-#endif
+            var pc = ParkFind.First<PlayerClimber>();
             // без игрока (в редакторе) трава растёт у первой машины парка,
             // иначе вырастала бы в центре карты — «травы нет»
             if (pc != null) return pc.transform.position;
-#if UNITY_2022_2_OR_NEWER
-            var park = Object.FindAnyObjectByType<TurbineParkSpawner>();
-#else
-            var park = Object.FindObjectOfType<TurbineParkSpawner>();
-#endif
+            var park = ParkFind.First<TurbineParkSpawner>();
             if (park != null && park.transform.childCount > 0)
                 return park.transform.GetChild(0).position;
             return Vector3.zero;

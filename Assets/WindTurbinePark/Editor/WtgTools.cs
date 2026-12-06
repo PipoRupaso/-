@@ -498,11 +498,7 @@ namespace WindTurbinePark.EditorTools
             Vector3 spawn = new Vector3(12f, 0f, 12f);
             float yaw = 200f;
 
-#if UNITY_2022_2_OR_NEWER
-            var park = Object.FindAnyObjectByType<TurbineParkSpawner>();
-#else
-            var park = Object.FindObjectOfType<TurbineParkSpawner>();
-#endif
+            var park = ParkFind.First<TurbineParkSpawner>();
             if (park != null && park.transform.childCount > 0)
             {
                 var first = park.transform.GetChild(0);
@@ -526,11 +522,7 @@ namespace WindTurbinePark.EditorTools
             // если игрок уже есть в сцене — переиспользуем его, а не плодим
             // вторую камеру и второй CharacterController (иначе не двигается)
             PlayerClimber existing = null;
-#if UNITY_2022_2_OR_NEWER
-            existing = Object.FindAnyObjectByType<PlayerClimber>();
-#else
-            existing = Object.FindObjectOfType<PlayerClimber>();
-#endif
+            existing = ParkFind.First<PlayerClimber>();
             if (existing != null)
             {
                 existing.transform.position = spawn;
@@ -583,17 +575,7 @@ namespace WindTurbinePark.EditorTools
             var field = WtgField.Load();
             if (field == null) return;
             float unit = WtgTerrainBuilder.UnitsPublic(field);
-            // FindObjectsByType с sortMode устарел в Unity 6, поэтому зовём
-            // версию с FindObjectsInactive (есть с 2023.1), иначе — старую
-#if UNITY_2023_1_OR_NEWER
-            var parks = Object.FindObjectsByType<TurbineParkSpawner>(
-                FindObjectsInactive.Exclude);
-#elif UNITY_2022_2_OR_NEWER
-            var parks = Object.FindObjectsByType<TurbineParkSpawner>(
-                FindObjectsSortMode.None);
-#else
-            var parks = Object.FindObjectsOfType<TurbineParkSpawner>();
-#endif
+            var parks = ParkFind.All<TurbineParkSpawner>();
             if (parks == null || parks.Length == 0)
             {
                 Debug.LogWarning("[ВЭУ] в сцене нет WindTurbinePark — сначала прогоните пункт 3");
@@ -627,27 +609,18 @@ namespace WindTurbinePark.EditorTools
         [MenuItem("Tools/ВЭУ/5б. Пересобрать траву вокруг игрока")]
         public static void RebuildGrass()
         {
-#if UNITY_2022_2_OR_NEWER
-            var grass = Object.FindAnyObjectByType<TrailGrass>();
-#else
-            var grass = Object.FindObjectOfType<TrailGrass>();
-#endif
-            if (grass == null)
+            var grassObj = ParkFind.First<TrailGrass>();
+            if (grassObj == null)
             {
                 Debug.LogWarning("[ВЭУ] в сцене нет объекта Grass — прогоните пункт 3 или 6");
                 return;
             }
             var field = WtgField.Load();
-            if (field != null) FillGrass(grass, field);
-            grass.Build();
-#if UNITY_2022_2_OR_NEWER
-            var player = Object.FindAnyObjectByType<PlayerClimber>();
-#else
-            var player = Object.FindObjectOfType<PlayerClimber>();
-#endif
+            if (field != null) FillGrass(grassObj, field);
+            grassObj.Build();
+            var player = ParkFind.First<PlayerClimber>();
             Debug.Log(player != null
-                ? $"[ВЭУ] трава пересобрана вокруг игрока {player.transform.position} " +
-                  $"(чанков {grass.previewChunks})"
+                ? $"[ВЭУ] трава пересобрана вокруг игрока {player.transform.position} "
                 : "[ВЭУ] трава пересобрана вокруг центра карты: игрока в сцене нет " +
                   "(пункт 4 поставит его у площадки 01)");
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
@@ -804,15 +777,12 @@ namespace WindTurbinePark.EditorTools
             sb.AppendLine($"[ВЭУ] открытая сцена: «{scene.name}» " +
                           $"({(string.IsNullOrEmpty(scene.path) ? "не сохранена" : scene.path)})");
 
-            int machines = Object.FindObjectsByType<WindTurbineController>(
-                FindObjectsSortMode.None).Length;
-            int winds = Object.FindObjectsByType<WindSystem>(FindObjectsSortMode.None).Length;
-            int grass = Object.FindObjectsByType<TrailGrass>(FindObjectsSortMode.None).Length;
-            int players = Object.FindObjectsByType<PlayerClimber>(
-                FindObjectsSortMode.None).Length;
-            int skys = Object.FindObjectsByType<ParkSky>(FindObjectsSortMode.None).Length;
-            int days = Object.FindObjectsByType<DaylightCycle>(
-                FindObjectsSortMode.None).Length;
+            int machines = ParkFind.All<WindTurbineController>().Length;
+            int winds = ParkFind.All<WindSystem>().Length;
+            int grass = ParkFind.All<TrailGrass>().Length;
+            int players = ParkFind.All<PlayerClimber>().Length;
+            int skys = ParkFind.All<ParkSky>().Length;
+            int days = ParkFind.All<DaylightCycle>().Length;
             sb.AppendLine($"[ВЭУ] в сцене: машин {machines}, WindSystem {winds}, " +
                           $"трава {grass}, игрок {players}");
             sb.AppendLine($"[ВЭУ] небо (ParkSky) {skys}, время суток (DaylightCycle) {days}");
@@ -935,7 +905,7 @@ namespace WindTurbinePark.EditorTools
             park.Spawn();
 
             // единый ветер для всех ВЭУ и травы
-            if (Object.FindAnyObjectByType<WindSystem>() == null)
+            if (ParkFind.First<WindSystem>() == null)
             {
                 var windGo = new GameObject("WindSystem");
                 var wind = windGo.AddComponent<WindSystem>();
@@ -961,17 +931,13 @@ namespace WindTurbinePark.EditorTools
             // Колышущаяся трава: один меш на чанк, детальный LOD — по подходу
             AddGrass(field);
 
-#if UNITY_2022_2_OR_NEWER
-            var sun = Object.FindAnyObjectByType<Light>();
-#else
-            var sun = Object.FindObjectOfType<Light>();
-#endif
-            if (sun != null && sun.type == LightType.Directional)
+            var sunLight = ParkFind.First<Light>();
+            if (sunLight != null && sunLight.type == LightType.Directional)
             {
-                sun.transform.rotation = Quaternion.Euler(38f, -35f, 0f);
-                sun.color = new Color(1f, 0.96f, 0.88f);
-                sun.intensity = 1.15f;
-                sun.shadows = LightShadows.Soft;
+                sunLight.transform.rotation = Quaternion.Euler(38f, -35f, 0f);
+                sunLight.color = new Color(1f, 0.96f, 0.88f);
+                sunLight.intensity = 1.15f;
+                sunLight.shadows = LightShadows.Soft;
             }
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
@@ -1001,11 +967,7 @@ namespace WindTurbinePark.EditorTools
         /// <summary>Первое направленное солнце в сцене (его крутит DaylightCycle).</summary>
         internal static Light FindSun()
         {
-#if UNITY_2022_2_OR_NEWER
-            var lights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
-#else
-            var lights = Object.FindObjectsOfType<Light>();
-#endif
+            var lights = ParkFind.All<Light>();
             foreach (var l in lights)
                 if (l != null && l.type == LightType.Directional) return l;
             return null;

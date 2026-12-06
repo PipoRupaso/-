@@ -80,11 +80,7 @@ namespace WindTurbinePark
         public static WindSystem GetOrCreate()
         {
             if (_instance != null) return _instance;
-#if UNITY_2022_2_OR_NEWER
-            _instance = Object.FindAnyObjectByType<WindSystem>();
-#else
-            _instance = Object.FindObjectOfType<WindSystem>();
-#endif
+            _instance = ParkFind.First<WindSystem>();
             if (_instance == null)
             {
                 var go = new GameObject("WindSystem");
