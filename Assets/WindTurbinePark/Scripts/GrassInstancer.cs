@@ -252,6 +252,17 @@ namespace WindTurbinePark
             _planeCount = 6;
         }
 
+        /// <summary>
+        /// Видна ли ячейка. Обёртка со «страховкой»: если камеру не нашли или
+        /// плоскости не посчитались, считаем ВСЁ видимым — лучше нарисовать
+        /// лишнее, чем оставить пустое поле.
+        /// </summary>
+        bool CellVisible(Vector3 p, float r)
+        {
+            if (_planeCount == 0) return true;
+            return InView(p, r);
+        }
+
         bool InView(Vector3 p, float r)
         {
             if (_planeCount == 0) return true;
@@ -326,7 +337,8 @@ namespace WindTurbinePark
 
             int added = _data.Count - start;
             if (added <= 0) return;
-            _cellBounds.Add(new Vector4(cx, cz, cellSize, 0f));
+            // w — высота земли в центре ячейки (нужна куллингу)
+            _cellBounds.Add(new Vector4(cx, cz, cellSize, HeightAt(cx, cz)));
             _cellRange.Add(new Vector2Int(start, added));
         }
 
@@ -354,7 +366,11 @@ namespace WindTurbinePark
             for (int c = 0; c < _cellBounds.Count; c++)
             {
                 var b = _cellBounds[c];
-                if (!InView(new Vector3(b.x, 0f, b.y), b.z * 0.75f + 1f)) continue;
+                // ВАЖНО: y — реальная высота земли в этой ячейке, а не 0!
+                // Игрок стоит на 100+ м, и проверка точки на y=0 отсекала все
+                // ячейки нижней плоскостью камеры: трава появлялась только
+                // когда смотришь вниз.
+                if (!CellVisible(new Vector3(b.x, b.w, b.y), b.z * 0.75f + 2f)) continue;
                 var rng = _cellRange[c];
                 for (int i = rng.x; i < rng.x + rng.y; i++)
                 {

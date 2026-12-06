@@ -24,6 +24,9 @@ Shader "WindTurbinePark/Grass"
         _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.42
         _Ambient ("Ambient Boost", Range(0,1)) = 0.55
         _Sway ("Сила качания", Range(0,1)) = 0.18
+        _ColorLow ("Низ травинки", Color) = (0.16, 0.28, 0.09, 1)
+        _ColorHigh ("Верх травинки", Color) = (0.55, 0.78, 0.28, 1)
+        _TipGlow ("Просвет на кончике", Range(0,2)) = 0.55
     }
 
     // ================= URP =================
@@ -55,6 +58,9 @@ Shader "WindTurbinePark/Grass"
             float  _Cutoff;
             float  _Ambient;
             float  _Sway;
+            half4  _ColorLow;
+            half4  _ColorHigh;
+            float  _TipGlow;
 
             float4 _GrassWind;        // xy — направление, z — сила, w — порыв
             float  _GrassWindTime;
@@ -152,11 +158,30 @@ Shader "WindTurbinePark/Grass"
                 tex *= _Color;
                 clip(tex.a - _Cutoff);
 
+                float h = i.heightFade;              // 0 у корня, 1 у кончика
+
+                // --- два оттенка: у земли тёмный и холодный, к кончику светлее
+                half3 baseCol = lerp(_ColorLow.rgb, _ColorHigh.rgb, smoothstep(0.0, 1.0, h));
+                half3 albedo = tex.rgb * baseCol;
+
+                // --- объём: нормаль «в стороны», поэтому свет лепит кустик
+                float3 up = float3(0.35, 0.9, 0.35);   // чуть скошенная нормаль
                 Light mainLight = GetMainLight();
-                float ndl = saturate(dot(float3(0, 1, 0), mainLight.direction)) * 0.7 + 0.3;
-                float ao = lerp(0.45, 1.05, i.heightFade);
+                float ndl = saturate(dot(up, mainLight.direction)) * 0.65 + 0.35;
+
+                // --- просвет на кончике (как у настоящей травы на солнце)
+                float rim = pow(h, 2.2) * _TipGlow;
                 float3 amb = SampleSH(float3(0, 1, 0)) * _Ambient;
-                half3 rgb = tex.rgb * (mainLight.color * ndl + amb) * ao;
+
+                // тёмное основание даёт глубину сплошному ковру травы
+                float ao = lerp(0.32, 1.0, smoothstep(0.0, 0.85, h));
+
+                half3 rgb = albedo * (mainLight.color * ndl + amb) * ao
+                          + albedo * mainLight.color * rim;
+
+                // лёгкая «фотографичность»: подъём тёмных мест
+                rgb = rgb / (1.0 + rgb * 0.18);
+
                 rgb = MixFog(rgb, i.fogCoord);
                 return half4(rgb, 1);
             }
@@ -193,6 +218,9 @@ Shader "WindTurbinePark/Grass"
             float _Cutoff;
             float _Ambient;
             float _Sway;
+            fixed4 _ColorLow;
+            fixed4 _ColorHigh;
+            float _TipGlow;
 
             float4 _GrassWind;
             float  _GrassWindTime;
@@ -280,10 +308,21 @@ Shader "WindTurbinePark/Grass"
                 tex *= _Color;
                 clip(tex.a - _Cutoff);
 
-                float ndl = saturate(dot(float3(0, 1, 0), _WorldSpaceLightPos0.xyz)) * 0.7 + 0.3;
-                float ao = lerp(0.45, 1.05, i.heightFade);
-                fixed3 rgb = tex.rgb * (_LightColor0.rgb * ndl +
-                                        ShadeSH9(float4(0, 1, 0, 1)) * _Ambient) * ao;
+                float h = i.heightFade;
+                fixed3 baseCol = lerp(_ColorLow.rgb, _ColorHigh.rgb,
+                                      smoothstep(0.0, 1.0, h));
+                fixed3 albedo = tex.rgb * baseCol;
+
+                float3 up = float3(0.35, 0.9, 0.35);
+                float ndl = saturate(dot(up, _WorldSpaceLightPos0.xyz)) * 0.65 + 0.35;
+                float rim = pow(h, 2.2) * _TipGlow;
+                float ao = lerp(0.32, 1.0, smoothstep(0.0, 0.85, h));
+
+                fixed3 rgb = albedo * (_LightColor0.rgb * ndl +
+                                       ShadeSH9(float4(0, 1, 0, 1)) * _Ambient) * ao
+                           + albedo * _LightColor0.rgb * rim;
+                rgb = rgb / (1.0 + rgb * 0.18);
+
                 fixed4 result = fixed4(rgb, 1);
                 UNITY_APPLY_FOG(i.fogCoord, result);
                 return result;

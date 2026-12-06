@@ -22,8 +22,16 @@ namespace WindTurbinePark
     [DisallowMultipleComponent]
     public class DaylightCycle : MonoBehaviour
     {
+        [Header("Режим")]
+        [Tooltip("ВСЕГДА ЗАКАТ. Выключено — время идёт по реальным часам " +
+                 "(тогда ночью будет ночь)")]
+        public bool alwaysSunset = true;
+        [Tooltip("Час «вечного заката»: 18.6 ≈ солнце низко над горизонтом")]
+        [Range(15f, 21f)] public float sunsetHour = 18.6f;
+
         [Header("Источник времени")]
-        [Tooltip("Следовать реальным часам компьютера")]
+        [Tooltip("Следовать реальным часам компьютера (работает, только если " +
+                 "«Всегда закат» выключено)")]
         public bool followSystemClock = true;
         [Tooltip("Ручной час 0..24 — включается, когда снят флажок выше")]
         [Range(0f, 24f)] public float manualHour = 14f;
@@ -42,6 +50,8 @@ namespace WindTurbinePark
         public Color sunColorLow = new Color(1f, 0.55f, 0.28f);
         [Tooltip("Наклон оси солнца: 0 — светит вертикально, 90 — ходит у горизонта")]
         [Range(0f, 90f)] public float sunTilt = 22f;
+        [Tooltip("Высота закатного солнца над горизонтом, градусы (8–15 — «золотой час»)")]
+        [Range(2f, 30f)] public float sunsetElevation = 9f;
 
         [Header("Окружение")]
         public bool driveFog = true;
@@ -61,7 +71,8 @@ namespace WindTurbinePark
             // Солнце машин не покидает полдень: если в сцене несколько
             // направленных источников, берём тот, что НЕ принадлежит ВЭУ
             if (sun == null) sun = FindParkSun();
-            if (!followSystemClock) _hour = manualHour;
+            if (alwaysSunset) _hour = sunsetHour;
+            else if (!followSystemClock) _hour = manualHour;
             _sky = driveSky ? ParkSky.Ensure() : null;
             if (driveSky && _sky != null) _sky.coverage = 0.45f;
             Apply(force: true);
@@ -69,6 +80,10 @@ namespace WindTurbinePark
 
         void Update()
         {
+            // «Вечный закат»: солнце стоит низко над горизонтом, картинка
+            // тёплая и контрастная. Никакой ночи — так просили.
+            if (alwaysSunset && Mathf.Abs(_hour - sunsetHour) > 0.01f)
+                _hour = sunsetHour;
             Apply(force: false);
         }
 
@@ -86,7 +101,8 @@ namespace WindTurbinePark
         public void Apply(bool force)
         {
             float h;
-            if (followSystemClock)
+            if (alwaysSunset) h = sunsetHour;
+            else if (followSystemClock)
             {
                 var now = DateTime.Now.AddMinutes(clockOffsetMinutes);
                 h = now.Hour + now.Minute / 60f + now.Second / 3600f;
@@ -104,9 +120,12 @@ namespace WindTurbinePark
             float dayAngle = (h - 6f) / 12f * 180f;          // 0..180 за день
             float elevRad = Mathf.Sin(dayAngle * Mathf.Deg2Rad) * 90f;
             // ночью солнце «уходит» под горизонт: отрицательная высота
-            float elev = h >= 6f && h <= 18f
-                ? elevRad * (1f - sunTilt / 180f)                // soften высоту
+            float elev = h >= 6f && h <= 19.5f
+                ? Mathf.Max(3.5f, elevRad * (1f - sunTilt / 180f))
                 : -Mathf.Abs(Mathf.Sin((h - 18f) / 12f * Mathf.PI * 2f)) * 40f;
+            // «вечный закат»: солнце низко над горизонтом — длинные тени и
+            // тёплый свет, но НЕ ночь (раньше в 19:00 уже темнело)
+            if (alwaysSunset) elev = Mathf.Clamp(sunsetElevation, 2f, 30f);
 
             float yaw = Mathf.Lerp(-90f, 90f, Mathf.Clamp01((h - 6f) / 12f));
             if (h < 6f || h > 18f) yaw = Mathf.Lerp(90f, 270f, Mathf.Clamp01(
@@ -125,18 +144,29 @@ namespace WindTurbinePark
                 if (h < 5.5f || h > 19.5f)
                     c = Color.Lerp(new Color(0.55f, 0.65f, 0.95f), c,
                         Mathf.Clamp01(Mathf.Min(Mathf.Abs(h - 5.5f), Mathf.Abs(h - 19.5f)) / 2.5f));
+                if (alwaysSunset)
+                {
+                    c = Color.Lerp(sunColorLow, new Color(1f, 0.82f, 0.62f), 0.35f);
+                }
                 sun.color = force ? c : Color.Lerp(sun.color, c, 0.08f);
-                float target = Mathf.Lerp(0.06f, sunIntensity, t);
+                float target = alwaysSunset
+                    ? Mathf.Max(sunIntensity * 0.95f, 1.15f)     // ярко, но по-тёплому
+                    : Mathf.Lerp(0.06f, sunIntensity, t);
                 sun.intensity = force ? target : Mathf.Lerp(sun.intensity, target, 0.08f);
+
+                // тени тоже делаем мягкими и длинными, как на закате
+                sun.shadows = LightShadows.Soft;
             }
 
             // ---- туман и фон ------------------------------------------------
-            float dn = Mathf.Clamp01(Mathf.Clamp01(Mathf.InverseLerp(5f, 19f, h)));
+            float dn = alwaysSunset ? 0.75f
+                                    : Mathf.Clamp01(Mathf.InverseLerp(5f, 19f, h));
             Color fogDay = new Color(0.66f, 0.71f, 0.72f);
             Color fogNight = new Color(0.05f, 0.07f, 0.12f);
             Color fogDusk = new Color(0.86f, 0.58f, 0.42f);
             Color fogCol = Color.Lerp(fogNight, fogDay, dn);
-            float dusk = 1f - Mathf.Abs(Mathf.Clamp01((h - 5f) / 14f) * 2f - 1f);
+            float dusk = alwaysSunset ? 0.85f
+                : 1f - Mathf.Abs(Mathf.Clamp01((h - 5f) / 14f) * 2f - 1f);
             fogCol = Color.Lerp(fogCol, fogDusk, dusk * 0.55f);
 
             if (driveFog)
@@ -169,10 +199,22 @@ namespace WindTurbinePark
                 hor = Color.Lerp(hor, new Color(0.95f, 0.62f, 0.42f), dusk * 0.5f);
                 _sky.zenith = force ? zen : Color.Lerp(_sky.zenith, zen, 0.08f);
                 _sky.horizon = force ? hor : Color.Lerp(_sky.horizon, hor, 0.08f);
-                _sky.cloudLit = Color.Lerp(new Color(0.20f, 0.24f, 0.34f),
-                                           new Color(0.97f, 0.97f, 0.99f), dn);
-                _sky.cloudShade = Color.Lerp(new Color(0.10f, 0.12f, 0.19f),
-                                             new Color(0.62f, 0.66f, 0.74f), dn);
+                if (alwaysSunset)
+                {
+                    // закат: тёмно-синий верх, золотая полоса у горизонта,
+                    // облака подсвечены снизу оранжевым
+                    zen = new Color(0.16f, 0.26f, 0.52f);
+                    hor = new Color(0.99f, 0.62f, 0.34f);
+                    _sky.cloudLit = new Color(1f, 0.78f, 0.58f);
+                    _sky.cloudShade = new Color(0.42f, 0.36f, 0.48f);
+                }
+                else
+                {
+                    _sky.cloudLit = Color.Lerp(new Color(0.20f, 0.24f, 0.34f),
+                                               new Color(0.97f, 0.97f, 0.99f), dn);
+                    _sky.cloudShade = Color.Lerp(new Color(0.10f, 0.12f, 0.19f),
+                                                 new Color(0.62f, 0.66f, 0.74f), dn);
+                }
             }
         }
 

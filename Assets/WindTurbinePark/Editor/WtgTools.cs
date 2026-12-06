@@ -658,6 +658,48 @@ namespace WindTurbinePark.EditorTools
         [MenuItem("WtgTools/4. Place player")]
         public static void CreatePlayer_EN() => CreatePlayer();
 
+        /// <summary>
+        /// Проверка ретро-фильтра: он должен быть на каждой активной камере,
+        /// включён и без аварийного обхода. Пункт полезен, когда «фильтра нет»:
+        /// сразу видно, чего не хватает — компонента, шейдера или камеры.
+        /// </summary>
+        [MenuItem("Tools/ВЭУ/4в. Включить ретро-фильтр (проверка)")]
+        public static void CheckRetro()
+        {
+            var cams = ParkFind.All<Camera>();
+            if (cams.Length == 0)
+            {
+                Debug.LogWarning("[ВЭУ] в сцене нет ни одной камеры");
+                return;
+            }
+
+            var sh = Shader.Find("WindTurbinePark/RetroPost");
+            if (sh == null || !sh.isSupported)
+            {
+                Debug.LogError("[ВЭУ] шейдер WindTurbinePark/RetroPost не найден " +
+                               "или не скомпилировался — ищите в Console «Shader error»");
+                return;
+            }
+
+            foreach (var cam in cams)
+            {
+                if (cam == null || !cam.isActiveAndEnabled) continue;
+                var rp = cam.GetComponent<RetroPost>();
+                if (rp == null) rp = cam.gameObject.AddComponent<RetroPost>();
+                rp.bypass = false;
+                rp.startEnabled = true;
+                rp.allowToggle = false;
+                Debug.Log($"[ВЭУ] ретро-фильтр на камере «{cam.name}»: включён, " +
+                          $"виньетка {rp.vignette:0.00}, зерно {rp.grain:0.00}, " +
+                          $"мыло по краям {rp.edgeBlur:0.00}");
+            }
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+        }
+
+        [MenuItem("WtgTools/4c. Check retro filter")]
+        public static void CheckRetro_EN() => CheckRetro();
+
         [MenuItem("WtgTools/4b. Repair player")]
         public static void RepairPlayerMenu_EN() => RepairPlayerMenu();
 

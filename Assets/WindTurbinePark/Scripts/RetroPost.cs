@@ -57,8 +57,10 @@ namespace WindTurbinePark
         // путь для URP
         Camera _cam;
         RenderTexture _rt;
-        Canvas _canvas;
+        Canvas _canvas;         // оставлено для совместимости сцены
         RawImage _image;
+        Material _guiMaterial;
+        bool _warnedNoCamera;
         bool _urp;
         int _lastW, _lastH;
 
@@ -78,7 +80,7 @@ namespace WindTurbinePark
             _mat.SetFloat("_Tiling", 1f);
 
             _urp = IsScriptablePipeline();
-            if (_urp) BuildOverlay();
+            BuildOverlay();          // материал для OnGUI нужен в любом пайплайне
         }
 
         /// <summary>
@@ -97,25 +99,46 @@ namespace WindTurbinePark
 
         void BuildOverlay()
         {
-            var go = new GameObject("RetroOverlay",
-                                    typeof(Canvas), typeof(UnityEngine.UI.RawImage));
-            go.transform.SetParent(transform, false);
-            go.layer = 5;                       // UI
+            // ВАЖНО. Раньше здесь был Canvas + RawImage (Screen Space Overlay).
+            // В URP это не работает как пост-эффект: камера рисует в
+            // RenderTexture, а Overlay-канвас рисует ПОВЕРХ экрана, минуя
+            // render pipeline — кадр из RT туда не попадает, экран остаётся
+            // пустым. Поэтому камеру рендерим в RT, а показываем её сами
+            // через OnGUI: он идёт после всех камер и работает в любом
+            // пайплайне без пакетов постобработки.
+            _canvas = null;
+            _image = null;
+            _guiMaterial = _mat;
+        }
 
-            _canvas = go.GetComponent<Canvas>();
-            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _canvas.sortingOrder = 32000;       // выше любого нашего HUD
-            _canvas.vertexColorAlwaysGammaSpace = false;
+        /// <summary>Показать кадр камеры через наш шейдер (URP).</summary>
+        /// <summary>
+        /// Рисуем кадр камеры из RenderTexture через наш шейдер.
+        /// Cameras.onPostRender не подходит в URP, а OnGUI идёт после всех
+        /// камер — поэтому фильтр гарантированно ложится поверх сцены.
+        /// </summary>
+        void OnGUI()
+        {
+            if (_urp && _cam == null && !_warnedNoCamera)
+            {
+                _warnedNoCamera = true;
+                Debug.LogWarning("[ВЭУ] ретро-фильтр: камера не найдена, эффект выключен. " +
+                                 "Прогоните Tools → ВЭУ → 4б.");
+            }
+            if (!_urp || !_on || bypass) return;
+            if (_cam == null || _rt == null || _mat == null) return;
 
-            _image = go.GetComponent<RawImage>();
-            _image.material = _mat;
-            _image.raycastTarget = false;
+            var e = Event.current;
+            if (e != null && e.type != EventType.Repaint) return;
 
-            var rt = go.AddComponent<RectTransform>();
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = Vector2.zero;
-            rt.offsetMax = Vector2.zero;
+            PushParams();
+            // DrawTexture на весь экран: Unity берёт _MainTex из RT и прогоняет
+            // через наш материал. Картинка отстаёт на один кадр — OnGUI в
+            // Unity вызывается до рендера камеры в этом же кадре. На 60 FPS
+            // это незаметно, зато работает в любом пайплайне без пакетов.
+            GUI.depth = 1000;                  // ниже HUD (HUD рисует 0)
+            Graphics.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height),
+                                 _rt, _mat);
         }
 
         void OnEnable()
@@ -133,6 +156,7 @@ namespace WindTurbinePark
             }
             if (_urp) UpdateTarget();
             PushParams();
+            _warnedNoCamera = false;
         }
 
         void PushParams()
@@ -144,6 +168,10 @@ namespace WindTurbinePark
             _mat.SetFloat("_Aberration", aberration);
             _mat.SetFloat("_Scanline", scanlines);
             _mat.SetFloat("_Desat", desaturate);
+            if (_rt != null)
+                _mat.SetVector("_MainTex_TexelSize",
+                    new Vector4(1f / Mathf.Max(1, _rt.width), 1f / Mathf.Max(1, _rt.height),
+                                _rt.width, _rt.height));
         }
 
         /// <summary>URP: камера рисует в RenderTexture, RawImage показывает её.</summary>
@@ -152,20 +180,27 @@ namespace WindTurbinePark
             if (_cam == null || _image == null) return;
 
             bool active = _on && !bypass;
-            _image.enabled = active;
-            _cam.targetTexture = active ? EnsureRT() : null;
+            var rt = active ? EnsureRT() : null;
+            if (_cam.targetTexture != rt) _cam.targetTexture = rt;
 
-            if (active && _rt != null) _image.texture = _rt;
+            if (!active && _canvas != null) _canvas.enabled = false;
+            if (!active && _image != null) _image.enabled = false;
         }
 
         RenderTexture EnsureRT()
         {
             int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
-            if (_rt != null && _lastW == w && _lastH == h) return _rt;
+            if (_rt != null && _lastW == w && _lastH == h && _rt.IsCreated()) return _rt;
 
             ReleaseRT();
-            var fmt = _cam.allowHDR ? RenderTextureFormat.DefaultHDR : RenderTextureFormat.Default;
-            _rt = new RenderTexture(w, h, 24, fmt) { name = "RetroFrame" };
+            // HDR выключен намеренно: наш шейдер ждёт обычный LDR-кадр,
+            // а HDR в URP часто ломал цвет и «съедал» виньетку
+            _rt = new RenderTexture(w, h, 24, RenderTextureFormat.Default)
+            {
+                name = "RetroFrame",
+                useMipMap = false,
+                antiAliasing = 1,
+            };
             _rt.Create();
             _lastW = w; _lastH = h;
             return _rt;

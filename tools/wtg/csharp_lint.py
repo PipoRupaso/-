@@ -327,6 +327,73 @@ def check_runtime_uses_editor_types(files, problems):
 
 
 
+def _scan_brackets(text):
+    """Индекс закрывающей ] для ведущей [ с учётом строк "..." и '...'."""
+    depth = 0
+    quote = None
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def stripped_brackets_balanced(text):
+    """Все ли [ ] в тексте закрыты (строковые литералы не считаются)."""
+    return _scan_brackets_full(text)
+
+
+def _scan_brackets_full(text):
+    depth = 0
+    quote = None
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+        i += 1
+    return depth <= 0
+
+
+def strip_leading_attrs(text):
+    """Убирает ведущие [Attr(...)]-группы.
+
+    Возвращает остаток строки, "" если строка состояла только из атрибутов,
+    или None, если очередной атрибут не закрыт (переносится на след. строку).
+    """
+    rest = text
+    while rest.startswith("["):
+        end = _scan_brackets(rest)
+        if end < 0:
+            return None
+        rest = rest[end + 1:].lstrip()
+    return rest
+
+
 def type_members(files):
     """Для каждого типа проекта — множество его полей/методов/свойств.
 
@@ -350,6 +417,7 @@ def type_members(files):
     for path in files:
         code = strip_code(open(path, encoding="utf-8-sig").read())
         stack = []        # [(class_name, indent)]
+        attr_buf = None   # накопление многострочного атрибута
         body = None       # (indent, kind) — мы внутри тела метода/свойства
         seq = 0
         for line in code.split("\n"):
@@ -365,8 +433,25 @@ def type_members(files):
                 continue
             if stripped.startswith("//"):
                 continue
-            if stripped.startswith("[") and stripped.endswith("]"):
+            # Атрибуты: [Header("...")], [Tooltip("a" + "b")], [Range(0,1)].
+            # Строка может быть (а) только атрибутом, (б) атрибутом и полем
+            # в одной строке, (в) началом многострочного атрибута.
+            # Раньше требовалось «одна строка и заканчивается на ]»,
+            # поэтому многострочный [Tooltip("a" + "b")] съедал поля ниже.
+            if attr_buf is not None:
+                attr_buf += " " + stripped
+                if stripped_brackets_balanced(attr_buf):
+                    attr_buf = None
                 continue
+            if stripped.startswith("["):
+                rest = strip_leading_attrs(stripped)
+                if rest is None:            # атрибут не закрыт на этой строке
+                    attr_buf = stripped
+                    continue
+                if not rest:                # строка — только атрибут(ы)
+                    continue
+                line = line[:indent] + rest  # атрибут(ы) + поле в одной строке
+                stripped = rest
             while stack and indent < stack[-1][1] and stripped.startswith("}"):
                 stack.pop()
                 stripped = stripped[1:].strip()
