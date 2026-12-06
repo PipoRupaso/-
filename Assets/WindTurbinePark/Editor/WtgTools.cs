@@ -64,6 +64,14 @@ namespace WindTurbinePark.EditorTools
             ti.textureCompression = TextureImporterCompression.Uncompressed;
             ti.sRGBTexture = true;
             ti.alphaSource = TextureImporterAlphaSource.None;
+            // карточки травы — с прозрачностью и без сжатия альфы
+            if (name.StartsWith("tuft_"))
+            {
+                ti.alphaSource = TextureImporterAlphaSource.FromInput;
+                ti.alphaIsTransparency = true;
+                ti.maxTextureSize = 128;
+                ti.wrapMode = TextureWrapMode.Clamp;
+            }
         }
 
         /// <summary>
@@ -223,6 +231,11 @@ namespace WindTurbinePark.EditorTools
                               : Vector3.up;
                 ctl.yawAxis = Vector3.up;
 
+                // Импортёр COLLADA в Unity 6 неправильно разбирает <matrix>:
+                // гондола с ротором «падает» к основанию башни. Ставим позы
+                // узлов сами — из матриц, которые записал генератор.
+                FixNodeTransforms(go, t);
+
                 // двери и люки
                 foreach (var tr in go.GetComponentsInChildren<Transform>(true))
                 {
@@ -295,6 +308,51 @@ namespace WindTurbinePark.EditorTools
         }
 
         /// <summary>Простой материал на шейдере проекта — если M_* ещё не собраны.</summary>
+        /// <summary>
+        /// Выставить локальные позы узлов из манифеста (матрицы 4x4 построчно).
+        /// Решает главную беду импорта .dae: узлы yaw/rotor/blade теряют свои
+        /// матрицы, и вся «голова» ВЭУ оказывается у подножия башни.
+        /// </summary>
+        static void FixNodeTransforms(GameObject root, WtgManifest.Turbine t)
+        {
+            if (t.nodes == null || t.nodes.Count == 0) return;
+            int applied = 0;
+            foreach (var n in t.nodes)
+            {
+                if (n.transform == null || n.transform.Length != 16) continue;
+                string leaf = n.path;
+                int slash = leaf.LastIndexOf('/');
+                if (slash >= 0) leaf = leaf.Substring(slash + 1);
+                var tr = FindDeep(root.transform, leaf);
+                if (tr == null) continue;
+
+                var mat = Matrix4x4.identity;
+                for (int row = 0; row < 4; row++)
+                    for (int col = 0; col < 4; col++)
+                        mat[row, col] = n.transform[row * 4 + col];
+
+                tr.localPosition = new Vector3(mat.m03, mat.m13, mat.m23);
+                var scale = new Vector3(
+                    new Vector3(mat.m00, mat.m10, mat.m20).magnitude,
+                    new Vector3(mat.m01, mat.m11, mat.m21).magnitude,
+                    new Vector3(mat.m02, mat.m12, mat.m22).magnitude);
+                tr.localRotation = mat.rotation;
+                if (scale.x > 0.0001f && scale.y > 0.0001f && scale.z > 0.0001f)
+                    tr.localScale = scale;
+                applied++;
+            }
+            Debug.Log($"[ВЭУ] {t.name}: поз узлов выставлено {applied} из {t.nodes.Count}");
+        }
+
+        /// <summary>Найти трансформ по имени на любой глубине.</summary>
+        static Transform FindDeep(Transform root, string name)
+        {
+            if (root.name == name) return root;
+            foreach (var tr in root.GetComponentsInChildren<Transform>(true))
+                if (tr.name == name) return tr;
+            return null;
+        }
+
         /// <summary>Материал по имени из модели — с текстурой из каталога манифеста.</summary>
         static Material FallbackMaterial(string matName)
         {
@@ -491,6 +549,41 @@ namespace WindTurbinePark.EditorTools
         }
 
         /// <summary>
+        /// Поставить в сцену колышущуюся траву. Собирается в меши-чанки,
+        /// поэтому тысяч кустиков не превращаются в тысячи объектов.
+        /// </summary>
+        static void AddGrass(WtgField field)
+        {
+            var grassGo = new GameObject("Grass");
+            var grass = grassGo.AddComponent<TrailGrass>();
+            grass.field = field;
+            grass.radius = field != null ? Mathf.Min(180f, field.size * 0.45f) : 150f;
+            grass.density = 5f;
+            grass.grassShader = Shader.Find("WindTurbinePark/Grass");
+            grass.tuftTextures = LoadTufts();
+            if (grass.tuftTextures.Length == 0)
+            {
+                Debug.LogWarning("[ВЭУ] текстуры травы не найдены — трава не собрана");
+                Object.DestroyImmediate(grassGo);
+                return;
+            }
+            // в редакторе строим сразу, чтобы трава была видна без Play
+            grass.Build();
+        }
+
+        static Texture2D[] LoadTufts()
+        {
+            var list = new List<Texture2D>();
+            for (int i = 0; i < 8; i++)
+            {
+                var t = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/Textures/tuft_{i}.png");
+                if (t == null) break;
+                list.Add(t);
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>
         /// Собрать всё заново одной кнопкой: материалы, префабы, сцена.
         /// Удобно после обновления папки ассетов.
         /// </summary>
@@ -554,6 +647,9 @@ namespace WindTurbinePark.EditorTools
                 park.count = Mathf.Max(1, prefabs.Count);
             }
             park.Spawn();
+
+            // Колышущаяся трава: отдельный объект, один меш на чанк
+            AddGrass(field);
 
 #if UNITY_2022_2_OR_NEWER
             var sun = Object.FindAnyObjectByType<Light>();
@@ -893,6 +989,27 @@ namespace WindTurbinePark.EditorTools
         }
 
         [System.Serializable]
+        public class NodeInfo
+        {
+            public string path;
+            public string name;
+            public string role;
+            public int triangles;
+            // локальная матрица 4x4 построчно (строка за строкой)
+            public float[] transform;
+            public NodeMeta meta;
+        }
+
+        [System.Serializable]
+        public class NodeMeta
+        {
+            public string role;
+            public float rpm;
+            public string axis;
+            public float pitch;
+        }
+
+        [System.Serializable]
         public class Bbox
         {
             public float[] min;
@@ -917,6 +1034,7 @@ namespace WindTurbinePark.EditorTools
             public int blades;
             public int triangles;
             public Runtime runtime;
+            public List<NodeInfo> nodes = new List<NodeInfo>();
             public Bbox bbox;
             public List<MaterialInfo> materials = new List<MaterialInfo>();
         }

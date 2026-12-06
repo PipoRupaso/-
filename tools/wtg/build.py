@@ -63,12 +63,20 @@ def build_textures(cache: dict) -> dict:
 
 
 def node_tree_meta(root: TB.Node) -> list[dict]:
+    """Иерархия узлов + ЛОКАЛЬНЫЕ матрицы.
+
+    Матрицы нужны Unity: импортёр COLLADA не всегда правильно разбирает
+    <matrix> и «роняет» гондолу с ротором к основанию башни. Вместо того
+    чтобы полагаться на импортёр, редактор выставит позы узлов сам —
+    из этих чисел.
+    """
     out = []
 
     def rec(n, path):
         p = path + "/" + n.name if path else n.name
         entry = {"path": p, "name": n.name, "role": n.meta.get("role", ""),
                  "triangles": sum(q.tri_count() for q in n.parts),
+                 "transform": [round(v, 6) for row in n.transform for v in row],
                  "meta": {k: v for k, v in n.meta.items()
                           if not isinstance(v, (dict,)) or k == "chassis"}}
         if n.meta.get("chassis"):

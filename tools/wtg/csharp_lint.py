@@ -197,7 +197,9 @@ def collect_members(files):
             if m2 and cls:
                 nm = m2.group(1)
                 if nm in KEYWORDS or nm in ("true", "false", "name", "return",
-                                            "value", "where", "select"):
+                                            "value", "where", "select",
+                                            "transform", "count", "position",
+                                            "rotation", "localPosition"):
                     continue
                 if len(nm) < 5:
                     continue
