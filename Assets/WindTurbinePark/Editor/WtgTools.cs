@@ -891,14 +891,21 @@ namespace WindTurbinePark.EditorTools
             // 75 м — при взгляде вдаль за границей круга лежала голая земля,
             // а вблизи ковёр был редковат. Теперь гуще и дальше, но с
             // ограничением по числу инстансов, чтобы не просели кадры.
-            grass.density = 18f;        // травинок/м² у ног (до 30 м)
-            grass.midDensity = 5f;      // среднее кольцо (до 60 м)
-            grass.farDensity = 1.0f;    // дальний ярус (до 110 м)
+            // Четыре кольца. У самых ног трава крупная и частая — именно её
+            // видно отдельными травинками; дальше только «силуэт», который
+            // даёт перерисованная земля. Так кадры не проседают от 300 тысяч
+            // невидимых кустиков вдали.
+            grass.closeDensity = 60f;   // травинок/м² до 10 м
+            grass.density = 16f;        // до 30 м
+            grass.midDensity = 5f;      // до 60 м
+            grass.farDensity = 1.0f;    // до 110 м
+            grass.closeDistance = 10f;
             grass.nearDistance = 30f;
             grass.midDistance = 60f;
             grass.viewDistance = 110f;
             grass.cellSize = 12f;
             grass.maxInstances = 165000;
+            grass.maxDraw = 70000;      // бюджет отрисовки: ближний план важнее
             grass.bladeSize = new Vector3(0.34f, 1.05f, 0.34f);  // по колено
             grass.heightVariation = 0.42f;   // травинки разной высоты
             grass.widthVariation = 0.40f;
@@ -1198,6 +1205,11 @@ namespace WindTurbinePark.EditorTools
             // Небо с движущимися облаками + солнце по реальным часам.
             // Ставим ПОСЛЕ настройки солнца: DaylightCycle сам им управляет.
             ParkSky.Ensure();          // купол неба с облаками
+            // Ретро-фильтр ставим на камеру ПРИ СБОРКЕ СЦЕНЫ: раньше пункт 3
+            // не трогал фильтр вообще, и если игрока ставили раньше правки
+            // скриптов, на камере его просто не было. Фильтр должен быть
+            // включён всегда, без клавиш.
+            RetroPost.AttachToAllCameras();
             var day = DaylightCycle.Ensure();
             if (day != null && day.sun == null) day.sun = FindSun();
             Debug.Log("[ВЭУ] сцена парка создана · небо с облаками и время суток " +

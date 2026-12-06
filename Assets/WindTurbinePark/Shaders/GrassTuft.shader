@@ -95,6 +95,7 @@ Shader "WindTurbinePark/Grass"
                 float  variant    : TEXCOORD2;
                 float  fogCoord   : TEXCOORD3;
                 float  distCam    : TEXCOORD4;
+                float  ring       : TEXCOORD5;   // 0 — крупный ярус, 1 — мелкий
             };
 
             float3 RotateY(float3 v, float a)
@@ -109,16 +110,31 @@ Shader "WindTurbinePark/Grass"
                 v2f o;
 
                 // буфер: 2 float4 на кустик
-                //   m0 = (позиция.xyz, высота в метрах)
-                //   m1 = (поворот, фаза ветра, ширина в метрах, вариант текстуры)
+                //   m0 = (позиция.xyz, высота_в_см * 8 + вариант)
+                //   m1 = (поворот, фаза ветра, ЯРУС, ширина в метрах)
+                // Целое кодирование (см. GrassInstancer.AddCell): точность
+                // float хватает, а дробные 0.75-шаги теряли цветы (1.0 → 0).
                 float4 m0 = _GrassMatrix[v.iid * 2 + 0];
                 float4 m1 = _GrassMatrix[v.iid * 2 + 1];
 
                 float3 origin = m0.xyz;
-                float height = m0.w;
+                float code = m0.w;
+                float height = floor(code / 8.0) * 0.01;      // сантиметры → метры
+                float variant = code - floor(code / 8.0) * 8.0;  // 0…7: 0-3 трава, 4-7 цветок
                 float rot = m1.x;
                 float phase = m1.y;
-                float width = m1.z;
+                float ring = m1.z;                      // 0 ближний, 1 дальний
+                float width = m1.w;
+
+                // ---- ЯРУС. Трава делится на две ступени детализации:
+                //   ring = 0 — крупные ближние кустики,
+                //   ring = 1 — мелкая трава дальних колец.
+                // Вдали кустик меньше пикселя, но GPU всё равно гоняет его
+                // вершины и выборки текстуры — именно это и «пролагивало».
+                // Дальний ярус вблизи не рисуем, ближний вдали — тоже.
+                float distCam0 = distance(origin, _WorldSpaceCameraPos);
+                if (ring < 0.5 && distCam0 > _GrassView.x * 1.35) return o;
+                if (ring > 0.5 && distCam0 < _GrassView.x * 0.80) return o;
 
                 float h = saturate(v.vertex.y);       // 0 корень .. 1 кончик
                 // xz — половина ширины в единицах меша; множим на метры
@@ -145,7 +161,7 @@ Shader "WindTurbinePark/Grass"
 
                 // мягкий край поля травы: у самой границы радиуса кустик уходит
                 // в землю — так круг травы не выглядит «проплешиной»
-                float distCam = distance(origin, _WorldSpaceCameraPos);
+                float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
                 float sink = (1.0 - fade) * height * 1.05;
 
@@ -154,9 +170,10 @@ Shader "WindTurbinePark/Grass"
                 o.pos = TransformWorldToHClip(world);
                 o.uv = v.uv;
                 o.heightFade = h;
-                o.variant = m1.w;
+                o.variant = variant;
                 o.fogCoord = ComputeFogFactor(o.pos.z);
                 o.distCam = distCam;      // для сгущения цвета вдали
+                o.ring = ring;
                 return o;
             }
 
@@ -166,19 +183,25 @@ Shader "WindTurbinePark/Grass"
                 //   0.00…0.75 — четыре травинки, 1.00…1.75 — четыре цветка.
                 // Цветку цвет НЕ тонируем травяным градиентом (иначе ромашка
                 // стала бы зелёной): он берёт свой цвет из карточки.
-                bool isFlower = i.variant >= 0.99;
-                float v = isFlower ? i.variant - 1.0 : i.variant;
+                bool isFlower = i.variant >= 3.5;      // варианты 4…7 — цветы
+                float v = isFlower ? i.variant - 4.0 : i.variant;
 
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                if (v >= 0.25) tex = SAMPLE_TEXTURE2D(_MainTex2, sampler_MainTex2, i.uv);
-                if (v >= 0.50) tex = SAMPLE_TEXTURE2D(_MainTex3, sampler_MainTex3, i.uv);
-                if (v >= 0.75) tex = SAMPLE_TEXTURE2D(_MainTex4, sampler_MainTex4, i.uv);
+                half4 tex;
                 if (isFlower)
                 {
-                    tex = SAMPLE_TEXTURE2D(_MainTex5, sampler_MainTex5, i.uv);
-                    if (v >= 0.25) tex = SAMPLE_TEXTURE2D(_MainTex6, sampler_MainTex6, i.uv);
-                    if (v >= 0.50) tex = SAMPLE_TEXTURE2D(_MainTex7, sampler_MainTex7, i.uv);
-                    if (v >= 0.75) tex = SAMPLE_TEXTURE2D(_MainTex8, sampler_MainTex8, i.uv);
+                    // 4…7 → _MainTex5…8 (ромашка, василёк, лютик, клевер)
+                    if      (v < 0.5) tex = SAMPLE_TEXTURE2D(_MainTex5, sampler_MainTex5, i.uv);
+                    else if (v < 1.5) tex = SAMPLE_TEXTURE2D(_MainTex6, sampler_MainTex6, i.uv);
+                    else if (v < 2.5) tex = SAMPLE_TEXTURE2D(_MainTex7, sampler_MainTex7, i.uv);
+                    else              tex = SAMPLE_TEXTURE2D(_MainTex8, sampler_MainTex8, i.uv);
+                }
+                else
+                {
+                    // 0…3 → _MainTex1…4
+                    if      (v < 0.5) tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+                    else if (v < 1.5) tex = SAMPLE_TEXTURE2D(_MainTex2, sampler_MainTex2, i.uv);
+                    else if (v < 2.5) tex = SAMPLE_TEXTURE2D(_MainTex3, sampler_MainTex3, i.uv);
+                    else              tex = SAMPLE_TEXTURE2D(_MainTex4, sampler_MainTex4, i.uv);
                 }
                 tex *= _Color;
                 clip(tex.a - _Cutoff);
@@ -277,6 +300,7 @@ Shader "WindTurbinePark/Grass"
                 float heightFade : TEXCOORD1;
                 float variant : TEXCOORD2;
                 float distCam : TEXCOORD4;
+                float ring : TEXCOORD5;
                 UNITY_FOG_COORDS(3)
             };
 
@@ -293,11 +317,21 @@ Shader "WindTurbinePark/Grass"
                 float4 m0 = _GrassMatrix[v.iid * 2 + 0];
                 float4 m1 = _GrassMatrix[v.iid * 2 + 1];
 
+                // m0 = (позиция.xyz, высота_в_см * 8 + вариант)
+                // m1 = (поворот, фаза ветра, ЯРУС, ширина)
                 float3 origin = m0.xyz;
-                float height = m0.w;
+                float code = m0.w;
+                float height = floor(code / 8.0) * 0.01;
+                float variant = code - floor(code / 8.0) * 8.0;
                 float rot = m1.x;
                 float phase = m1.y;
-                float width = m1.z;
+                float ring = m1.z;
+                float width = m1.w;
+
+                // ярус (см. URP-ветку): 0 — крупный ближний, 1 — мелкий дальний
+                float distCam0 = distance(origin, _WorldSpaceCameraPos);
+                if (ring < 0.5 && distCam0 > _GrassView.x * 1.35) return o;
+                if (ring > 0.5 && distCam0 < _GrassView.x * 0.80) return o;
 
                 float h = saturate(v.vertex.y);
                 float3 p = float3(v.vertex.x * width, v.vertex.y * height,
@@ -320,7 +354,7 @@ Shader "WindTurbinePark/Grass"
 
                 // мягкий край поля травы: у самой границы радиуса кустик уходит
                 // в землю — так круг травы не выглядит «проплешиной»
-                float distCam = distance(origin, _WorldSpaceCameraPos);
+                float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
                 float sink = (1.0 - fade) * height * 1.05;
 
@@ -328,27 +362,32 @@ Shader "WindTurbinePark/Grass"
                 o.pos = UnityWorldToClipPos(world);
                 o.uv = v.uv;
                 o.heightFade = h;
-                o.variant = m1.w;
+                o.variant = variant;
                 o.distCam = distCam;      // для сгущения цвета вдали
+                o.ring = ring;
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
 
             fixed4 frag (v2f i) : SV_Target
             {
-                bool isFlower = i.variant >= 0.99;
-                float v = isFlower ? i.variant - 1.0 : i.variant;
+                bool isFlower = i.variant >= 3.5;      // варианты 4…7 — цветы
+                float v = isFlower ? i.variant - 4.0 : i.variant;
 
-                fixed4 tex = tex2D(_MainTex, i.uv);
-                if (v >= 0.25) tex = tex2D(_MainTex2, i.uv);
-                if (v >= 0.50) tex = tex2D(_MainTex3, i.uv);
-                if (v >= 0.75) tex = tex2D(_MainTex4, i.uv);
+                fixed4 tex;
                 if (isFlower)
                 {
-                    tex = tex2D(_MainTex5, i.uv);
-                    if (v >= 0.25) tex = tex2D(_MainTex6, i.uv);
-                    if (v >= 0.50) tex = tex2D(_MainTex7, i.uv);
-                    if (v >= 0.75) tex = tex2D(_MainTex8, i.uv);
+                    if      (v < 0.5) tex = tex2D(_MainTex5, i.uv);
+                    else if (v < 1.5) tex = tex2D(_MainTex6, i.uv);
+                    else if (v < 2.5) tex = tex2D(_MainTex7, i.uv);
+                    else              tex = tex2D(_MainTex8, i.uv);
+                }
+                else
+                {
+                    if      (v < 0.5) tex = tex2D(_MainTex, i.uv);
+                    else if (v < 1.5) tex = tex2D(_MainTex2, i.uv);
+                    else if (v < 2.5) tex = tex2D(_MainTex3, i.uv);
+                    else              tex = tex2D(_MainTex4, i.uv);
                 }
                 tex *= _Color;
                 clip(tex.a - _Cutoff);

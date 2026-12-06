@@ -89,6 +89,9 @@ namespace WindTurbinePark
 
             _urp = IsScriptablePipeline();
             BuildOverlay();          // материал для OnGUI нужен в любом пайплайне
+            // В URP камера должна начать рендерить в RT ДО первого кадра,
+            // иначе OnGUI покажет пустоту и фильтр «не появится».
+            if (_urp && _on && !bypass) UpdateTarget();
         }
 
         /// <summary>
@@ -119,7 +122,6 @@ namespace WindTurbinePark
             _guiMaterial = _mat;
         }
 
-        /// <summary>Показать кадр камеры через наш шейдер (URP).</summary>
         /// <summary>
         /// Рисуем кадр камеры из RenderTexture через наш шейдер.
         /// Cameras.onPostRender не подходит в URP, а OnGUI идёт после всех
@@ -127,14 +129,29 @@ namespace WindTurbinePark
         /// </summary>
         void OnGUI()
         {
-            if (_urp && _cam == null && !_warnedNoCamera)
-            {
-                _warnedNoCamera = true;
-                Debug.LogWarning("[ВЭУ] ретро-фильтр: камера не найдена, эффект выключен. " +
-                                 "Прогоните Tools → ВЭУ → 4б.");
-            }
             if (!_urp || !_on || bypass) return;
-            if (_cam == null || _rt == null || _mat == null) return;
+            if (_cam == null || _mat == null)
+            {
+                if (!_warnedNoCamera)
+                {
+                    _warnedNoCamera = true;
+                    Debug.LogWarning("[ВЭУ] ретро-фильтр: камера не найдена — " +
+                                     "эффект выключен. Прогоните Tools → ВЭУ → 4в.");
+                }
+                return;
+            }
+            // Если RT почему-то не создался (например, кончилась память на 4K),
+            // лучше показать обычный кадр, чем чёрный экран.
+            if (_rt == null || !_rt.IsCreated())
+            {
+                if (!_warnedNoCamera)
+                {
+                    _warnedNoCamera = true;
+                    Debug.LogWarning("[ВЭУ] ретро-фильтр: не создался RenderTexture " +
+                                     $"{Screen.width}×{Screen.height} — показываю кадр без эффекта.");
+                }
+                return;
+            }
 
             var e = Event.current;
             if (e != null && e.type != EventType.Repaint) return;
@@ -178,23 +195,34 @@ namespace WindTurbinePark
             _mat.SetFloat("_Desat", desaturate);
             _mat.SetFloat("_Bloom", bloom);
             _mat.SetFloat("_BloomThreshold", bloomThreshold);
-            if (_rt != null)
-                _mat.SetVector("_MainTex_TexelSize",
-                    new Vector4(1f / Mathf.Max(1, _rt.width), 1f / Mathf.Max(1, _rt.height),
-                                _rt.width, _rt.height));
+            // DrawTexture не выставляет _MainTex_TexelSize сам — задаём вручную.
+            // Ноль здесь означает «блум и размытие не работают», поэтому берём
+            // размер экрана как запасной вариант.
+            int rw = _rt != null ? _rt.width : Screen.width;
+            int rh = _rt != null ? _rt.height : Screen.height;
+            _mat.SetVector("_MainTex_TexelSize",
+                new Vector4(1f / Mathf.Max(1, rw), 1f / Mathf.Max(1, rh), rw, rh));
         }
 
-        /// <summary>URP: камера рисует в RenderTexture, RawImage показывает её.</summary>
+        /// <summary>
+        /// URP: камера рендерит в RenderTexture, а кадр показывает OnGUI.
+        ///
+        /// ЭТО БЫЛА ГЛАВНАЯ ОШИБКА ПРОШЛОЙ СБОРКИ. Проверка начиналась с
+        /// `if (_cam == null || _image == null) return;`, то есть требовала
+        /// RawImage — который мы сами же и убрали, когда перешли на OnGUI.
+        /// Итог: камера НИКОГДА не получала targetTexture, _rt оставался
+        /// пустым, OnGUI показывать было нечего — «фильтра нет».
+        /// Теперь достаточно камеры.
+        /// </summary>
         void UpdateTarget()
         {
-            if (_cam == null || _image == null) return;
+            if (_cam == null) return;
 
             bool active = _on && !bypass;
             var rt = active ? EnsureRT() : null;
             if (_cam.targetTexture != rt) _cam.targetTexture = rt;
 
             if (!active && _canvas != null) _canvas.enabled = false;
-            if (!active && _image != null) _image.enabled = false;
         }
 
         RenderTexture EnsureRT()

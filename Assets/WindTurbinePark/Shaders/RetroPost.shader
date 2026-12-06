@@ -20,7 +20,7 @@ Shader "WindTurbinePark/RetroPost"
         _Scanline ("Полосы развёртки", Range(0,1)) = 0.12
         _Desat ("Выцветание", Range(0,1)) = 0.14
         // мощный блум: всё светлее порога «пересвечивается» и светится
-        _Bloom ("Сила блума", Range(0,6)) = 2.4
+        _Bloom ("Сила блума", Range(0,8)) = 3.6
         _BloomThreshold ("Порог блума", Range(0,1.5)) = 0.62
         _Tiling ("Растянуть текстуру по экрану (1 — да)", Float) = 1
     }
@@ -79,6 +79,11 @@ Shader "WindTurbinePark/RetroPost"
                 float blurAmt = smoothstep(0.22, 1.0, r) * _Blur;
                 float2 d = _MainTex_TexelSize.xy * (1.0 + 7.0 * blurAmt);
                 fixed4 col = tex2D(_MainTex, uv);
+                // В самый первый кадр RenderTexture ещё пуст — если показать
+                // его как есть, экран моргает чёрным. Пустой кадр фильтром
+                // не трогаем.
+                if (col.a < 0.001)
+                    return fixed4(0, 0, 0, 0);
                 if (blurAmt > 0.001)
                 {
                     fixed4 b = tex2D(_MainTex, uv + float2( d.x,  0.0)) * 0.125
@@ -104,18 +109,33 @@ Shader "WindTurbinePark/RetroPost"
                     {
                         float a = (float)i * 0.7853982;          // 45°
                         float2 dir = float2(cos(a), sin(a));
-                        float3 s1 = tex2D(_MainTex, uv + dir * px *  5.0).rgb;
-                        float3 s2 = tex2D(_MainTex, uv + dir * px * 18.0).rgb;
-                        // непересвеченное почти не даёт вклада — светятся
-                        // только солнце, блики и светлые вершины травы
-                        bloom += saturate(s1 - _BloomThreshold) * 0.75;
-                        bloom += saturate(s2 - _BloomThreshold) * 0.55;
+                        // три радиуса: плотное ядро + средний ореол + широкий
+                        // «дым». Одного радиуса мало — небо почти не светится,
+                        // и блум выглядит как локальная кайма.
+                        float3 s1 = tex2D(_MainTex, uv + dir * px *  3.0).rgb;
+                        float3 s2 = tex2D(_MainTex, uv + dir * px * 12.0).rgb;
+                        float3 s3 = tex2D(_MainTex, uv + dir * px * 34.0).rgb;
+                        // непересвеченное вклада не даёт: светятся только
+                        // солнце, блики и светлые вершины травы
+                        // МЯГКИЙ порог: saturate(x - thr) отсекал всё, что ниже
+                        // порога, резко — при thr 0.55 не светилось даже небо
+                        // (0.85 давало вспышку, 0.5 — ничего). Берём плавную
+                        // кривую: вклад появляется уже с половины порога.
+                        bloom += smoothstep(_BloomThreshold * 0.55, 1.05, s1) * 1.00 * s1;
+                        bloom += smoothstep(_BloomThreshold * 0.55, 1.05, s2) * 0.85 * s2;
+                        bloom += smoothstep(_BloomThreshold * 0.55, 1.05, s3) * 0.65 * s3;
                     }
-                    bloom *= (1.0 / 8.0) * _Bloom;
+                    // веса 1.0+0.85+0.65 = 2.5 на 8 направлений → делим на 8*2.5
+                    bloom *= (1.0 / (8.0 * 2.5)) * _Bloom * 1.35;
                     col.rgb += bloom;
-                    // мягкое «выбивание в белый»: то, что уже ярко, уходит
-                    // за единицу и остаётся белым вместо серого
-                    col.rgb = 1.0 - exp(-col.rgb * (1.0 + 0.5 * saturate(_Bloom)));
+                    // Тональная кривая с сохранением пересвета.
+                    // Раньше здесь стояло 1 - exp(-x), и блум был незаметен:
+                    // добавка (например, 2.5 к небу) сжималась обратно в 0.92
+                    // — то есть «пересвет» гасился собственной кривой.
+                    // Теперь сжимаются только ТЁМНЫЕ (ничего не теряется), а
+                    // всё выше 1 просто остаётся белым: это и есть пересвет.
+                    float3 hot = max(col.rgb - 1.0, 0.0);
+                    col.rgb = min(col.rgb, 1.0) + hot * 0.22;
                 }
 
                 // --- сдвиг каналов (как у старой ЭЛТ)

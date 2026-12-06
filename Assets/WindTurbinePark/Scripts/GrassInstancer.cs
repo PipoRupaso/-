@@ -26,12 +26,16 @@ namespace WindTurbinePark
     public class GrassInstancer : MonoBehaviour
     {
         [Header("Плотность")]
+        [Tooltip("Травинок на 1 м² прямо у ног (до closeDistance) — тут трава крупная")]
+        public float closeDensity = 60f;
         [Tooltip("Травинок на 1 м² в ближнем кольце (до nearDistance)")]
-        public float density = 18f;
+        public float density = 16f;
         [Tooltip("Травинок на 1 м² в среднем кольце")]
         public float midDensity = 5f;
         [Tooltip("Травинок на 1 м² в дальнем кольце")]
         public float farDensity = 1.0f;
+        [Tooltip("Радиус кольца, где трава крупная и плотная, м")]
+        public float closeDistance = 10f;
         [Tooltip("Радиус ближнего кольца, м")]
         public float nearDistance = 30f;
         [Tooltip("Радиус среднего кольца, м")]
@@ -42,6 +46,9 @@ namespace WindTurbinePark
         public float cellSize = 12f;
         [Tooltip("Предел кустиков в буфере (дальше — режем по дистанции)")]
         public int maxInstances = 165000;
+        [Tooltip("Предел кустиков, которые рисуются в одном кадре. Дальние " +
+                 "отбрасываются первыми: ближний план важнее.")]
+        public int maxDraw = 70000;
 
         [Header("Вид")]
         [Tooltip("Размер травинки: x — ширина, y — высота, z — доп. ширина")]
@@ -338,31 +345,42 @@ namespace WindTurbinePark
             _cellBounds.Clear();
             _cellRange.Clear();
 
-            // Ячейки строим не «квадратом», а от точки игрока: так круг травы
-            // остаётся ровным и при ходьбе ничего не прыгает.
+            // Ячейки собираем КОЛЬЦАМИ от игрока (по возрастанию дистанции):
+            // тогда в списке сначала ближние, а обрезка по maxDraw отбрасывает
+            // дальние — ближний план никогда не пропадает.
             int cells = Mathf.CeilToInt(viewDistance / cellSize) + 1;
-            for (int cz = -cells; cz <= cells; cz++)
+            int rings = cells + 1;
+            for (int ring = 0; ring <= rings; ring++)
             {
-                for (int cx = -cells; cx <= cells; cx++)
+            for (int cz = -ring; cz <= ring; cz++)
+            {
+                for (int cx = -ring; cx <= ring; cx++)
                 {
+                    // на каждом шаге — только внешнее кольцо квадрата
+                    if (ring > 0 && Mathf.Abs(cx) != ring && Mathf.Abs(cz) != ring) continue;
                     float centerX = (_cell.x + cx + 0.5f) * cellSize;
                     float centerZ = (_cell.y + cz + 0.5f) * cellSize;
                     float dx = centerX - focus.x, dz = centerZ - focus.z;
                     float dist = Mathf.Sqrt(dx * dx + dz * dz);
                     if (dist > viewDistance + cellSize * 0.5f) continue;
 
-                    // три кольца: у ног плотно, дальше реже — но дальше теперь
-                    // 120 м вместо 75, иначе на открытом поле видна граница
-                    // «травяного круга»
-                    float dens = dist < nearDistance ? density
+                    // Четыре кольца: у самых ног трава крупная и плотная,
+                    // дальше реже. Иначе на открытом поле видна граница
+                    // «травяного круга».
+                    float dens = dist < closeDistance ? closeDensity
+                               : dist < nearDistance ? density
                                : dist < midDistance ? midDensity
                                : farDensity;
-                    AddCell(centerX, centerZ, dens);
+                    AddCell(centerX, centerZ, dens, dist < nearDistance);
                 }
+            }
             }
         }
 
-        void AddCell(float cx, float cz, float dens)
+        /// <param name="dens">травинок на м²</param>
+        /// <param name="closeRing">true — крупный ближний ярус (рисуется
+        ///        только вблизи), false — мелкий ярус дальних колец</param>
+        void AddCell(float cx, float cz, float dens, bool closeRing)
         {
             int start = _data.Count;
             float area = cellSize * cellSize;
@@ -410,20 +428,39 @@ namespace WindTurbinePark
                 // травинки-малыши: 8% заметно ниже, чтобы ковёр не был стриженым
                 if (!flower && Hash(cx, cz, i, 9) > 0.92f) height *= 0.55f;
 
-                Vector3 p = new Vector3(x, HeightAt(x, z) - 0.03f, z);
-                _data.Add(new Vector4(p.x, p.y, p.z, height));
+                // Дальний ярус — крупнее и шире: вдали кустик уменьшается до
+                // пары пикселей, и без этого трава «растворяется». Крупный
+                // ярус, наоборот, остаётся в реальном масштабе.
+                float ringScale = closeRing ? 1f : 1.45f;
+                height *= ringScale;
+                float width = (flower ? bladeSize.x * 1.25f : bladeSize.x * wVar)
+                            * (closeRing ? 1f : 1.25f);
 
-                // вариант текстуры: 0…0.75 — четыре травинки, 1.0 — цветок
-                // (в шейдере 1.0 включает слоты цветов _MainTex5…8)
-                float variant = flower
-                    ? 1f + Mathf.Floor(Hash(cx, cz, i, 7) * 4f) * 0.25f
-                    : Mathf.Floor(Hash(cx, cz, i, 7) * 4f) * 0.25f;
+                // Вариант текстуры — ЦЕЛОЕ число 0…7:
+                //   0…3 — четыре травинки (tuft_0…3),
+                //   4…7 — четыре цветка (tuft_4…7, слоты _MainTex5…8).
+                // Раньше здесь была дробь (0.75 шагами), и вариант цветка 1.0
+                // при распаковке через frac() давал 0 — цветок рисовался как
+                // трава. Теперь пакуем целым числом, потерь нет.
+                int variant = flower
+                    ? 4 + Mathf.FloorToInt(Hash(cx, cz, i, 7) * 4f)
+                    : Mathf.FloorToInt(Hash(cx, cz, i, 7) * 4f);
+
+                // Раскладка буфера (2 float4 на кустик):
+                //   m0 = (позиция.xyz, упакованная высота)
+                //   m1 = (поворот, фаза ветра, ЯРУС, ширина)
+                // Высота кодируется целым числом сантиметров × 8 + вариант:
+                // точное целое (не более ~24 000) в float хранится без потерь,
+                // а шейдер разбирает его обратно делением на 8.
+                int hCm = Mathf.RoundToInt(height * 100f);
+                float heightPacked = hCm * 8 + variant;
+                Vector3 p = new Vector3(x, HeightAt(x, z) - 0.03f, z);
+                _data.Add(new Vector4(p.x, p.y, p.z, heightPacked));
                 _data2.Add(new Vector4(
                     Hash(cx, cz, i, 4) * Mathf.PI * 2f,      // поворот
                     Hash(cx, cz, i, 5) * 6.283f,             // фаза ветра
-                    flower ? bladeSize.x * 1.25f             // у цветка стебель шире
-                           : bladeSize.x * wVar,             // ширина, м
-                    variant));
+                    closeRing ? 0f : 1f,                     // ярус
+                    width));                                 // ширина, м
             }
 
             int added = _data.Count - start;
@@ -453,7 +490,15 @@ namespace WindTurbinePark
             // Проверяем не 300 кустиков по отдельности, а одну ячейку 12×12 м.
             // Видимые ячейки копируются в буфер подряд — DrawMeshInstancedIndirect
             // рисует ровно столько инстансов, сколько реально в кадре.
+            // БЮДЖЕТ ОТРИСОВКИ. Плотность важна только там, где видно отдельные
+            // травинки; вдали хватает «силуэта» (его даёт текстура земли).
+            // Поэтому ближний план не обрезаем никогда, а дальний — по
+            // оставшемуся бюджету. Ячейки идут в порядке возрастания
+            // дистанции (см. FillCells), так что просто «перестаём набирать»
+            // — это и есть отсечение самых дальних.
+            int budget = Mathf.Max(1000, maxDraw);
             _upload.Clear();
+            bool budgetFull = false;
             for (int c = 0; c < _cellBounds.Count; c++)
             {
                 var b = _cellBounds[c];
@@ -462,12 +507,19 @@ namespace WindTurbinePark
                 // ячейки нижней плоскостью камеры: трава появлялась только
                 // когда смотришь вниз.
                 if (!CellVisible(new Vector3(b.x, b.w, b.y), b.z * 0.75f + 2f)) continue;
+                if (budgetFull) continue;
                 var rng = _cellRange[c];
                 for (int i = rng.x; i < rng.x + rng.y; i++)
                 {
+                    if (_upload.Count / 2 >= budget)
+                    {
+                        budgetFull = true;
+                        break;
+                    }
                     _upload.Add(_data[i]);
                     _upload.Add(_data2[i]);
                 }
+                if (budgetFull) break;
             }
 
             int n = _upload.Count / 2;
