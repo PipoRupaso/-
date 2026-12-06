@@ -104,9 +104,11 @@ Shader "WindTurbinePark/Grass"
                 // сила ветра приходит из WindSystem: единая для всей сцены
                 float strength = _GrassWind.z;
                 float gust = _GrassWind.w;
-                float push = _SwayAmount * bend * wave * strength * gust;
+                float push = _SwayAmount * bend * wave * saturate(strength) * gust;
 
                 float2 windDir = _GrassWind.xy;
+                // ВАЖНО: _GrassWind записан как (dirX, dirZ) в мировых осях XZ,
+                // поэтому компоненты xy шейдера — это уже (X, Z), без перестановки.
                 // гнём вдоль ветра и чуть «приплюскиваем» по высоте
                 wpos.xz += windDir * push;
                 wpos.y -= abs(push) * (0.45 * bend);
@@ -216,7 +218,7 @@ Shader "WindTurbinePark/Grass"
                 float phase = wpos.x * 0.42 + wpos.z * 0.37 + _GrassWindTime * _SwaySpeed;
                 float wave = sin(phase) * 0.55 + sin(phase * 2.31 + 1.7) * 0.30
                            + sin(phase * 0.47 + 0.6) * 0.15;
-                float push = _SwayAmount * bend * wave * _GrassWind.z * _GrassWind.w;
+                float push = _SwayAmount * bend * wave * saturate(_GrassWind.z) * _GrassWind.w;
                 wpos.xz += _GrassWind.xy * push;
                 wpos.y -= abs(push) * (0.45 * bend);
 

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using UnityEditor;
 using UnityEngine;
 using WindTurbinePark;
@@ -55,11 +56,15 @@ namespace WindTurbinePark.EditorTools
             bool large = name.StartsWith("blade_") || name.StartsWith("concrete_base")
                          || name.StartsWith("field_");
             ti.textureType = TextureImporterType.Default;
-            ti.filterMode = FilterMode.Point;      // ретро, но без муара: мипы остаются
+            // фильтрация: ретро-«точка» только для мелких деталей. Тайлы поля и
+            // травы — сглаженные, иначе на дальних плитках появляется муар и
+            // «наложение» одного слоя текстуры на другой.
+            bool smooth = name.StartsWith("field_") || name.StartsWith("grass") ||
+                          name.StartsWith("apron") || name.StartsWith("number");
+            ti.filterMode = smooth ? FilterMode.Trilinear : FilterMode.Point;
             ti.mipmapEnabled = true;
             ti.anisoLevel = 2;
             ti.maxTextureSize = large ? 256 : 128;
-            if (name.StartsWith("field_")) ti.filterMode = FilterMode.Bilinear;
             ti.wrapMode = TextureWrapMode.Repeat;
             ti.textureCompression = TextureImporterCompression.Uncompressed;
             ti.sRGBTexture = true;
@@ -229,7 +234,6 @@ namespace WindTurbinePark.EditorTools
                 ctl.bladeAxis = t.runtime.bladeAxis == "x" ? Vector3.right
                               : t.runtime.bladeAxis == "z" ? Vector3.forward
                               : Vector3.up;
-                ctl.yawAxis = Vector3.up;
 
                 // Импортёр COLLADA в Unity 6 неправильно разбирает <matrix>:
                 // гондола с ротором «падает» к основанию башни. Ставим позы
@@ -581,6 +585,15 @@ namespace WindTurbinePark.EditorTools
                     heights = field.heights,
                 };
             }
+            // выровненные площадки: трава должна садиться на них, а не под бетон
+            if (field != null && field.sites != null && field.sites.Count > 0)
+            {
+                var pads = new Vector3[field.sites.Count];
+                for (int i = 0; i < field.sites.Count; i++)
+                    pads[i] = new Vector3(field.sites[i].x, field.sites[i].y,
+                                          field.sites[i].z);
+                grass.pads = pads;
+            }
             grass.radius = field != null ? field.size * 0.46f : 300f;
             grass.density = 7f;
             grass.farDensity = 2.2f;
@@ -624,6 +637,86 @@ namespace WindTurbinePark.EditorTools
             BuildPrefabs();
             BuildParkScene();
             Debug.Log("[ВЭУ] полная пересборка завершена — жмите Play");
+        }
+
+        /// <summary>
+        /// Диагностика одной кнопкой: печатает в Console всё, что нужно,
+        /// чтобы понять, почему что-то не собралось. Полезно новичку:
+        /// достаточно нажать пункт 7 и скопировать текст из Console.
+        /// </summary>
+        [MenuItem("Tools/ВЭУ/7. Диагностика (что не так)", priority = 7)]
+        public static void Diagnose()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("[ВЭУ] ===== диагностика =====");
+            sb.AppendLine($"[ВЭУ] Unity {Application.unityVersion}, " +
+                          $"{(Application.isBatchMode ? "batch" : "редактор")}");
+            sb.AppendLine($"[ВЭУ] путь проекта: {Directory.GetParent(Application.dataPath)?.FullName}");
+
+            string[] must = {
+                "Scripts/TrailGrass.cs", "Scripts/WindSystem.cs",
+                "Scripts/WindTurbineController.cs", "Scripts/DoorController.cs",
+                "Scripts/PlayerClimber.cs", "Scripts/ParkInput.cs",
+                "Scripts/TurbineParkSpawner.cs", "Shaders/GrassTuft.shader",
+                "field.json", "wtg_manifest.json",
+            };
+            foreach (var rel in must)
+                sb.AppendLine($"[ВЭУ] файл {rel}: " +
+                              (File.Exists(Path.Combine(Root, rel)) ? "есть" : "НЕТ!"));
+
+            var manifest = WtgManifest.Load();
+            sb.AppendLine(manifest == null
+                ? "[ВЭУ] wtg_manifest.json НЕ прочитан — пункты 1–3 не сработают"
+                : $"[ВЭУ] манифест: машин {manifest.turbines.Count}");
+            var field = WtgField.Load();
+            sb.AppendLine(field == null
+                ? "[ВЭУ] field.json НЕ прочитан — сцена соберётся без рельефа"
+                : $"[ВЭУ] поле: {field.size:0} м, площадок {field.sites?.Count ?? 0}");
+
+            int mats = 0, prefs = 0;
+            foreach (var f in AssetDatabase.FindAssets("t:Material", new[] { MaterialDir })) mats++;
+            foreach (var f in AssetDatabase.FindAssets("t:GameObject", new[] { PrefabDir })) prefs++;
+            sb.AppendLine($"[ВЭУ] материалов {mats}, префабов {prefs}");
+
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
+            sb.AppendLine($"[ВЭУ] открытая сцена: «{scene.name}» " +
+                          $"({(string.IsNullOrEmpty(scene.path) ? "не сохранена" : scene.path)})");
+
+            int machines = Object.FindObjectsByType<WindTurbineController>(
+                FindObjectsSortMode.None).Length;
+            int winds = Object.FindObjectsByType<WindSystem>(FindObjectsSortMode.None).Length;
+            int grass = Object.FindObjectsByType<TrailGrass>(FindObjectsSortMode.None).Length;
+            int players = Object.FindObjectsByType<PlayerClimber>(
+                FindObjectsSortMode.None).Length;
+            sb.AppendLine($"[ВЭУ] в сцене: машин {machines}, WindSystem {winds}, " +
+                          $"трава {grass}, игрок {players}");
+
+            var srp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            sb.AppendLine($"[ВЭУ] пайплайн: {(srp == null ? "Built-in" : srp.GetType().Name)}");
+            sb.AppendLine($"[ВЭУ] цветовое пространство: {PlayerSettings.colorSpace}");
+            sb.AppendLine($"[ВЭУ] разработка под: {EditorUserBuildSettings.activeBuildTarget}");
+
+            if (mats == 0)
+                sb.AppendLine("[ВЭУ] ПОДСКАЗКА: материалов нет — выполните пункт 1 " +
+                              "(или 6, он делает всё сам).");
+            if (prefs == 0)
+                sb.AppendLine("[ВЭУ] ПОДСКАЗКА: префабов нет — выполните пункт 2 (или 6).");
+            if (machines == 0)
+                sb.AppendLine("[ВЭУ] ПОДСКАЗКА: в сцене нет машин — откройте " +
+                              "Assets/WindTurbinePark/Scenes/WindTurbinePark.unity " +
+                              "или выполните пункт 3 (или 6).");
+            sb.AppendLine("[ВЭУ] ===== конец диагностики =====");
+            Debug.Log(sb.ToString());
+        }
+
+        /// <summary>Одна строка в Console при загрузке скриптов: видно, что меню живое.</summary>
+        [InitializeOnLoadMethod]
+        static void OnScriptsLoaded()
+        {
+            if (SessionState.GetBool("WtgToolsLoaded", false)) return;
+            SessionState.SetBool("WtgToolsLoaded", true);
+            Debug.Log("[ВЭУ] инструменты загружены: меню Tools → ВЭУ готово. " +
+                      "Если пунктов не видно — пункт «Обновить меню».");
         }
 
         [MenuItem("Tools/ВЭУ/3. Выставить сцену с парком")]
@@ -690,12 +783,14 @@ namespace WindTurbinePark.EditorTools
             foreach (var ctl in park.GetComponentsInChildren<WindTurbineController>(true))
             {
                 ctl.followWind = true;
-                ctl.yawJitter = 1.5f;
+                // 0 — все машины смотрят СТРОГО в одну сторону (общий ветер)
+                ctl.yawJitter = 0f;
+                ctl.yawSpeed = 2.5f;
                 ctl.nominalRpm = 11.5f;
                 ctl.maxDegPerSecond = 90f;
             }
 
-            // Колышущаяся трава: отдельный объект, один меш на чанк
+            // Колышущаяся трава: один меш на чанк, детальный LOD — по подходу
             AddGrass(field);
 
 #if UNITY_2022_2_OR_NEWER

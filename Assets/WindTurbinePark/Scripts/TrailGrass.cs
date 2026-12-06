@@ -20,6 +20,9 @@ namespace WindTurbinePark
     ///      текстура земли.
     ///   5. Никаких коллайдеров: игрок ходит по рельефу, трава — только вид.
     ///   6. Материал и текстура общие на все чанки → Unity батчит их вместе.
+    ///      Вблизи — 3 варианта кустика (разные текстуры), вдали — один
+    ///      общий дешёвый материал с одной текстурой (меньше выборок и
+    ///      переключений состояния).
     ///
     /// «Реакция на игрока»: рядом с игроком кустики приминаются — в шейдер
     /// передаётся позиция игрока (глобально), и трава у его ног наклоняется
@@ -34,6 +37,8 @@ namespace WindTurbinePark
         public float farDensity = 2.2f;
         [Tooltip("Радиус травы от центра, м")]
         public float radius = 320f;
+        const float PAD_FLAT = 9.5f;
+        const float PAD_BLEND = 9f;
         [Tooltip("Размер чанка, м")]
         public float chunkSize = 32f;
         [Tooltip("До этого расстояния от игрока трава детальная")]
@@ -54,6 +59,8 @@ namespace WindTurbinePark
         public Shader grassShader;
         public Texture2D[] tuftTextures = new Texture2D[0];
         public TerrainField terrain;
+        [Tooltip("Выровненные площадки под ВЭУ: x, z, y (высота) — трава садится на них, а не под землю")]
+        public Vector3[] pads = new Vector3[0];
 
         [Header("Диагностика")]
         public bool showStats = true;
@@ -72,10 +79,21 @@ namespace WindTurbinePark
         {
             public GameObject root;
             public MeshFilter filter;
+            public MeshRenderer renderer;
+            public Material materialNear;
+            public Material materialFar;
+            // параметры чанка: детальный меш строим ЛЕНИВО, когда игрок подошёл
+            public int cx;
+            public int cz;
+            public float ox;
+            public float oz;
+            public Vector3 centre;
             public Mesh meshNear;
             public Mesh meshFar;
             public bool isNear;
             public float sqrDist;
+            public int bladesNear;
+            public int bladesFar;
         }
 
         void OnDestroy() => Clear();
@@ -103,13 +121,20 @@ namespace WindTurbinePark
                 return;
             }
 
-            var mat = new Material(grassShader) { name = "M_grass_tufts" };
-            mat.SetTexture("_MainTex", tuftTextures[0]);
-            mat.SetColor("_Color", tint);
-            mat.SetFloat("_Cutoff", cutoff);
-            mat.SetFloat("_SwayAmount", swayAmount);
-            mat.SetFloat("_SwaySpeed", swaySpeed);
-            mat.SetFloat("_BendPower", bendPower);
+            // ближние материалы: по одному на каждую текстуру кустика
+            var nearMats = new Material[tuftTextures.Length];
+            for (int i = 0; i < tuftTextures.Length; i++)
+            {
+                var m = MakeMaterial($"M_grass_tuft{i}", tuftTextures[i]);
+                m.SetFloat("_BendPower", bendPower);
+                nearMats[i] = m;
+            }
+            // дальний материал: одна текстура, приглушённый цвет, тот же шейдер
+            var farMat = MakeMaterial("M_grass_far", tuftTextures[0]);
+            farMat.SetColor("_Color", tint * 0.82f);
+            farMat.SetFloat("_Cutoff", Mathf.Min(cutoff + 0.08f, 0.95f));
+            // вдали не нужен «дорогой» изгиб — меньше вычислений на вершину
+            farMat.SetFloat("_BendPower", bendPower + 1f);
 
             int perSide = Mathf.Max(1, Mathf.CeilToInt(radius * 2f / chunkSize));
             float origin = -radius;
@@ -121,49 +146,90 @@ namespace WindTurbinePark
                 {
                     float ox = origin + cx * chunkSize;
                     float oz = origin + cz * chunkSize;
-                    var chunk = BuildChunk(ox, oz, cx, cz, mat);
+                    var chunk = BuildChunk(ox, oz, cx, cz, nearMats, farMat);
                     if (chunk == null) continue;
                     chunk.root.transform.SetParent(transform, false);
                     _chunks.Add(chunk);
-                    total += chunk.isNear ? _nearCount : _farCount;
+                    total += chunk.bladesFar;
                 }
             }
 
             Debug.Log($"[ВЭУ] трава: {_chunks.Count} чанков по {chunkSize:0} м, " +
-                      $"кустиков ~{total}, ближний LOD {nearDistance:0} м " +
-                      $"(2 квада) дальше — 1 квад");
+                      $"кустиков ~{total} (дальний слой), ближний LOD {nearDistance:0} м " +
+                      $"(2 квада, {nearMats.Length} текстур), деталь строится на подходе");
         }
 
-        GrassChunk BuildChunk(float ox, float oz, int cx, int cz, Material mat)
+        Material MakeMaterial(string name, Texture2D tex)
+        {
+            var mat = new Material(grassShader) { name = name };
+            mat.SetTexture("_MainTex", tex);
+            mat.SetColor("_Color", tint);
+            mat.SetFloat("_Cutoff", cutoff);
+            mat.SetFloat("_SwayAmount", swayAmount);
+            mat.SetFloat("_SwaySpeed", swaySpeed);
+            mat.SetFloat("_BendPower", bendPower);
+            return mat;
+        }
+
+        /// <summary>
+        /// Высота земли в точке: рельеф + выровненные площадки ВЭУ.
+        /// Те же числа, что в редакторе (PAD_FLAT/PAD_BLEND), поэтому трава
+        /// у подножия не уходит под бетон и не висит над ним.
+        /// </summary>
+        public float HeightAt(float x, float z)
+        {
+            float h = terrain != null ? terrain.HeightAt(x, z) : 0f;
+            if (pads == null) return h;
+            for (int i = 0; i < pads.Length; i++)
+            {
+                var p = pads[i];
+                float dx = x - p.x, dz = z - p.z;
+                float d = Mathf.Sqrt(dx * dx + dz * dz);
+                if (d > PAD_FLAT + PAD_BLEND) continue;
+                float w = d <= PAD_FLAT ? 1f
+                        : 1f - Mathf.SmoothStep(0f, 1f, (d - PAD_FLAT) / PAD_BLEND);
+                h = Mathf.Lerp(h, p.y, w);
+            }
+            return h;
+        }
+
+        GrassChunk BuildChunk(float ox, float oz, int cx, int cz,
+                              Material[] nearMats, Material farMat)
         {
             // средняя точка чанка: нужно для расчёта расстояния до игрока
-            Vector3 centre = new Vector3(ox + chunkSize * 0.5f,
-                                         terrain != null ? terrain.HeightAt(ox, oz) : 0f,
-                                         oz + chunkSize * 0.5f);
+            float midX = ox + chunkSize * 0.5f;
+            float midZ = oz + chunkSize * 0.5f;
+            Vector3 centre = new Vector3(midX, HeightAt(midX, midZ), midZ);
 
-            var near = GenerateMesh(ox, oz, cx, cz, density, detail: true);
-            var far = GenerateMesh(ox, oz, cx, cz, farDensity, detail: false);
-            if (near.verts.Count == 0 && far.verts.Count == 0) return null;
+            // сразу строим только дешёвый меш: детальный появится, когда
+            // игрок подойдёт (иначе на старте считались бы сотни тысяч кустиков)
+            var far = GenerateMesh(ox, oz, cx, cz, farDensity, centre, detail: false);
+            if (far.verts.Count == 0) return null;
 
             var go = new GameObject($"Grass_{cx}_{cz}");
             go.transform.position = centre;
 
+            // свой вариант кустика на чанк: поле не выглядит «обоями»
+            var nearMat = nearMats[(cx * 7 + cz * 13) % nearMats.Length];
+
             var mf = go.AddComponent<MeshFilter>();
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
+            mr.sharedMaterial = farMat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
             mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
 
-            var meshNear = ToMesh(near, $"GrassNear_{cx}_{cz}");
             var meshFar = ToMesh(far, $"GrassFar_{cx}_{cz}");
             mf.sharedMesh = meshFar;
 
             return new GrassChunk
             {
-                root = go, filter = mf,
-                meshNear = meshNear, meshFar = meshFar,
+                root = go, filter = mf, renderer = mr,
+                meshNear = null, meshFar = meshFar,
+                materialNear = nearMat, materialFar = farMat,
                 isNear = false,
+                cx = cx, cz = cz, ox = ox, oz = oz, centre = centre,
+                bladesNear = 0, bladesFar = far.verts.Count / 4,
             };
         }
 
@@ -177,7 +243,7 @@ namespace WindTurbinePark
         }
 
         MeshData GenerateMesh(float ox, float oz, int cx, int cz,
-                              float perTenSqm, bool detail)
+                              float perTenSqm, Vector3 centre, bool detail)
         {
             var rng = new System.Random(cx * 73856093 ^ cz * 19349663);
             var data = new MeshData
@@ -196,9 +262,10 @@ namespace WindTurbinePark
                 float z = oz + (float)rng.NextDouble() * chunkSize;
                 if (x * x + z * z > radius * radius) continue;
 
-                float y = terrain != null ? terrain.HeightAt(x, z) : 0f;
-                // корни в земле на 3 см — не видно стыка с рельефом
-                Vector3 basePos = new Vector3(x, y - 0.03f, z);
+                float y = HeightAt(x, z);
+                // меш живёт в локальных координатах чанка: объект стоит в centre,
+                // поэтому вершины тоже сдвигаем на centre (иначе трава уезжает)
+                Vector3 basePos = new Vector3(x, y - 0.03f, z) - centre;
 
                 float scale = 0.75f + (float)rng.NextDouble() * 0.75f;
                 float rot = (float)rng.NextDouble() * 360f;
@@ -240,7 +307,7 @@ namespace WindTurbinePark
         static Mesh ToMesh(MeshData d, string name)
         {
             var mesh = new Mesh { name = name };
-            // меш в мировых координатах: объект-чанк должен стоять в нуле
+            // меш в локальных координатах чанка (объект стоит в его центре)
             mesh.SetVertices(d.verts);
             mesh.SetUVs(0, d.uvs);
             mesh.SetTriangles(d.tris, 0);
@@ -267,6 +334,8 @@ namespace WindTurbinePark
 
             // LOD: переключаем меши только при пересечении порога (без аллокаций)
             float thresholdSqr = nearDistance * nearDistance;
+            _nearCount = 0;
+            _farCount = 0;
             for (int i = 0; i < _chunks.Count; i++)
             {
                 var c = _chunks[i];
@@ -279,7 +348,18 @@ namespace WindTurbinePark
                 if (wantNear != c.isNear)
                 {
                     c.isNear = wantNear;
-                    c.filter.sharedMesh = wantNear ? c.meshNear : c.meshFar;
+                    if (wantNear && c.meshNear == null)
+                    {
+                        // первое приближение к чанку: строим детальную версию
+                        var d = GenerateMesh(c.ox, c.oz, c.cx, c.cz, density,
+                                             c.centre, detail: true);
+                        c.meshNear = ToMesh(d, $"GrassNear_{c.cx}_{c.cz}");
+                        c.bladesNear = d.verts.Count / 4;
+                    }
+                    c.filter.sharedMesh = wantNear && c.meshNear != null
+                                        ? c.meshNear : c.meshFar;
+                    if (c.renderer != null)
+                        c.renderer.sharedMaterial = wantNear ? c.materialNear : c.materialFar;
                 }
                 if (wantNear) _nearCount++; else _farCount++;
             }

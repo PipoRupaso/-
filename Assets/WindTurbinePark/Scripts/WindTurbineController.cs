@@ -46,6 +46,9 @@ namespace WindTurbinePark
 
         private Quaternion _rotorRest;
         private Quaternion _yawRest;
+        // поза узла рыскания в мире на старте: от неё считаем доворот по ветру
+        private Quaternion _yawRestWorld;
+        private Vector3 _noseRestWorld = Vector3.forward;
         private float _angle;
         private float _speed;
         private float _yawJitterSeed;
@@ -69,7 +72,16 @@ namespace WindTurbinePark
             }
 
             if (_rotor != null) _rotorRest = _rotor.localRotation;
-            if (_yaw != null) _yawRest = _yaw.localRotation;
+            if (_yaw != null)
+            {
+                _yawRest = _yaw.localRotation;
+                _yawRestWorld = _yaw.rotation;
+                // «нос» гондолы в мире на старте, спроецированный на землю
+                _noseRestWorld = _yawRestWorld * Vector3.forward;
+                _noseRestWorld.y = 0f;
+                if (_noseRestWorld.sqrMagnitude < 1e-4f) _noseRestWorld = Vector3.forward;
+                _noseRestWorld.Normalize();
+            }
 
             // индивидуальный сдвиг фазы: одинаковые модели не «маршируют» в такт
             _yawJitterSeed = (transform.position.x * 0.017f + transform.position.z * 0.031f);
@@ -122,15 +134,17 @@ namespace WindTurbinePark
             // ---- гондола: нос по ветру, плавно ----
             if (followWind && _yaw != null)
             {
-                // в модели нос гондолы смотрит по +Z, ось Y — вверх
+                // Раньше доворот считался через transform.rotation корня,
+                // а у каждой ВЭУ свой поворот на площадке — поэтому машины
+                // смотрели в РАЗНЫЕ стороны. Теперь цель — мировая ориентация:
+                // поворачиваем стартовый «нос» гондолы строго в ветер.
                 float jitter = Mathf.Sin(_yawJitterSeed) * yawJitter;
-                float targetYaw = wind.DirectionNow + jitter;
-                var flat = Quaternion.Euler(0f, targetYaw, 0f);
-                // переводим в локальный поворот относительно исходной позы
-                var local = Quaternion.Inverse(transform.rotation) * flat;
-                Quaternion want = Quaternion.Euler(0f, local.eulerAngles.y, 0f) * _yawRest;
-                _yaw.localRotation = Quaternion.RotateTowards(
-                    _yaw.localRotation, want, yawSpeed * dt);
+                float a = (wind.DirectionNow + jitter) * Mathf.Deg2Rad;
+                Vector3 wantNose = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
+                Quaternion align = Quaternion.FromToRotation(_noseRestWorld, wantNose);
+                Quaternion wantWorld = align * _yawRestWorld;
+                _yaw.rotation = Quaternion.RotateTowards(
+                    _yaw.rotation, wantWorld, yawSpeed * dt);
             }
         }
 

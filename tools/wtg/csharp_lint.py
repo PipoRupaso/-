@@ -309,6 +309,169 @@ def check_runtime_uses_editor_types(files, problems):
                     f"(Assembly-CSharp не соберётся)"))
 
 
+
+def type_members(files):
+    """Для каждого типа проекта — множество его полей/методов/свойств.
+
+    Разбор идёт по «уровням»: объявлениями считаются только строки
+    непосредственно в теле класса/структуры. Тела методов пропускаются
+    целиком (иначе `if (`, `go = ...`, локальные `var pi` попадают в члены).
+    """
+    KEYWORDS = {"if", "for", "while", "switch", "foreach", "using", "return",
+                "new", "catch", "lock", "fixed", "do", "else", "try", "throw",
+                "checked", "unchecked", "base", "this"}
+    decl_re = re.compile(r"(?:public|internal|private|protected)?\s*(?:static\s+)?"
+                         r"(?:partial\s+)?(?:sealed\s+)?(?:abstract\s+)?"
+                         r"(?:class|struct|interface|enum)\s+(\w+)")
+    # тип возврата (или модификатор поля) в начале строки
+    type_start_re = re.compile(
+        r"^(?:\[[^\]]*\]\s*)*(?:public|private|protected|internal|static|const|"
+        r"readonly|override|virtual|abstract|sealed|extern|unsafe|new|partial|event|"
+        r"async)?[\w\s<>\[\],\.\?]*$")
+
+    out = {}
+    for path in files:
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        stack = []        # [(class_name, indent)]
+        body = None       # (indent, kind) — мы внутри тела метода/свойства
+        seq = 0
+        for line in code.split("\n"):
+            seq += 1
+            stripped = line.strip()
+            indent = len(line) - len(line.lstrip())
+            if not stripped:
+                continue
+            # выход из тела метода
+            if body is not None:
+                if stripped.startswith("}") and indent <= body[0]:
+                    body = None
+                continue
+            if stripped.startswith("//"):
+                continue
+            if stripped.startswith("[") and stripped.endswith("]"):
+                continue
+            while stack and indent < stack[-1][1] and stripped.startswith("}"):
+                stack.pop()
+                stripped = stripped[1:].strip()
+                indent += 0
+            if not stripped:
+                continue
+            m = decl_re.match(stripped)
+            if m:
+                while stack and stack[-1][1] >= indent:
+                    stack.pop()
+                stack.append((m.group(1), indent))
+                out.setdefault(m.group(1), set())
+                continue
+            if stripped.startswith("}") and stack and indent <= stack[-1][1]:
+                stack.pop()
+                continue
+            if not stack:
+                continue
+            cur = stack[-1][0]
+            # объявление метода/свойства: строка не заканчивается на ; или =
+            ends_decl = line.rstrip().endswith(";") or line.rstrip().endswith("=") \
+                or line.rstrip().endswith("=>")
+            # поля и авто-свойства
+            if ends_decl:
+                body_line = re.sub(r"^\s*(?:\[[^\]]*\]\s*)+", "", line)
+                m2 = re.match(r"\s*(?:(?:public|private|protected|internal|static|const|"
+                              r"readonly|override|virtual|abstract|sealed|new|event)\s+)*"
+                              r"[\w<>\[\],\.\?]+\s+(\w+)\s*[;={]", body_line)
+                if m2:
+                    out[cur].add(m2.group(1))
+                # один и тот же «}» мог закрыть несколько уровней
+                continue
+            # объявление метода: перед «(» идёт тип, а не управляющая конструкция
+            m3 = re.search(r"([A-Za-z_]\w*)\s*\(", stripped)
+            if not m3:
+                continue
+            name = m3.group(1)
+            head = stripped[:m3.start()].strip()
+            if name in KEYWORDS or "=" in head or head.endswith("."):
+                continue
+            # голова должна выглядеть как «[модификаторы] тип возврата»
+            if not re.fullmatch(r"[\w\s<>\[\],\.\?\(\)]*", head):
+                continue
+            words = [w for w in re.split(r"\s+", head) if w]
+            if not words:
+                continue
+            out[cur].add(name)
+            # тело метода начинается на следующей «{»; если фигурная скобка
+            # на этой же строке — тело до парной «}»
+            if stripped.rstrip().endswith("{"):
+                depth = stripped.count("{") - stripped.count("}")
+                if depth > 0:
+                    body = (indent, depth)
+            else:
+                body = (indent, 0)
+
+    return out
+
+
+def check_typed_member_access(files, problems):
+    """Обращение к полю/методу, которого нет у типа проекта.
+
+    Проверяем только переменные с известным типом из объявления в том же
+    методе. Именно так пропускалась ошибка `ctl.yawAxis` после удаления поля.
+    """
+    types = type_members(files)
+    known = set(types)
+    inherited = {
+        "transform", "gameObject", "name", "tag", "enabled", "position", "rotation",
+        "localPosition", "localRotation", "localScale", "childCount", "parent", "root",
+        "activeSelf", "activeInHierarchy", "hideFlags", "GetComponent",
+        "GetComponents", "GetComponentInChildren", "GetComponentInParent",
+        "GetComponentsInChildren", "AddComponent", "GetChild", "SetParent", "Find",
+        "CompareTag", "SendMessage", "StartCoroutine", "StopCoroutine", "Invoke",
+        "ToString", "GetType", "GetHashCode", "Equals", "Destroy", "Instantiate",
+        "SetActive", "OnDrawGizmos", "localToWorldMatrix", "worldToLocalMatrix",
+    }
+
+    for path in files:
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        for _name, first_line, body in method_bodies(code):
+            vartypes = {}
+            for line in body:
+                found = list(re.finditer(
+                    r"\bvar\s+(\w+)\s*=\s*.*?AddComponent<([A-Z]\w*)>", line))
+                if found:
+                    var, tname = found[-1].group(1), found[-1].group(2)
+                    if tname in known:
+                        vartypes[var] = tname
+                    continue
+                # foreach (var ctl in x.GetComponentsInChildren<T>(true))
+                m = re.search(r"\bforeach\s*\(\s*(?:var\s+)?([A-Z]\w*)?\s*"
+                              r"(\w+)\s+in\s+.*?<([A-Z]\w*)>", line)
+                if m and m.group(3) in known:
+                    vartypes[m.group(2)] = m.group(3)
+                    continue
+                m = re.search(r"\bforeach\s*\(\s*([A-Z]\w*)\s+(\w+)\s+in\b", line)
+                if m and m.group(1) in known:
+                    vartypes[m.group(2)] = m.group(1)
+                    continue
+                m = re.search(r"\bvar\s+(\w+)\s*=\s*(?:new\s+)?([A-Z]\w*)\b", line)
+                if m and m.group(2) in known:
+                    vartypes[m.group(1)] = m.group(2)
+                    continue
+                m = re.match(r"\s*(?:public |private |protected |internal )?"
+                             r"([A-Z]\w*)\s+(\w+)\s*[;=]", line)
+                if m and m.group(1) in known:
+                    vartypes[m.group(2)] = m.group(1)
+            if not vartypes:
+                continue
+            for idx, line in enumerate(body):
+                for var, tname in vartypes.items():
+                    for m in re.finditer(
+                            r"(?<![\w.])" + re.escape(var) + r"\.([A-Za-z_]\w*)", line):
+                        prop = m.group(1)
+                        if prop in types[tname] or prop in inherited:
+                            continue
+                        problems.append((path,
+                            f"строка {first_line + idx}: {var}.{prop} — "
+                            f"у типа {tname} нет такого члена"))
+
+
 def check_keyword_fields(files, problems):
     for path in files:
         for no, line in enumerate(open(path, encoding="utf-8-sig"), 1):
@@ -329,6 +492,7 @@ def main():
     check_cross_class(files, problems)
     check_keyword_fields(files, problems)
     check_runtime_uses_editor_types(files, problems)
+    check_typed_member_access(files, problems)
 
     rel = [p.replace(REPO + os.sep, "") for p in files]
     print(f"csharp_lint: файлов {len(files)}")
