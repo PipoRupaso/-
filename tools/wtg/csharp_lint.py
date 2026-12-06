@@ -406,6 +406,17 @@ def type_members(files):
             if mprop:
                 out[cur].add(mprop.group(1))
                 continue
+            # свойство с фигурной скобкой на следующей строке:
+            #   public Vector3 Direction
+            #   { get { ... } }
+            mhead = re.fullmatch(
+                r"\s*(?:(?:public|private|protected|internal|static|override|"
+                r"virtual|abstract|sealed|new|readonly|unsafe|extern)\s+)*"
+                r"[\w<>\[\],\.\?]+\s+(\w+)", body_line.rstrip())
+            if mhead and "(" not in stripped and "=" not in stripped:
+                out[cur].add(mhead.group(1))
+                body = (indent, "prop")
+                continue
             # объявление метода: перед «(» идёт тип, а не управляющая конструкция
             m3 = re.search(r"([A-Za-z_]\w*)\s*\(", stripped)
             if not m3:

@@ -1,0 +1,194 @@
+using System;
+using UnityEngine;
+
+namespace WindTurbinePark
+{
+    /// <summary>
+    /// Время суток по РЕАЛЬНЫМ часам компьютера.
+    ///
+    /// Что делает каждый кадр:
+    ///   • берёт локальное время (DateTime.Now) или время, которое вы задали
+    ///     ползунком вручную (manualHour);
+    ///   • ставит солнце на небе по этому часу: встаёт на востоке, садится
+    ///     на западе, ночью светит луна;
+    ///   • плавно меняет цвет и интенсивность света, туман, цвета неба и
+    ///     облаков (через ParkSky);
+    ///   • включает «ночной» режим — свет становится холодным и тусклым.
+    ///
+    /// Редактирование в реальном времени: в инспекторе компонента
+    /// «Daylight» сдвиньте ползунок «Ручной час» или нажмите «Взять реальное
+    /// время». Если ползунок сдвинут — часы управляются им, а не системой.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public class DaylightCycle : MonoBehaviour
+    {
+        [Header("Источник времени")]
+        [Tooltip("Следовать реальным часам компьютера")]
+        public bool followSystemClock = true;
+        [Tooltip("Ручной час 0..24 — включается, когда снят флажок выше")]
+        [Range(0f, 24f)] public float manualHour = 14f;
+        [Tooltip("Скорость течения времени в режиме ручного часа (1 = как в жизни)")]
+        public float manualTimeScale = 1f;
+        [Tooltip("Медленное смещение часов, минуты (для съёмки/настройки)")]
+        public float clockOffsetMinutes = 0f;
+
+        [Header("Солнце")]
+        public Light sun;
+        [Tooltip("Максимальная яркость днём")]
+        public float sunIntensity = 1.25f;
+        [Tooltip("Цвет солнца в полдень")]
+        public Color sunColorNoon = new Color(1f, 0.97f, 0.90f);
+        [Tooltip("Цвет на закате/рассвете")]
+        public Color sunColorLow = new Color(1f, 0.55f, 0.28f);
+        [Tooltip("Наклон оси солнца: 0 — светит вертикально, 90 — ходит у горизонта")]
+        [Range(0f, 90f)] public float sunTilt = 22f;
+
+        [Header("Окружение")]
+        public bool driveFog = true;
+        public bool driveSky = true;
+
+        ParkSky _sky;
+        float _hour;
+
+        /// <summary>Текущий час 0..24 (для HUD и отладки).</summary>
+        public float Hour => _hour;
+
+        public string ClockText => string.Format("{0:00}:{1:00}",
+            Mathf.FloorToInt(_hour), Mathf.FloorToInt((_hour - Mathf.Floor(_hour)) * 60f));
+
+        void Start()
+        {
+            if (!followSystemClock) _hour = manualHour;
+            _sky = driveSky ? ParkSky.Ensure() : null;
+            if (driveSky && _sky != null) _sky.coverage = 0.45f;
+            Apply(force: true);
+        }
+
+        void Update()
+        {
+            Apply(force: false);
+        }
+
+        /// <summary>Кнопка в инспекторе: взять реальное время прямо сейчас.</summary>
+        [ContextMenu("Взять реальное время (Take system time)")]
+        public void TakeSystemTime()
+        {
+            var now = DateTime.Now.AddMinutes(clockOffsetMinutes);
+            manualHour = now.Hour + now.Minute / 60f;
+            _hour = manualHour;
+            followSystemClock = true;
+            Apply(force: true);
+        }
+
+        public void Apply(bool force)
+        {
+            float h;
+            if (followSystemClock)
+            {
+                var now = DateTime.Now.AddMinutes(clockOffsetMinutes);
+                h = now.Hour + now.Minute / 60f + now.Second / 3600f;
+            }
+            else
+            {
+                _hour += Time.deltaTime * manualTimeScale * (24f / 86400f); // 1:1 с жизнью
+                h = Mathf.Repeat(_hour, 24f);
+                manualHour = h;
+            }
+            _hour = h;
+
+            // ---- положение солнца -------------------------------------------
+            // 6:00 — восход (восток), 12:00 — зенит, 18:00 — закат (запад)
+            float dayAngle = (h - 6f) / 12f * 180f;          // 0..180 за день
+            float elevRad = Mathf.Sin(dayAngle * Mathf.Deg2Rad) * 90f;
+            // ночью солнце «уходит» под горизонт: отрицательная высота
+            float elev = h >= 6f && h <= 18f
+                ? elevRad * (1f - sunTilt / 180f)                // soften высоту
+                : -Mathf.Abs(Mathf.Sin((h - 18f) / 12f * Mathf.PI * 2f)) * 40f;
+
+            float yaw = Mathf.Lerp(-90f, 90f, Mathf.Clamp01((h - 6f) / 12f));
+            if (h < 6f || h > 18f) yaw = Mathf.Lerp(90f, 270f, Mathf.Clamp01(
+                ((h < 6f ? h + 6f : h - 18f) / 12f)));
+
+            if (sun == null)
+            {
+                // ищем направленный свет в открытой сцене, чтобы не требовать настройки
+                foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                    if (l.type == LightType.Directional) { sun = l; break; }
+            }
+            if (sun != null)
+            {
+                sun.transform.rotation = Quaternion.Euler(elev, yaw + 90f, 0f);
+                // 0..1 «дневность»: плавно 0 ночью и 1 в полдень
+                float daylight = Mathf.Clamp01(Mathf.Sin(
+                    Mathf.Clamp01(Mathf.InverseLerp(5f, 19f, h)) * Mathf.PI));
+                float t = Mathf.Clamp01(daylight);
+                Color c = Color.Lerp(sunColorLow, sunColorNoon, t);
+                // ночь: холодная луна
+                if (h < 5.5f || h > 19.5f)
+                    c = Color.Lerp(new Color(0.55f, 0.65f, 0.95f), c,
+                        Mathf.Clamp01(Mathf.Min(Mathf.Abs(h - 5.5f), Mathf.Abs(h - 19.5f)) / 2.5f));
+                sun.color = force ? c : Color.Lerp(sun.color, c, 0.08f);
+                float target = Mathf.Lerp(0.06f, sunIntensity, t);
+                sun.intensity = force ? target : Mathf.Lerp(sun.intensity, target, 0.08f);
+            }
+
+            // ---- туман и фон ------------------------------------------------
+            float dn = Mathf.Clamp01(Mathf.Clamp01(Mathf.InverseLerp(5f, 19f, h)));
+            Color fogDay = new Color(0.66f, 0.71f, 0.72f);
+            Color fogNight = new Color(0.05f, 0.07f, 0.12f);
+            Color fogDusk = new Color(0.86f, 0.58f, 0.42f);
+            Color fogCol = Color.Lerp(fogNight, fogDay, dn);
+            float dusk = 1f - Mathf.Abs(Mathf.Clamp01((h - 5f) / 14f) * 2f - 1f);
+            fogCol = Color.Lerp(fogCol, fogDusk, dusk * 0.55f);
+
+            if (driveFog)
+            {
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.Linear;
+                RenderSettings.fogColor = force ? fogCol
+                    : Color.Lerp(RenderSettings.fogColor, fogCol, 0.08f);
+                // на большой карте дальность тумана тоже большая
+                RenderSettings.fogStartDistance = Mathf.Lerp(600f, 1800f, dn);
+                RenderSettings.fogEndDistance = Mathf.Lerp(2600f, 7000f, dn);
+            }
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            Color ambSky = Color.Lerp(new Color(0.06f, 0.09f, 0.16f),
+                                      new Color(0.52f, 0.58f, 0.66f), dn);
+            RenderSettings.ambientSkyColor = ambSky;
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.04f, 0.06f, 0.10f),
+                                      new Color(0.44f, 0.46f, 0.44f), dn);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.02f, 0.03f, 0.05f),
+                                      new Color(0.30f, 0.29f, 0.26f), dn);
+
+            // ---- небо и облака ---------------------------------------------
+            if (_sky != null)
+            {
+                Color zen = Color.Lerp(new Color(0.02f, 0.04f, 0.10f),
+                                       new Color(0.20f, 0.42f, 0.78f), dn);
+                Color hor = Color.Lerp(new Color(0.08f, 0.11f, 0.20f),
+                                       new Color(0.68f, 0.79f, 0.90f), dn);
+                hor = Color.Lerp(hor, new Color(0.95f, 0.62f, 0.42f), dusk * 0.5f);
+                _sky.zenith = force ? zen : Color.Lerp(_sky.zenith, zen, 0.08f);
+                _sky.horizon = force ? hor : Color.Lerp(_sky.horizon, hor, 0.08f);
+                _sky.cloudLit = Color.Lerp(new Color(0.20f, 0.24f, 0.34f),
+                                           new Color(0.97f, 0.97f, 0.99f), dn);
+                _sky.cloudShade = Color.Lerp(new Color(0.10f, 0.12f, 0.19f),
+                                             new Color(0.62f, 0.66f, 0.74f), dn);
+            }
+        }
+
+        /// <summary>Создать цикл суток в сцене (вызывает меню).</summary>
+        public static DaylightCycle Ensure()
+        {
+#if UNITY_2022_2_OR_NEWER
+            var existing = FindAnyObjectByType<DaylightCycle>();
+#else
+            var existing = FindObjectOfType<DaylightCycle>();
+#endif
+            if (existing != null) return existing;
+            var go = new GameObject("Daylight");
+            return go.AddComponent<DaylightCycle>();
+        }
+    }
+}

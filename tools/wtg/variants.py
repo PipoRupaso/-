@@ -19,7 +19,10 @@ from turbine import Variant
 SCALE = 1.0
 
 SHAPE = dict(
-    tower_h=95.0 * SCALE, tower_r0=3.4 * SCALE, tower_r1=1.9 * SCALE, sections=6,
+    # Башня в 2 раза толще (по просьбе): r0 6.8 м, r1 3.8 м. При высоте 95 м
+    # это «толстая» башня с отношением ~14:1 — читается монументально.
+    tower_h=95.0 * SCALE, tower_r0=3.4 * 2.0 * SCALE, tower_r1=1.9 * 2.0 * SCALE,
+    sections=6,
     nacelle_len=11.0 * SCALE, nacelle_w=3.6 * SCALE, nacelle_h=3.6 * SCALE,
     nacelle_kind="can",
     rotor_r=41.0 * SCALE, blade_c=2.6 * SCALE, blades=3, pitch_deg=3.0, cone_deg=4.0,

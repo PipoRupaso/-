@@ -34,13 +34,18 @@ import texture as T
 import variants as V
 
 # --- параметры поля --------------------------------------------------------
-FIELD = 640.0          # размер карты, м
-GRID = 201             # узлов сетки по стороне (шаг 3.2 м)
-PAD_R = 13.0           # ровная площадка под ВЭУ, радиус
-BLEND_R = 30.0         # радиус сглаживания площадки в рельеф
-MIN_SPACING = 108.0    # минимальное расстояние между машинами, м
+# МАСШТАБ ×10: карта выросла с 640 м до 6400 м по стороне, расстояния между
+# машинами — с 108 м до 1080 м. Рельеф тоже растянут (см. heightmap), иначе
+# поле выглядело бы плоским: те же 130 м перепада на 6.4 км — это ничто.
+WORLD = 10.0           # общий множитель карты
+FIELD = 640.0 * WORLD  # размер карты, м
+GRID = 321             # узлов сетки по стороне (шаг 20 м)
+PAD_R = 14.5           # ровная площадка под ВЭУ, радиус (не масштабируется)
+BLEND_R = 24.5         # радиус сглаживания площадки в рельеф (14.5 ровно + 10 переход)
+MIN_SPACING = 108.0 * WORLD   # минимальное расстояние между машинами, м
 ROAD_HALF = 2.6        #半 ширина грунтовки, м
 ROAD_LEVEL = 4.0       # в каком радиусе выравнивать полотно
+REL_STEP = FIELD / (GRID - 1)   # шаг сетки, м
 
 
 # ---------------------------------------------------------------------------
@@ -72,19 +77,24 @@ def _lattice(shape, cell_m, seed):
 
 
 def heightmap(shape=(GRID, GRID)) -> np.ndarray:
-    """Рельеф: пологие холмы + средние складки + мелкая рябь."""
-    big = _lattice(shape, 168.0, 5501) - 0.5
-    mid = _lattice(shape, 74.0, 5502) - 0.5
-    small = _lattice(shape, 31.0, 5503) - 0.5
-    h = big * 26.0 + mid * 17.0 + small * 5.0
+    """Рельеф: пологие холмы + средние складки + мелкая рябь.
+
+    Все «длины волн» и амплитуды умножены на WORLD: на карте 6.4 × 6.4 км
+    холмы должны быть километровыми и высокими (до ~130 м), иначе поле
+    выглядит плоским столом.
+    """
+    big = _lattice(shape, 168.0 * WORLD, 5501) - 0.5
+    mid = _lattice(shape, 74.0 * WORLD, 5502) - 0.5
+    small = _lattice(shape, 31.0 * WORLD, 5503) - 0.5
+    h = big * 26.0 * WORLD + mid * 17.0 * WORLD + small * 5.0 * WORLD
     # «гребни»: мягкое возвышение над долинами, чтобы были читаемые холмы
-    ridge = np.clip(np.abs(_lattice(shape, 120.0, 5504) - 0.5) * 2.0, 0, 1)
-    h += (ridge ** 1.5) * 15.0
+    ridge = np.clip(np.abs(_lattice(shape, 120.0 * WORLD, 5504) - 0.5) * 2.0, 0, 1)
+    h += (ridge ** 1.5) * 15.0 * WORLD
     # общий наклон: поле плавно поднимается к северо-востоку
     yy, xx = np.mgrid[0:shape[0], 0:shape[1]]
     u = xx / (shape[1] - 1)
     v = yy / (shape[0] - 1)
-    h += (u * 0.45 + v * 0.30) * 7.0
+    h += (u * 0.45 + v * 0.30) * 7.0 * WORLD
     # края поля мягко опускаются — карта не «обрывается» стеной
     edge = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)) * 2.0
     h *= np.clip(edge * 1.7, 0.45, 1.0)
@@ -104,7 +114,7 @@ def pick_sites(h: np.ndarray, count: int = 8):
     n = h.shape[0]
     step = FIELD / (n - 1)
     cand = []
-    margin = 70.0
+    margin = 70.0 * WORLD
     for iz in range(4, n - 4, 3):
         for ix in range(4, n - 4, 3):
             x, z = grid_to_world(ix, iz, h.shape)
@@ -123,7 +133,7 @@ def pick_sites(h: np.ndarray, count: int = 8):
             break
     # разложить по порядку «юго-запад -> северо-восток», чтобы нумерация
     # на карте читалась как маршрут обхода
-    sites.sort(key=lambda s: (round((s["z"] + FIELD * 0.5) / 140.0), s["x"]))
+    sites.sort(key=lambda s: (round((s["z"] + FIELD * 0.5) / (140.0 * WORLD)), s["x"]))
     return sites
 
 
@@ -355,10 +365,11 @@ def draw_map(h, sites, polylines, path, contours=True):
         d.text((cx - tw / 2, cy - 8), num, fill=(255, 250, 240), font=f_big)
     # масштабная линейка
     sx, sy = 24, px - 30
-    L = 100.0 / FIELD * px
+    L = 500.0 / FIELD * px   # 500 м
     d.rectangle([sx, sy, sx + L, sy + 5], fill=(240, 236, 226))
-    d.text((sx, sy - 18), "100 м", fill=(240, 236, 226), font=f_small)
-    d.text((px - 168, 18), "поле 640 × 640 м", fill=(238, 234, 224), font=f_small)
+    d.text((sx, sy - 18), "500 м", fill=(240, 236, 226), font=f_small)
+    d.text((px - 214, 18), f"поле {FIELD/1000:g} × {FIELD/1000:g} км",
+           fill=(238, 234, 224), font=f_small)
     d.text((18, 18), "N", fill=(238, 234, 224), font=f_big)
     d.line([24, 46, 24, 34], fill=(238, 234, 224), width=2)
     d.polygon([(24, 26), (20, 36), (28, 36)], fill=(238, 234, 224))

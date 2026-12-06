@@ -324,7 +324,13 @@ def main():
                 "Point-фильтр, без сжатия, материалы на шейдере RetroPS1.")
     bullet(doc, "«2. Собрать префабы с контроллерами»: MeshCollider, "
                 "WindTurbineController, DoorController, зоны лазания, точка спавна.")
-    bullet(doc, "«3. Выставить сцену с парком»: восемь машин, свет и туман.")
+    bullet(doc, "«3. Выставить сцену с парком»: восемь машин на карте 6.4 × 6.4 км "
+                "(в среднем больше километра друг от друга), свет, туман, "
+                "небо с движущимися облаками (ParkSky) и время суток по "
+                "реальным часам (DaylightCycle).")
+    bullet(doc, "Трава: одиночные травинки высотой 2.5 м, гнутся по шагам вдоль "
+                "стебля под общий ветер и приминаются у ног игрока; на карте "
+                "6.4 км чанки строятся только вокруг игрока.")
     bullet(doc, "Управление в прототипе: WASD, Shift — бег, E — взяться за "
                 "лестницу, W/S — вверх/вниз.")
 
@@ -333,8 +339,9 @@ def main():
           ["Путь", "Содержимое"],
           [["Assets/WindTurbinePark/Models", "WTG_01…08.dae, иерархия узлов"],
            ["Assets/WindTurbinePark/Textures", "108 текстур 64/128/256 px"],
-           ["Assets/WindTurbinePark/Shaders", "RetroPS1.shader (джиттер, туман)"],
-           ["Assets/WindTurbinePark/Scripts", "движение, лазание, двери, ветер"],
+           ["Assets/WindTurbinePark/Shaders", "RetroPS1, GrassTuft, ParkSky (облака)"],
+           ["Assets/WindTurbinePark/Scripts", "движение, лазание, двери, ветер, "
+                                               "трава, небо и время суток"],
            ["Assets/WindTurbinePark/Editor", "импорт материалов, префабов, сцены"],
            ["Assets/WindTurbinePark/wtg_manifest.json", "габариты, узлы, лестницы, износ"],
            ["tools/wtg", "генератор: геометрия, текстуры, экспорт"],

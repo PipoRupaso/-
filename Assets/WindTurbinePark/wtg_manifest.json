@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-06T10:35:13Z",
+ "generated": "2026-12-06T10:53:57Z",
  "units": "meters",
  "upAxis": "Y",
  "turbines": [
@@ -39,7 +39,7 @@
     "chassisCenter": [
      0.0,
      0.0,
-     5.5
+     8.9
     ],
     "chassisRadius": 3.2,
     "ladders": [
@@ -47,7 +47,7 @@
       "base": [
        0.0,
        0.55,
-       -3.6999999999999997
+       -7.1
       ],
       "height": 93.9,
       "width": 0.46,
@@ -64,12 +64,12 @@
     "nacelleY": 95.14,
     "rotorRadius": 39.56,
     "nominalRpm": 15.0,
-    "towerRadiusBottom": 3.4,
-    "towerRadiusTop": 1.9,
+    "towerRadiusBottom": 6.8,
+    "towerRadiusTop": 3.8,
     "nacelleWidth": 3.6,
     "nacelleLength": 11.0,
     "nacelleHeight": 3.6,
-    "foundationRadius": 5.15,
+    "foundationRadius": 8.55,
     "yawAxis": "y",
     "baseOffsetY": -1.45,
     "rotorAxis": "z",
@@ -694,7 +694,7 @@
       1.0,
       0.0,
       0.0,
-      0.41,
+      -0.769516,
       0.0,
       1.0,
       0.0,
@@ -702,7 +702,7 @@
       0.0,
       0.0,
       1.0,
-      3.46,
+      6.725239,
       0.0,
       0.0,
       0.0,
@@ -786,7 +786,7 @@
     "chassisCenter": [
      0.0,
      0.0,
-     5.5
+     8.9
     ],
     "chassisRadius": 3.2,
     "ladders": [
@@ -794,7 +794,7 @@
       "base": [
        0.0,
        0.55,
-       -3.6999999999999997
+       -7.1
       ],
       "height": 93.9,
       "width": 0.46,
@@ -811,12 +811,12 @@
     "nacelleY": 95.14,
     "rotorRadius": 39.56,
     "nominalRpm": 15.0,
-    "towerRadiusBottom": 3.4,
-    "towerRadiusTop": 1.9,
+    "towerRadiusBottom": 6.8,
+    "towerRadiusTop": 3.8,
     "nacelleWidth": 3.6,
     "nacelleLength": 11.0,
     "nacelleHeight": 3.6,
-    "foundationRadius": 5.15,
+    "foundationRadius": 8.55,
     "yawAxis": "y",
     "baseOffsetY": -1.45,
     "rotorAxis": "z",
@@ -1441,7 +1441,7 @@
       1.0,
       0.0,
       0.0,
-      0.41,
+      -0.769516,
       0.0,
       1.0,
       0.0,
@@ -1449,7 +1449,7 @@
       0.0,
       0.0,
       1.0,
-      3.46,
+      6.725239,
       0.0,
       0.0,
       0.0,
@@ -1533,7 +1533,7 @@
     "chassisCenter": [
      0.0,
      0.0,
-     5.5
+     8.9
     ],
     "chassisRadius": 3.2,
     "ladders": [
@@ -1541,7 +1541,7 @@
       "base": [
        0.0,
        0.55,
-       -3.6999999999999997
+       -7.1
       ],
       "height": 93.9,
       "width": 0.46,
@@ -1558,12 +1558,12 @@
     "nacelleY": 95.14,
     "rotorRadius": 39.56,
     "nominalRpm": 15.0,
-    "towerRadiusBottom": 3.4,
-    "towerRadiusTop": 1.9,
+    "towerRadiusBottom": 6.8,
+    "towerRadiusTop": 3.8,
     "nacelleWidth": 3.6,
     "nacelleLength": 11.0,
     "nacelleHeight": 3.6,
-    "foundationRadius": 5.15,
+    "foundationRadius": 8.55,
     "yawAxis": "y",
     "baseOffsetY": -1.45,
     "rotorAxis": "z",
@@ -2188,7 +2188,7 @@
       1.0,
       0.0,
       0.0,
-      0.41,
+      -0.769516,
       0.0,
       1.0,
       0.0,
@@ -2196,7 +2196,7 @@
       0.0,
       0.0,
       1.0,
-      3.46,
+      6.725239,
       0.0,
       0.0,
       0.0,
@@ -2280,7 +2280,7 @@
     "chassisCenter": [
      0.0,
      0.0,
-     5.5
+     8.9
     ],
     "chassisRadius": 3.2,
     "ladders": [
@@ -2288,7 +2288,7 @@
       "base": [
        0.0,
        0.55,
-       -3.6999999999999997
+       -7.1
       ],
       "height": 93.9,
       "width": 0.46,
@@ -2305,12 +2305,12 @@
     "nacelleY": 95.14,
     "rotorRadius": 39.56,
     "nominalRpm": 15.0,
-    "towerRadiusBottom": 3.4,
-    "towerRadiusTop": 1.9,
+    "towerRadiusBottom": 6.8,
+    "towerRadiusTop": 3.8,
     "nacelleWidth": 3.6,
     "nacelleLength": 11.0,
     "nacelleHeight": 3.6,
-    "foundationRadius": 5.15,
+    "foundationRadius": 8.55,
     "yawAxis": "y",
     "baseOffsetY": -1.45,
     "rotorAxis": "z",
@@ -2935,7 +2935,7 @@
       1.0,
       0.0,
       0.0,
-      0.41,
+      -0.769516,
       0.0,
       1.0,
       0.0,
@@ -2943,7 +2943,7 @@
       0.0,
       0.0,
       1.0,
-      3.46,
+      6.725239,
       0.0,
       0.0,
       0.0,
@@ -3027,7 +3027,7 @@
     "chassisCenter": [
      0.0,
      0.0,
-     5.5
+     8.9
     ],
     "chassisRadius": 3.2,
     "ladders": [
@@ -3035,7 +3035,7 @@
       "base": [
        0.0,
        0.55,
-       -3.6999999999999997
+       -7.1
       ],
       "height": 93.9,
       "width": 0.46,
@@ -3052,12 +3052,12 @@
     "nacelleY": 95.14,
     "rotorRadius": 39.56,
     "nominalRpm": 15.0,
-    "towerRadiusBottom": 3.4,
-    "towerRadiusTop": 1.9,
+    "towerRadiusBottom": 6.8,
+    "towerRadiusTop": 3.8,
     "nacelleWidth": 3.6,
     "nacelleLength": 11.0,
     "nacelleHeight": 3.6,
-    "foundationRadius": 5.15,
+    "foundationRadius": 8.55,
     "yawAxis": "y",
     "baseOffsetY": -1.45,
     "rotorAxis": "z",
@@ -3682,7 +3682,7 @@
       1.0,
       0.0,
       0.0,
-      0.41,
+      -0.769516,
       0.0,
       1.0,
       0.0,
@@ -3690,7 +3690,7 @@
       0.0,
       0.0,
       1.0,
-      3.46,
+      6.725239,
       0.0,
       0.0,
       0.0,
@@ -3774,7 +3774,7 @@
     "chassisCenter": [
      0.0,
      0.0,
-     5.5
+     8.9
     ],
     "chassisRadius": 3.2,
     "ladders": [
@@ -3782,7 +3782,7 @@
       "base": [
        0.0,
        0.55,
-       -3.6999999999999997
+       -7.1
       ],
       "height": 93.9,
       "width": 0.46,
@@ -3799,12 +3799,12 @@
     "nacelleY": 95.14,
     "rotorRadius": 39.56,
     "nominalRpm": 15.0,
-    "towerRadiusBottom": 3.4,
-    "towerRadiusTop": 1.9,
+    "towerRadiusBottom": 6.8,
+    "towerRadiusTop": 3.8,
     "nacelleWidth": 3.6,
     "nacelleLength": 11.0,
     "nacelleHeight": 3.6,
-    "foundationRadius": 5.15,
+    "foundationRadius": 8.55,
     "yawAxis": "y",
     "baseOffsetY": -1.45,
     "rotorAxis": "z",
@@ -4429,7 +4429,7 @@
       1.0,
       0.0,
       0.0,
-      0.41,
+      -0.769516,
       0.0,
       1.0,
       0.0,
@@ -4437,7 +4437,7 @@
       0.0,
       0.0,
       1.0,
-      3.46,
+      6.725239,
       0.0,
       0.0,
       0.0,
@@ -4521,7 +4521,7 @@
     "chassisCenter": [
      0.0,
      0.0,
-     5.5
+     8.9
     ],
     "chassisRadius": 3.2,
     "ladders": [
@@ -4529,7 +4529,7 @@
       "base": [
        0.0,
        0.55,
-       -3.6999999999999997
+       -7.1
       ],
       "height": 93.9,
       "width": 0.46,
@@ -4546,12 +4546,12 @@
     "nacelleY": 95.14,
     "rotorRadius": 39.56,
     "nominalRpm": 15.0,
-    "towerRadiusBottom": 3.4,
-    "towerRadiusTop": 1.9,
+    "towerRadiusBottom": 6.8,
+    "towerRadiusTop": 3.8,
     "nacelleWidth": 3.6,
     "nacelleLength": 11.0,
     "nacelleHeight": 3.6,
-    "foundationRadius": 5.15,
+    "foundationRadius": 8.55,
     "yawAxis": "y",
     "baseOffsetY": -1.45,
     "rotorAxis": "z",
@@ -5176,7 +5176,7 @@
       1.0,
       0.0,
       0.0,
-      0.41,
+      -0.769516,
       0.0,
       1.0,
       0.0,
@@ -5184,7 +5184,7 @@
       0.0,
       0.0,
       1.0,
-      3.46,
+      6.725239,
       0.0,
       0.0,
       0.0,
@@ -5268,7 +5268,7 @@
     "chassisCenter": [
      0.0,
      0.0,
-     5.5
+     8.9
     ],
     "chassisRadius": 3.2,
     "ladders": [
@@ -5276,7 +5276,7 @@
       "base": [
        0.0,
        0.55,
-       -3.6999999999999997
+       -7.1
       ],
       "height": 93.9,
       "width": 0.46,
@@ -5293,12 +5293,12 @@
     "nacelleY": 95.14,
     "rotorRadius": 39.56,
     "nominalRpm": 15.0,
-    "towerRadiusBottom": 3.4,
-    "towerRadiusTop": 1.9,
+    "towerRadiusBottom": 6.8,
+    "towerRadiusTop": 3.8,
     "nacelleWidth": 3.6,
     "nacelleLength": 11.0,
     "nacelleHeight": 3.6,
-    "foundationRadius": 5.15,
+    "foundationRadius": 8.55,
     "yawAxis": "y",
     "baseOffsetY": -1.45,
     "rotorAxis": "z",
@@ -5923,7 +5923,7 @@
       1.0,
       0.0,
       0.0,
-      0.41,
+      -0.769516,
       0.0,
       1.0,
       0.0,
@@ -5931,7 +5931,7 @@
       0.0,
       0.0,
       1.0,
-      3.46,
+      6.725239,
       0.0,
       0.0,
       0.0,

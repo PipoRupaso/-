@@ -34,7 +34,7 @@ app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9aa8b2);
-scene.fog = new THREE.Fog(0xa8b4b8, 260, 1100);
+scene.fog = new THREE.Fog(0xa8b4b8, 600, 2600);   // карта 6.4 км
 
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 2600);
 
@@ -49,6 +49,7 @@ scene.add(fill);
 
 // небо
 let skyMesh = null;
+let skyMatRef = null;
 {
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -56,14 +57,33 @@ let skyMesh = null;
       top: { value: new THREE.Color(0x5a7288) },
       mid: { value: new THREE.Color(0xb2bcbe) },
       bot: { value: new THREE.Color(0x77806e) },
+      uOffset: { value: new THREE.Vector2(0, 0) },   // сдвиг облаков
+      uTime: { value: 0 },
     },
     vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);} `,
     fragmentShader: `varying vec3 vP; uniform vec3 top, mid, bot;
+      uniform vec2 uOffset; uniform float uTime;
+      // дешёвый «шум» из синусов: две октавы наезжающих друг на друга
+      float clouds(vec2 p){
+        float a = sin(p.x * 2.1 + uTime * 0.07) * sin(p.y * 1.7 - uTime * 0.05);
+        float b = sin((p.x + p.y) * 4.3 - uTime * 0.11) * 0.5;
+        float c = sin(p.x * 7.7 + p.y * 5.9 + uTime * 0.17) * 0.25;
+        return a * 0.6 + b + c;
+      }
       void main(){ float h = normalize(vP).y;
         vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.65)) : mix(mid, bot, pow(-h, 0.45));
+        // облака только над горизонтом
+        if (h > 0.02) {
+          vec2 p = vP.xz / max(1.0, length(vP.xz)) * 3.4 + uOffset;
+          float n = clouds(p);
+          float cov = smoothstep(0.15, 0.75, n);
+          vec3 cl = mix(vec3(0.86, 0.88, 0.90), vec3(1.0), smoothstep(0.4, 0.9, n));
+          c = mix(c, cl, cov * 0.75 * smoothstep(0.02, 0.35, h));
+        }
         gl_FragColor = vec4(c, 1.0); }`,
   });
-  skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1800, 20, 12), skyMat);
+  skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1800, 24, 16), skyMat);
+  skyMatRef = skyMat;
   scene.add(skyMesh);
 }
 
@@ -651,13 +671,24 @@ function frame(now) {
   camera.position.copy(state.pos);
   camera.rotation.set(state.pitch, state.yaw, 0, "YXZ");
   if (skyMesh) skyMesh.position.copy(state.pos);   // небо всегда вокруг игрока
+  // облака едут по ветру — тем же направлением, что вращает роторы
+  if (skyMatRef) {
+    // ветер здесь тот же, что поворачивает гондолы: они смотрят по ветру
+    const yaw = state.objects.length ? state.objects[0].root.rotation.y : 0;
+    const u = skyMatRef.uniforms;
+    const t = now / 1000;
+    u.uTime.value = t;
+    u.uOffset.value.x = -Math.sin(yaw) * t * 0.02;
+    u.uOffset.value.y = -Math.cos(yaw) * t * 0.02;
+  }
   // дальность тумана зависит от того, идём мы или летим
   const fog = scene.fog;
   if (fog) {
-    const far = state.fly ? 2200 : 1100;
-    fog.near = state.fly ? 700 : 260;
+    const far = state.fly ? 5200 : 2600;
+    fog.near = state.fly ? 1200 : 600;
     fog.far = far;
-    camera.far = state.fly ? 3200 : 2600;
+    // карта 6.4 км: с высоты полёта должно быть видно весь парк
+    camera.far = state.fly ? 7500 : 6000;
     camera.updateProjectionMatrix();
   }
   renderer.render(scene, camera);

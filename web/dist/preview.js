@@ -23627,7 +23627,7 @@
   };
 
   // src/terrain.js
-  var FIELD = 640;
+  var FIELD = 6400;
   var Field = class {
     constructor(data) {
       this.data = data;
@@ -23760,7 +23760,7 @@
   app.appendChild(renderer.domElement);
   var scene = new Scene();
   scene.background = new Color(10135730);
-  scene.fog = new Fog(11056312, 260, 1100);
+  scene.fog = new Fog(11056312, 600, 2600);
   var camera = new PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 2600);
   var sun = new DirectionalLight(16773592, 1.35);
   sun.position.set(-0.5, 0.78, 0.32).multiplyScalar(200);
@@ -23770,6 +23770,7 @@
   fill.position.set(120, 60, -160);
   scene.add(fill);
   var skyMesh = null;
+  var skyMatRef = null;
   {
     const skyMat = new ShaderMaterial({
       side: BackSide,
@@ -23778,15 +23779,35 @@
       uniforms: {
         top: { value: new Color(5927560) },
         mid: { value: new Color(11713726) },
-        bot: { value: new Color(7831662) }
+        bot: { value: new Color(7831662) },
+        uOffset: { value: new Vector2(0, 0) },
+        // сдвиг облаков
+        uTime: { value: 0 }
       },
       vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);} `,
       fragmentShader: `varying vec3 vP; uniform vec3 top, mid, bot;
+      uniform vec2 uOffset; uniform float uTime;
+      // \u0434\u0435\u0448\u0451\u0432\u044B\u0439 \xAB\u0448\u0443\u043C\xBB \u0438\u0437 \u0441\u0438\u043D\u0443\u0441\u043E\u0432: \u0434\u0432\u0435 \u043E\u043A\u0442\u0430\u0432\u044B \u043D\u0430\u0435\u0437\u0436\u0430\u044E\u0449\u0438\u0445 \u0434\u0440\u0443\u0433 \u043D\u0430 \u0434\u0440\u0443\u0433\u0430
+      float clouds(vec2 p){
+        float a = sin(p.x * 2.1 + uTime * 0.07) * sin(p.y * 1.7 - uTime * 0.05);
+        float b = sin((p.x + p.y) * 4.3 - uTime * 0.11) * 0.5;
+        float c = sin(p.x * 7.7 + p.y * 5.9 + uTime * 0.17) * 0.25;
+        return a * 0.6 + b + c;
+      }
       void main(){ float h = normalize(vP).y;
         vec3 c = h > 0.0 ? mix(mid, top, pow(h, 0.65)) : mix(mid, bot, pow(-h, 0.45));
+        // \u043E\u0431\u043B\u0430\u043A\u0430 \u0442\u043E\u043B\u044C\u043A\u043E \u043D\u0430\u0434 \u0433\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u043E\u043C
+        if (h > 0.02) {
+          vec2 p = vP.xz / max(1.0, length(vP.xz)) * 3.4 + uOffset;
+          float n = clouds(p);
+          float cov = smoothstep(0.15, 0.75, n);
+          vec3 cl = mix(vec3(0.86, 0.88, 0.90), vec3(1.0), smoothstep(0.4, 0.9, n));
+          c = mix(c, cl, cov * 0.75 * smoothstep(0.02, 0.35, h));
+        }
         gl_FragColor = vec4(c, 1.0); }`
     });
-    skyMesh = new Mesh(new SphereGeometry(1800, 20, 12), skyMat);
+    skyMesh = new Mesh(new SphereGeometry(1800, 24, 16), skyMat);
+    skyMatRef = skyMat;
     scene.add(skyMesh);
   }
   var state = {
@@ -24391,12 +24412,20 @@
     camera.rotation.set(state.pitch, state.yaw, 0, "YXZ");
     if (skyMesh)
       skyMesh.position.copy(state.pos);
+    if (skyMatRef) {
+      const yaw = state.objects.length ? state.objects[0].root.rotation.y : 0;
+      const u = skyMatRef.uniforms;
+      const t = now / 1e3;
+      u.uTime.value = t;
+      u.uOffset.value.x = -Math.sin(yaw) * t * 0.02;
+      u.uOffset.value.y = -Math.cos(yaw) * t * 0.02;
+    }
     const fog = scene.fog;
     if (fog) {
-      const far = state.fly ? 2200 : 1100;
-      fog.near = state.fly ? 700 : 260;
+      const far = state.fly ? 5200 : 2600;
+      fog.near = state.fly ? 1200 : 600;
       fog.far = far;
-      camera.far = state.fly ? 3200 : 2600;
+      camera.far = state.fly ? 7500 : 6e3;
       camera.updateProjectionMatrix();
     }
     renderer.render(scene, camera);

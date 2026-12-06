@@ -52,7 +52,13 @@ def main():
     R = v.tower_r0
     shot(root, matmap, teximgs, (-5.2, 2.0, -6.0), (0, 3.2, -R - 0.4), 46, (900, 640),
          "detail_ladder.png", fog_start=60, fog_end=300)
-    shot(root, matmap, teximgs, (5.6, 2.3, 6.4), (0, 1.7, R), 50, (900, 640),
+    # камера смотрит на дверь: она теперь на середине грани (90°+10°),
+    # поэтому целимся по нормали двери, а не строго по +Z
+    import math as _m
+    _a = _m.radians(90.0 + 360.0 / 18.0 * 0.5)
+    shot(root, matmap, teximgs,
+         (_m.cos(_a) * (R + 9.0), 2.6, _m.sin(_a) * (R + 9.0)),
+         (_m.cos(_a) * R, 1.9, _m.sin(_a) * R), 50, (900, 640),
          "detail_door.png", fog_start=60, fog_end=300)
     # номер на корпусе крупным планом
     shot(root, matmap, teximgs, (2.0, H * 0.385, 16.0), (0, H * 0.385, 0), 34,

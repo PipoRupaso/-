@@ -7,7 +7,8 @@
  */
 import * as THREE from "three";
 
-export const FIELD = 640;
+// размер карты по умолчанию; реальный берётся из field.json (сейчас 6400 м)
+export const FIELD = 6400;
 
 export class Field {
   constructor(data) {

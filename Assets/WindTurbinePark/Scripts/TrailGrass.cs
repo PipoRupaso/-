@@ -9,7 +9,9 @@ namespace WindTurbinePark
     ///
     /// ОПТИМИЗАЦИЯ (по пунктам, как просили):
     ///   1. Один меш на чанк 32 м — не тысячи GameObject'ов, а десятки
-    ///      MeshRenderer'ов. Всё колыхание — в вершинном шейдере, CPU молчит.
+    ///      MeshRenderer'ов. Колыхание считает C# по шагам вдоль стебля
+    ///      (шейдер умеет двигать только целиком квад — тогда травинка
+    ///      отрывалась бы от земли).
     ///   2. ДВА УРОВНЯ ДЕТАЛИЗАЦИИ по расстоянию до игрока:
     ///        • ближний чанк  — 2 скрещённых квада (8 треугольников на кустик);
     ///        • дальний чанк  — 1 квад (2 треугольника);
@@ -37,8 +39,8 @@ namespace WindTurbinePark
         public float farDensity = 9f;
         [Tooltip("Радиус травы от центра, м")]
         public float radius = 320f;
-        const float PAD_FLAT = 9.5f;
-        const float PAD_BLEND = 9f;
+        const float PAD_FLAT = 14.5f;
+        const float PAD_BLEND = 10f;
         [Tooltip("Размер чанка, м")]
         public float chunkSize = 32f;
         [Tooltip("До этого расстояния от игрока трава детальная")]
@@ -52,9 +54,19 @@ namespace WindTurbinePark
         [Tooltip("Жёсткость стебля: 2 — настоящая трава, 1 — мягкая палка")]
         [Range(1f, 6f)] public float bendPower = 2f;
 
+        [Header("Анимация ветра")]
+        [Tooltip("Число шагов по высоте травинки (сильнее изгиб — больше шагов)")]
+        [Range(2, 5)] public int animSteps = 3;
+        [Tooltip("Обновлять траву вблизи с этой частотой, раз в секунду (0 — каждый кадр)")]
+        public float animRate = 15f;
+        [Tooltip("Сколько чанков травы строить за кадр (меньше — плавнее, но позже появляется)")]
+        [Range(1, 48)] public int chunksPerFrame = 8;
+        [Tooltip("Радиус приминания травы игроком, м")]
+        public float playerRadius = 1.4f;
+
         [Header("Вид")]
         [Tooltip("Размер ОДНОЙ травинки: x — ширина, y — высота")]
-        public Vector3 bladeSize = new Vector3(0.16f, 0.62f, 0.16f);
+        public Vector3 bladeSize = new Vector3(0.48f, 2.48f, 0.48f);
         public Color tint = Color.white;
         [Range(0f, 1f)] public float cutoff = 0.42f;
 
@@ -67,10 +79,6 @@ namespace WindTurbinePark
 
         [Header("Диагностика")]
         public bool showStats = true;
-
-        static readonly int PlayerPosId = Shader.PropertyToID("_GrassPlayerPos");
-        static readonly int PlayerRadiusId = Shader.PropertyToID("_GrassPlayerRadius");
-        static readonly int SwayAmountId = Shader.PropertyToID("_GrassSwayAmount");
 
         private readonly List<GrassChunk> _chunks = new List<GrassChunk>();
         private Transform _player;
@@ -97,18 +105,39 @@ namespace WindTurbinePark
             public float sqrDist;
             public int bladesNear;
             public int bladesFar;
+            // данные анимации (только для детального меша)
+            public Vector3[] restVerts;   // исходные (несогнутые) вершины
+            public Vector3[] animVerts;   // буфер, который отправляем в меш
+            public float[] phases;        // фаза колыхания по вершинам
+            public float baseY;           // низ травы в локальных координатах
+            public float bladeHeight;     // высота травинки, м
         }
 
         void OnDestroy() => Clear();
 
         public void Clear()
         {
-            foreach (var c in _chunks)
+            for (int i = 0; i < _live.Count; i++)
+            {
+                var c = _live[i];
+                if (c.meshNear != null) DestroyImmediate(c.meshNear);
+                if (c.meshFar != null) DestroyImmediate(c.meshFar);
                 if (c.root != null) DestroyImmediate(c.root);
-            _chunks.Clear();
+            }
+            _live.Clear();
+            _slots = null;
+            _tried = null;
         }
 
-        /// <summary>Собрать траву по сетке чанков (вызывается из меню 3 и на старте).</summary>
+        // --- сетка чанков: карта 6.4 км, поэтому строим только то, что рядом ---
+
+        int _nx, _nz;              // размер сетки чанков
+        float _originX, _originZ;  // левый-нижний угол сетки
+        GrassChunk[] _slots;       // чанки по индексам, null — ещё не построен
+        bool[] _tried;             // чанк уже пытались построить
+        readonly List<GrassChunk> _live = new List<GrassChunk>();
+
+        /// <summary>Собрать сетку чанков (вызывается из меню 3 и на старте).</summary>
         public void Build()
         {
             Clear();
@@ -137,31 +166,32 @@ namespace WindTurbinePark
             var farMat = MakeMaterial("M_grass_blades_far", tuftTextures);
             farMat.SetColor("_Color", tint * 0.82f);
             farMat.SetFloat("_Cutoff", Mathf.Min(cutoff + 0.08f, 0.95f));
-            farMat.SetFloat("_BendPower", bendPower + 1f);
-            var nearMats = new Material[] { mat };
+            _nearMats = new Material[] { mat };
+            _farMat = farMat;
 
-            int perSide = Mathf.Max(1, Mathf.CeilToInt(radius * 2f / chunkSize));
-            float origin = -radius;
-            int total = 0;
+            // Сетка: карта большая, поэтому индексы считаем от угла, а сами
+            // чанки создаём ЛЕНИВО — только те, что попали в радиус видимости.
+            _nx = Mathf.Max(1, Mathf.CeilToInt(radius * 2f / chunkSize));
+            _nz = _nx;
+            _originX = -radius;
+            _originZ = -radius;
+            _slots = new GrassChunk[_nx * _nz];
+            _tried = new bool[_nx * _nz];
 
-            for (int cz = 0; cz < perSide; cz++)
-            {
-                for (int cx = 0; cx < perSide; cx++)
-                {
-                    float ox = origin + cx * chunkSize;
-                    float oz = origin + cz * chunkSize;
-                    var chunk = BuildChunk(ox, oz, cx, cz, nearMats, farMat);
-                    if (chunk == null) continue;
-                    chunk.root.transform.SetParent(transform, false);
-                    _chunks.Add(chunk);
-                    total += chunk.bladesFar;
-                }
-            }
+            // сразу заполняем то, что рядом с игроком (в редакторе — у старта),
+            // остальное достроится в Play по мере ходьбы
+            var pc = GetPlayer();
+            Vector3 seed = pc != null ? pc.position : Vector3.zero;
+            for (int i = 0; i < 40; i++) StreamChunks(seed);
 
-            Debug.Log($"[ВЭУ] трава: {_chunks.Count} чанков по {chunkSize:0} м, " +
-                      $"травинок ~{total} (дальний слой), ближний LOD {nearDistance:0} м, " +
-                      $"вариантов текстуры {tuftTextures.Length}, деталь строится на подходе");
+            Debug.Log($"[ВЭУ] трава: сетка {_nx}×{_nz} чанков по {chunkSize:0} м " +
+                      $"(радиус {radius:0} м), чанки строятся на подходе: " +
+                      $"видимость {viewDistance:0} м, LOD {nearDistance:0} м, " +
+                      $"вариантов текстуры {tuftTextures.Length}");
         }
+
+        Material[] _nearMats;
+        Material _farMat;
 
         Material MakeMaterial(string name, Texture2D[] texs)
         {
@@ -172,9 +202,6 @@ namespace WindTurbinePark
                 mat.SetTexture(slots[i], texs[Mathf.Min(i, texs.Length - 1)]);
             mat.SetColor("_Color", tint);
             mat.SetFloat("_Cutoff", cutoff);
-            mat.SetFloat("_SwayAmount", swayAmount);
-            mat.SetFloat("_SwaySpeed", swaySpeed);
-            mat.SetFloat("_BendPower", bendPower);
             return mat;
         }
 
@@ -200,13 +227,17 @@ namespace WindTurbinePark
             return h;
         }
 
-        GrassChunk BuildChunk(float ox, float oz, int cx, int cz,
-                              Material[] nearMats, Material farMat)
+        /// <summary>Построить ОДИН чанк (ленивый вызов из Update).</summary>
+        GrassChunk BuildChunk(float ox, float oz, int cx, int cz)
         {
-            // средняя точка чанка: нужно для расчёта расстояния до игрока
+            // средняя точка чанка: нужно для расстояния до игрока и высоты
             float midX = ox + chunkSize * 0.5f;
             float midZ = oz + chunkSize * 0.5f;
             Vector3 centre = new Vector3(midX, HeightAt(midX, midZ), midZ);
+
+            // полностью за пределами круга травы — чанк вообще не нужен
+            float halo = chunkSize * 0.7072f;
+            if (Mathf.Sqrt(midX * midX + midZ * midZ) - halo > radius) return null;
 
             // сразу строим только дешёвый меш: детальный появится, когда
             // игрок подойдёт (иначе на старте считались бы сотни тысяч кустиков)
@@ -216,12 +247,9 @@ namespace WindTurbinePark
             var go = new GameObject($"Grass_{cx}_{cz}");
             go.transform.position = centre;
 
-            // свой вариант кустика на чанк: поле не выглядит «обоями»
-            var nearMat = nearMats[(cx * 7 + cz * 13) % nearMats.Length];
-
             var mf = go.AddComponent<MeshFilter>();
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = farMat;
+            mr.sharedMaterial = _farMat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
             mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
@@ -233,11 +261,32 @@ namespace WindTurbinePark
             {
                 root = go, filter = mf, renderer = mr,
                 meshNear = null, meshFar = meshFar,
-                materialNear = nearMat, materialFar = farMat,
+                materialNear = _nearMats[(cx * 7 + cz * 13) & 0x7fffffff % _nearMats.Length],
+                materialFar = _farMat,
                 isNear = false,
                 cx = cx, cz = cz, ox = ox, oz = oz, centre = centre,
-                bladesNear = 0, bladesFar = far.verts.Count / 4,
+                bladesNear = 0, bladesFar = far.verts.Count / 6,
             };
+        }
+
+        /// <summary>Чанк по индексам сетки; создаётся при первом обращении.</summary>
+        GrassChunk ChunkAt(int ix, int iz)
+        {
+            if (_slots == null) return null;
+            if (ix < 0 || iz < 0 || ix >= _nx || iz >= _nz) return null;
+            int k = iz * _nx + ix;
+            if (_tried[k]) return _slots[k];
+            _tried[k] = true;
+            float ox = _originX + ix * chunkSize;
+            float oz = _originZ + iz * chunkSize;
+            var c = BuildChunk(ox, oz, ix, iz);
+            _slots[k] = c;
+            if (c != null)
+            {
+                c.root.transform.SetParent(transform, false);
+                _live.Add(c);
+            }
+            return c;
         }
 
         // --- генерация ---
@@ -248,6 +297,7 @@ namespace WindTurbinePark
             public List<Vector2> uvs;
             public List<int> tris;
             public List<Vector2> uvs1;   // вариант текстуры + фаза
+            public List<float> phase;    // фаза колыхания каждой вершины
         }
 
         MeshData GenerateMesh(float ox, float oz, int cx, int cz,
@@ -260,10 +310,10 @@ namespace WindTurbinePark
                 uvs = new List<Vector2>(),
                 tris = new List<int>(),
                 uvs1 = new List<Vector2>(),
+                phase = new List<float>(),
             };
 
-            // Каждая травинка — отдельный квад со своим поворотом, высотой,
-            // наклоном и текстуркой (вариант по UV1). Никаких «кустиков».
+            int steps = detail ? animSteps : 2;
             int count = Mathf.Max(1, Mathf.RoundToInt(perSqm * chunkSize * chunkSize));
 
             for (int i = 0; i < count; i++)
@@ -273,59 +323,54 @@ namespace WindTurbinePark
                 if (x * x + z * z > radius * radius) continue;
 
                 float y = HeightAt(x, z);
-                // меш живёт в локальных координатах чанка
                 Vector3 basePos = new Vector3(x, y - 0.02f, z) - centre;
 
-                // масштаб: одна травинка, а не букет
                 float scale = 0.55f + (float)rng.NextDouble() * 0.55f;
                 float rot = (float)rng.NextDouble() * 360f;
-                // 0..1 — какой из вариантов текстуры рисовать
                 float variant = (float)rng.NextDouble();
 
-                AddBlade(data, basePos, scale, rot, bladeSize, variant,
-                         (float)rng.NextDouble(), (float)rng.NextDouble());
+                AddBlade(data, basePos, scale, rot, bladeSize, variant, steps,
+                         (float)rng.NextDouble());
             }
             return data;
         }
 
         /// <summary>
-        /// ОДНА травинка: плоский квад, у которого низ широкий, а верх сведён
-        /// почти в точку, поэтому силуэт читается как стебель, а не «карточка».
-        /// Ветвится и гнётся уже в вершинном шейдере.
+        /// ОДНА травинка: полоса из нескольких шагов по высоте.
+        /// Корень (y = 0) НЕ двигается никогда, а верхние шаги сдвигаются —
+        /// именно поэтому получается изгиб, а не наклон всей карточки.
         /// </summary>
         static void AddBlade(MeshData d, Vector3 basePos, float scale, float rotDeg,
-                             Vector3 size, float variant, float leanX, float leanZ)
+                             Vector3 size, float variant, int steps, float phase)
         {
             float rad = rotDeg * Mathf.Deg2Rad;
-            // поперёк травинки
             Vector3 across = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad)) *
                              (0.5f * size.x * scale);
             float h = size.y * scale;
-            // небольшой природный наклон: каждая травинка растёт под своим углом
-            Vector3 lean = new Vector3((leanX - 0.5f) * 0.22f, 0f,
-                                       (leanZ - 0.5f) * 0.22f) * h;
-            Vector3 up = Vector3.up * h + lean;
-
             int i0 = d.verts.Count;
-            // низ — широкий, верх — узкий (0.18 ширины): силуэт стебля
-            d.verts.Add(basePos - across);
-            d.verts.Add(basePos + across);
-            d.verts.Add(basePos + across * 0.18f + up);
-            d.verts.Add(basePos - across * 0.18f + up);
 
-            d.uvs.Add(new Vector2(0f, 0f));
-            d.uvs.Add(new Vector2(1f, 0f));
-            d.uvs.Add(new Vector2(1f, 1f));
-            d.uvs.Add(new Vector2(0f, 1f));
+            for (int s = 0; s <= steps; s++)
+            {
+                float t = (float)s / steps;
+                // ширина: у корня полная, к кончику сходит почти в ноль
+                float w = Mathf.Lerp(1f, 0.12f, t * t);
+                Vector3 p = basePos + Vector3.up * (h * t);
+                d.verts.Add(p - across * w);
+                d.verts.Add(p + across * w);
+                d.uvs.Add(new Vector2(0f, t));
+                d.uvs.Add(new Vector2(1f, t));
+                d.uvs1.Add(new Vector2(variant, phase));
+                d.uvs1.Add(new Vector2(variant, phase));
+                d.phase.Add(phase);
+                d.phase.Add(phase);
+            }
 
-            // UV1: x — номер варианта текстуры, y — случайная фаза колыхания
-            d.uvs1.Add(new Vector2(variant, leanX));
-            d.uvs1.Add(new Vector2(variant, leanX));
-            d.uvs1.Add(new Vector2(variant, leanX));
-            d.uvs1.Add(new Vector2(variant, leanX));
-
-            d.tris.Add(i0); d.tris.Add(i0 + 1); d.tris.Add(i0 + 2);
-            d.tris.Add(i0); d.tris.Add(i0 + 2); d.tris.Add(i0 + 3);
+            for (int s = 0; s < steps; s++)
+            {
+                int a = i0 + s * 2;
+                d.tris.Add(a); d.tris.Add(a + 1); d.tris.Add(a + 2);
+                d.tris.Add(a + 1); d.tris.Add(a + 3); d.tris.Add(a + 2);
+            }
         }
 
         static Mesh ToMesh(MeshData d, string name)
@@ -338,6 +383,66 @@ namespace WindTurbinePark
             mesh.SetTriangles(d.tris, 0);
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        float _nextAnim;
+
+        /// <summary>
+        /// Согнуть траву чанка под ветер и игрока.
+        ///
+        /// Считаем смещение для каждой вершины: корень (t = 0) не двигается,
+        /// верхний шаг уходит дальше всех. Кривая — интеграл «мягкости»:
+        ///     bend(t) = 1 - (1 - t)^(p + 1)
+        /// у корня производная ~0 (жёстко), к кончику растёт (гнётся).
+        /// </summary>
+        void AnimateChunk(GrassChunk c, Vector2 windDir, float strength,
+                          float t, Vector3 playerPos)
+        {
+            var verts = c.animVerts;
+            var rest = c.restVerts;
+            if (verts == null || rest == null || verts.Length != rest.Length) return;
+
+            float amp = swayAmount * Mathf.Lerp(0.35f, 1.6f, strength);
+            float r = Mathf.Max(0.35f, playerRadius);
+            float pr2 = r * r;
+            Vector3 cp = c.centre;
+            float p = bendPower;
+
+            for (int i = 0; i < rest.Length; i++)
+            {
+                Vector3 b = rest[i];
+                // t: 0 — корень, 1 — кончик (по высоте вершины в чанке)
+                float hgt = b.y - c.baseY;
+                float tt = Mathf.Clamp01(hgt / Mathf.Max(0.05f, c.bladeHeight));
+                float bend = 1f - Mathf.Pow(1f - tt, p + 1f);
+
+                // волна: фаза своя у каждой травинки + бегущая волна по полю
+                float ph = c.phases[i] * 6.2831f
+                         + (cp.x + b.x) * 0.26f + (cp.z + b.z) * 0.21f + t;
+                float wave = Mathf.Sin(ph) * 0.6f + Mathf.Sin(ph * 2.31f + 1.7f) * 0.4f;
+
+                Vector3 off = new Vector3(windDir.x, 0f, windDir.y) *
+                              (bend * wave * amp);
+                // гнём ещё и «вниз», чтобы силуэт не вытягивался
+                off.y -= Mathf.Abs(off.magnitude) * 0.28f * bend;
+
+                // --- игрок приминает траву вокруг себя ---
+                float wx = cp.x + b.x, wz = cp.z + b.z;
+                float ddx = wx - playerPos.x, ddz = wz - playerPos.z;
+                float d2 = ddx * ddx + ddz * ddz;
+                if (d2 < pr2)
+                {
+                    float d = Mathf.Sqrt(d2);
+                    float fall = 1f - d / r;
+                    float inv = d > 0.001f ? 1f / d : 0f;
+                    off.x += ddx * inv * fall * bend * 0.55f;
+                    off.z += ddz * inv * fall * bend * 0.55f;
+                    off.y -= fall * bend * 0.25f;
+                }
+
+                verts[i] = b + off;
+            }
+            c.meshNear.vertices = verts;
         }
 
         Transform GetPlayer()
@@ -357,20 +462,49 @@ namespace WindTurbinePark
             var player = GetPlayer();
             Vector3 pPos = player != null ? player.position : Vector3.zero;
 
-            // LOD: переключаем меши только при пересечении порога (без аллокаций)
+            // Ветер публикует WindSystem; здесь — страховка, если его нет
+            var wind = WindSystem.Instance != null ? WindSystem.Instance
+                                                   : WindSystem.GetOrCreate();
+
+            // ---- 1. Потоковая подгрузка: только чанки рядом с игроком ------
+            // Кадр разбит на «звенья»: за один кадр строим не больше
+            // chunksPerFrame чанков, чтобы не было фризов при ходьбе.
+            if (_slots != null && Time.frameCount % 2 == 0)
+                StreamChunks(pPos);
+
+            // ---- 2. LOD: переключаем меши только при смене состояния -------
             float thresholdSqr = nearDistance * nearDistance;
             float viewSqr = viewDistance * viewDistance;
+            // дальше этого чанк выбрасываем совсем: на карте 6.4 км без
+            // утилизации память росла бы всю прогулку
+            float keep = viewDistance + chunkSize * 2f;
+            float keepSqr = keep * keep;
             _nearCount = 0;
             _farCount = 0;
-            for (int i = 0; i < _chunks.Count; i++)
+            for (int i = _live.Count - 1; i >= 0; i--)
             {
-                var c = _chunks[i];
-                if (c.root == null) continue;
-                Vector3 cp = c.root.transform.position;
+                var c = _live[i];
+                if (c.root == null) { _live.RemoveAt(i); continue; }
+                Vector3 cp = c.centre;
                 float dx = cp.x - pPos.x, dz = cp.z - pPos.z;
                 c.sqrDist = dx * dx + dz * dz;
 
-                // «обрабатывается только видимое»: дальние чанки просто выключены
+                // утилизация: чанк далеко — освобождаем меш и слот сетки
+                if (c.sqrDist > keepSqr)
+                {
+                    if (c.meshNear != null) DestroyImmediate(c.meshNear);
+                    if (c.meshFar != null) DestroyImmediate(c.meshFar);
+                    DestroyImmediate(c.root);
+                    if (_tried != null && _slots != null)
+                    {
+                        int k = c.cz * _nx + c.cx;
+                        if (k >= 0 && k < _slots.Length) { _slots[k] = null; _tried[k] = false; }
+                    }
+                    _live.RemoveAt(i);
+                    continue;
+                }
+
+                // «обрабатываем только видимое»: дальние чанки выключены
                 bool wantVisible = c.sqrDist < viewSqr;
                 if (c.root.activeSelf != wantVisible) c.root.SetActive(wantVisible);
                 if (!wantVisible) { _farCount++; continue; }
@@ -379,39 +513,99 @@ namespace WindTurbinePark
                 if (wantNear != c.isNear)
                 {
                     c.isNear = wantNear;
-                    if (wantNear && c.meshNear == null)
-                    {
-                        // первое приближение к чанку: строим детальную версию
-                        var d = GenerateMesh(c.ox, c.oz, c.cx, c.cz, density,
-                                             c.centre, detail: true);
-                        c.meshNear = ToMesh(d, $"GrassNear_{c.cx}_{c.cz}");
-                        c.bladesNear = d.verts.Count / 4;
-                    }
-                    // память: ушли далеко — детальный меш больше не держим
+                    if (wantNear && c.meshNear == null) BuildNear(c);
                     if (!wantNear && c.meshNear != null)
                     {
+                        // память: ушли далеко — детальный меш больше не держим
                         DestroyImmediate(c.meshNear);
                         c.meshNear = null;
+                        c.restVerts = null;
+                        c.animVerts = null;
+                        c.phases = null;
                     }
                     c.filter.sharedMesh = wantNear && c.meshNear != null
                                         ? c.meshNear : c.meshFar;
                     if (c.renderer != null)
-                        c.renderer.sharedMaterial = wantNear ? c.materialNear : c.materialFar;
+                        c.renderer.sharedMaterial = wantNear ? c.materialNear
+                                                             : c.materialFar;
                 }
                 if (wantNear) _nearCount++; else _farCount++;
             }
 
-            // игрок приминает траву вокруг себя (шейдер гнёт в стороны)
-            Shader.SetGlobalVector(PlayerPosId, new Vector4(pPos.x, pPos.y, pPos.z, 1f));
-            Shader.SetGlobalFloat(PlayerRadiusId, 1.2f);
-            // глобально — чтобы шейдеры всех чанков гнулись одинаково
-            Shader.SetGlobalFloat(SwayAmountId, swayAmount);
+            // ---- 3. Анимация: гнём травинки САМИ, по шагам вдоль стебля -----
+            // Только близкие чанки и не каждый кадр: амплитуда ветра меняется
+            // медленно, 15 обновлений в секунду не отличить от плавного.
+            if (animRate > 0f && Time.time < _nextAnim) return;
+            _nextAnim = Time.time + (animRate > 0f ? 1f / animRate : 0f);
 
-            // ветер публикует WindSystem; здесь — страховка, если его нет
-            if (WindSystem.Instance == null) WindSystem.GetOrCreate();
+            Vector2 windDir = new Vector2(wind.Direction.x, wind.Direction.z);
+            float strength = Mathf.Clamp01(wind.Strength);
+            float t = Time.time * swaySpeed;
 
-            if (showStats && Time.frameCount % 120 == 0)
-                Debug.Log($"[ВЭУ] трава: ближних чанков {_nearCount}, дальних {_farCount}");
+            for (int i = 0; i < _live.Count; i++)
+            {
+                var c = _live[i];
+                if (c.root == null || !c.isNear || c.meshNear == null) continue;
+                AnimateChunk(c, windDir, strength, t, pPos);
+            }
+        }
+
+        /// <summary>Детальный меш чанка + снимок «покоя» для анимации.</summary>
+        void BuildNear(GrassChunk c)
+        {
+            var d = GenerateMesh(c.ox, c.oz, c.cx, c.cz, density,
+                                 c.centre, detail: true);
+            c.meshNear = ToMesh(d, $"GrassNear_{c.cx}_{c.cz}");
+            c.bladesNear = d.verts.Count / (2 * (animSteps + 1));
+            c.restVerts = d.verts.ToArray();
+            c.animVerts = (Vector3[])c.restVerts.Clone();
+            c.phases = d.phase.ToArray();
+            c.baseY = float.MaxValue;
+            for (int vi = 0; vi < c.restVerts.Length; vi++)
+                if (c.restVerts[vi].y < c.baseY) c.baseY = c.restVerts[vi].y;
+            // самая высокая травинка = базовая высота × макс. масштаб
+            c.bladeHeight = Mathf.Max(0.1f, bladeSize.y * 1.1f);
+        }
+
+        /// <summary>
+        /// За один кадр строим пару ближайших к игроку чанков, которых ещё нет.
+        /// Перебираем только окно вокруг игрока (радиус видимости), а не всю
+        /// карту 6.4 км — иначе 200×200 = 40 000 ячеек каждый кадр.
+        /// </summary>
+        void StreamChunks(Vector3 pPos)
+        {
+            int span = Mathf.CeilToInt(viewDistance / chunkSize) + 1;
+            float viewSqr = viewDistance * viewDistance;
+            int pix = Mathf.FloorToInt((pPos.x - _originX) / chunkSize);
+            int piz = Mathf.FloorToInt((pPos.z - _originZ) / chunkSize);
+            int built = 0;
+            int want = Mathf.Max(1, chunksPerFrame);
+
+            // ближние кольца — первыми: идём от центра окна наружу
+            for (int ring = 0; ring <= span && built < want; ring++)
+            {
+                for (int dz = -ring; dz <= ring && built < want; dz++)
+                {
+                    for (int dx = -ring; dx <= ring && built < want; dx++)
+                    {
+                        // только периметр кольца
+                        if (ring > 0 && Mathf.Abs(dx) != ring && Mathf.Abs(dz) != ring)
+                            continue;
+                        int ix = pix + dx, iz = piz + dz;
+                        if (ix < 0 || iz < 0 || ix >= _nx || iz >= _nz) continue;
+                        int k = iz * _nx + ix;
+                        if (_tried[k]) continue;
+                        float ox = _originX + ix * chunkSize;
+                        float oz = _originZ + iz * chunkSize;
+                        float mx = ox + chunkSize * 0.5f - pPos.x;
+                        float mz = oz + chunkSize * 0.5f - pPos.z;
+                        // вне видимости НЕ помечаем: игрок подойдёт — построим
+                        if (mx * mx + mz * mz > viewSqr) continue;
+                        ChunkAt(ix, iz);
+                        built++;
+                    }
+                }
+            }
         }
     }
 
@@ -423,9 +617,9 @@ namespace WindTurbinePark
     [System.Serializable]
     public class TerrainField
     {
-        public float size = 640f;
-        public int grid = 201;
-        public float spacing = 3.2f;
+        public float size = 6400f;
+        public int grid = 321;
+        public float spacing = 20f;
         [Tooltip("Множитель высот: в field.json они в дециметрах")]
         public float heightScale = 0.1f;
         public int[] heights;

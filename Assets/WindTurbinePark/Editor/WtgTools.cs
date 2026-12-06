@@ -617,7 +617,8 @@ namespace WindTurbinePark.EditorTools
             grass.density = 42f;
             grass.farDensity = 9f;
             // одна травинка, а не букет
-            grass.bladeSize = new Vector3(0.16f, 0.62f, 0.16f);
+            // высота ×4 (0.62 -> 2.48 м), ширина ×3 (0.16 -> 0.48 м)
+            grass.bladeSize = new Vector3(0.48f, 2.48f, 0.48f);
             grass.nearDistance = 38f;
             // дальше этого травы нет: обрабатываем только видимое рядом
             grass.viewDistance = 110f;
@@ -698,7 +699,9 @@ namespace WindTurbinePark.EditorTools
                 "Scripts/TrailGrass.cs", "Scripts/WindSystem.cs",
                 "Scripts/WindTurbineController.cs", "Scripts/DoorController.cs",
                 "Scripts/PlayerClimber.cs", "Scripts/ParkInput.cs",
-                "Scripts/TurbineParkSpawner.cs", "Shaders/GrassTuft.shader",
+                "Scripts/TurbineParkSpawner.cs", "Scripts/ParkSky.cs",
+                "Scripts/DaylightCycle.cs", "Shaders/GrassTuft.shader",
+                "Shaders/ParkSky.shader",
                 "field.json", "wtg_manifest.json",
             };
             foreach (var rel in must)
@@ -729,8 +732,15 @@ namespace WindTurbinePark.EditorTools
             int grass = Object.FindObjectsByType<TrailGrass>(FindObjectsSortMode.None).Length;
             int players = Object.FindObjectsByType<PlayerClimber>(
                 FindObjectsSortMode.None).Length;
+            int skys = Object.FindObjectsByType<ParkSky>(FindObjectsSortMode.None).Length;
+            int days = Object.FindObjectsByType<DaylightCycle>(
+                FindObjectsSortMode.None).Length;
             sb.AppendLine($"[ВЭУ] в сцене: машин {machines}, WindSystem {winds}, " +
                           $"трава {grass}, игрок {players}");
+            sb.AppendLine($"[ВЭУ] небо (ParkSky) {skys}, время суток (DaylightCycle) {days}");
+            if (days == 0)
+                sb.AppendLine("[ВЭУ] ПОДСКАЗКА: нет объекта «Daylight» — небо и время " +
+                              "суток не управляются. Выполните пункт 3 (или 6).");
 
             var srp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
             sb.AppendLine($"[ВЭУ] пайплайн: {(srp == null ? "Built-in" : srp.GetType().Name)}");
@@ -884,8 +894,10 @@ namespace WindTurbinePark.EditorTools
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.66f, 0.70f, 0.70f);
-            RenderSettings.fogStartDistance = 90f;
-            RenderSettings.fogEndDistance = 620f;
+            // карта 6.4 км: туман должен начинаться далеко, иначе парк
+            // выглядит как комната 600 м
+            RenderSettings.fogStartDistance = 600f;
+            RenderSettings.fogEndDistance = 2600f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.52f, 0.58f, 0.66f);
             RenderSettings.ambientEquatorColor = new Color(0.44f, 0.45f, 0.42f);
@@ -896,7 +908,28 @@ namespace WindTurbinePark.EditorTools
 
             Directory.CreateDirectory(Root + "/Scenes");
             UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, Root + "/Scenes/WindTurbinePark.unity");
-            Debug.Log("[ВЭУ] сцена парка создана · Play → WASD, Shift, ЛКМ — обзор, E — лестница");
+            // Небо с движущимися облаками + солнце по реальным часам.
+            // Ставим ПОСЛЕ настройки солнца: DaylightCycle сам им управляет.
+            ParkSky.Ensure();          // купол неба с облаками
+            var day = DaylightCycle.Ensure();
+            if (day != null && day.sun == null) day.sun = FindSun();
+            Debug.Log("[ВЭУ] сцена парка создана · небо с облаками и время суток " +
+                      "по вашим часам — крутите в инспекторе объекта «Daylight» " +
+                      "ползунок Manual Hour\n" +
+                      "Play → WASD, Shift, ЛКМ — обзор, E — лестница");
+        }
+
+        /// <summary>Первое направленное солнце в сцене (его крутит DaylightCycle).</summary>
+        internal static Light FindSun()
+        {
+#if UNITY_2022_2_OR_NEWER
+            var lights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+#else
+            var lights = Object.FindObjectsOfType<Light>();
+#endif
+            foreach (var l in lights)
+                if (l != null && l.type == LightType.Directional) return l;
+            return null;
         }
 
         [MenuItem("WtgTools/3. Build park scene")]
@@ -1042,7 +1075,7 @@ namespace WindTurbinePark.EditorTools
 
         /// <summary>Билинейная высота рельефа в метрах.</summary>
         /// <summary>Радиус ровной площадки вокруг машины, м (плита + откос).</summary>
-        public const float PAD_FLAT = 12.5f;
+        public const float PAD_FLAT = 14.5f;
         /// <summary>Ширина плавного перехода от площадки к рельефу, м.</summary>
         public const float PAD_BLEND = 10f;
 

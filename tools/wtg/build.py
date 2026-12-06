@@ -234,9 +234,12 @@ def render_previews(infos):
             matmap[k] = {"tex": name, "mpt": val["mpt"]}
             if name not in teximgs:
                 teximgs[name] = T.quantize(val["gen"]())
-        dist = v.rotor_r * 2.45 + 9
-        eye = (dist * 0.50, v.tower_h * 0.55, dist * 0.86)
-        target = (0, v.tower_h * 0.47, 0)
+        # кадр должен вмещать ВСЮ машину по высоте: башня + ротор (≈136 м),
+        # иначе лопасти и плита обрезаются краем кадра
+        total_h = v.tower_h + v.rotor_r
+        dist = max(v.rotor_r * 2.45 + 9.0, total_h * 1.45)
+        eye = (dist * 0.50, total_h * 0.52, dist * 0.86)
+        target = (0, total_h * 0.46, 0)
         cam = PV.Camera(eye, target, fov=47, w=820, h=760)
         img = PV.render(root, matmap, teximgs, cam, bg=None,
                         fog=(168, 172, 166), fog_start=v.tower_h * 2.2,
