@@ -1,9 +1,18 @@
 """
 unitypack.py — архив папки Assets/WindTurbinePark для Unity.
 
-Тот самый путь «без git»: пользователь скачивает zip, распаковывает внутрь
-папки Assets своего Unity-проекта и всё. Внутри — точно та же папка, что
-в репозитории, включая field.json, текстуры и скрипты меню.
+Тот самый путь «без git»: пользователь скачивает zip и распаковывает его
+в КОРЕНЬ папки проекта (туда, где лежат Assets, ProjectSettings, Packages) —
+WinRAR/Explorer/Ark сами положат файлы в Assets/WindTurbinePark.
+
+Раньше архив содержал папку WindTurbinePark без Assets/ и без .meta, и
+распаковка «в проект» давала голую папку сбоку — Unity её не видела,
+меню Tools не появлялось.
+
+Внутри:
+  • Assets/WindTurbinePark/... — ассеты и скрипты (без .meta: их Unity
+    создаёт сама при первом импорте);
+  • КАК-УСТАНОВИТЬ.txt — короткая шпаргалка наверху архива.
 
 Запуск: python3 tools/wtg/unitypack.py
 Результат: docs/WTG-WindTurbinePark-Unity.zip
@@ -19,13 +28,68 @@ SRC = os.path.join(REPO, "Assets", "WindTurbinePark")
 OUT = os.path.join(REPO, "docs", "WTG-WindTurbinePark-Unity.zip")
 
 SKIP_DIRS = {"__pycache__", ".git", "Library", "Temp", "obj"}
-SKIP_EXT = {".pyc", ".meta"}
+SKIP_EXT = {".pyc"}
+
+README = """Nordwind NW-3 — парк из 9 ВЭУ для Unity
+=====================================
+
+ЧТО ДЕЛАТЬ (2 минуты)
+
+ 1. Создайте пустой проект Unity: New project -> 3D (Built-in или URP).
+ 2. Распакуйте ЭТОТ архив в КОРЕНЬ папки проекта — туда, где уже лежат
+    папки Assets, ProjectSettings, Packages. Не внутрь Assets.
+    (Годится и «Распаковать в текущую папку» для папки проекта.)
+ 3. Вернитесь в Unity, дождитесь импорта (1-3 минуты).
+ 4. Появится меню Tools -> ВЭУ. Нажмите
+    «6. Собрать всё заново». Сцена соберётся сама, нажмите Play.
+
+ЕСЛИ МЕНЮ Tools -> ВЭУ НЕТ
+
+  * Проверьте в окне Project, что видна папка Assets/WindTurbinePark.
+    Если её нет — архив распакован не туда: распакуйте в корень проекта.
+  * Откройте Console (Ctrl+Shift+C). Скрипты пишут строку
+    «[ВЭУ] скрипты загружены». Если её нет — папка не в Assets.
+  * Красные ошибки компиляции в Console: пришлите текст, а не скриншот.
+
+УПРАВЛЕНИЕ
+
+  WASD — идти, Shift — бег, ЛКМ/ПКМ — захват мыши,
+  E — взяться за лестницу (наверху тоже), W/S — вверх/вниз,
+  F4 — ретро-фильтр, Esc — освободить курсор.
+"""
+
+
+def _readme_name() -> bytes:
+    # в Windows имя файла в zip должно быть в UTF-8 с флагом 0x800,
+    # иначе кириллица превращается в кракозябры в проводнике
+    return README.encode("utf-8")
+
+
+def sync_resources():
+    """Копия tuft_*.png в Resources/Grass: трава подхватывает их сама."""
+    src = os.path.join(SRC, "Textures")
+    dst = os.path.join(SRC, "Resources", "Grass")
+    if not os.path.isdir(src):
+        return 0
+    os.makedirs(dst, exist_ok=True)
+    n = 0
+    for f in sorted(os.listdir(src)):
+        if f.startswith("tuft_") and f.endswith(".png"):
+            with open(os.path.join(src, f), "rb") as a, \
+                 open(os.path.join(dst, f), "wb") as b:
+                b.write(a.read())
+            n += 1
+    return n
 
 
 def main():
+    print(f"  текстур травы в Resources: {sync_resources()}")
     n = 0
     total = 0
     with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        info = zipfile.ZipInfo("КАК-УСТАНОВИТЬ.txt")
+        info.compress_type = zipfile.ZIP_DEFLATED
+        z.writestr(info, _readme_name())
         for root, dirs, files in os.walk(SRC):
             dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
             for f in sorted(files):
@@ -33,9 +97,9 @@ def main():
                     continue
                 path = os.path.join(root, f)
                 rel = os.path.relpath(path, SRC)
-                # в архиве корень уже называется WindTurbinePark — его и
-                # кладут в Assets, поэтому префикс не дублируем
-                z.write(path, os.path.join("WindTurbinePark", rel))
+                # ВАЖНО: префикс Assets/ — тогда архив распаковывается
+                # в корень проекта, а Unity видит Assets/WindTurbinePark
+                z.write(path, "Assets/WindTurbinePark/" + rel.replace(os.sep, "/"))
                 n += 1
                 total += os.path.getsize(path)
     print(f"  файлов: {n}, распакованный объём: {total / 1e6:.1f} МБ")

@@ -69,6 +69,7 @@ namespace WindTurbinePark
         [Range(0f, 1f)] public float cutoff = 0.42f;
 
         [Header("Ссылки")]
+        [Tooltip("Пусто — загрузим WindTurbinePark/RetroPS1 из Resources сами")]
         public Shader grassShader;
         public Texture2D[] tuftTextures = new Texture2D[0];
         public TerrainField terrain;
@@ -83,6 +84,8 @@ namespace WindTurbinePark
         // объектов, десятки MeshRenderer'ов и загрузка CPU в Update.
         // Теперь вся видимая трава — ОДИН меш (один вызов отрисовки),
         // а при ходьбе его вершины пересчитываются в фоне.
+        const string GrassShaderName = "WindTurbinePark/Grass";
+
         MeshFilter _mf;
         MeshRenderer _mr;
         Mesh _mesh;
@@ -113,11 +116,29 @@ namespace WindTurbinePark
 
         void Awake()
         {
-            EnsureObject();
+            ResolveRefs();
+        }
+
+        /// <summary>
+        /// Ссылки можно не заполнять руками: шейдер и текстуры травы лежат в
+        /// Resources, и подтягиваются сами. Иначе забытая ссылка на шейдер
+        /// давала РОЗОВУЮ траву (материал с null-шейдером).
+        /// </summary>
+        public void ResolveRefs()
+        {
+            if (grassShader == null)
+                grassShader = Shader.Find(GrassShaderName);
+            if (tuftTextures == null || tuftTextures.Length == 0)
+            {
+                // текстуры травы кладём в Assets/WindTurbinePark/Resources/Grass
+                var found = Resources.LoadAll<Texture2D>("Grass");
+                if (found != null && found.Length > 0) tuftTextures = found;
+            }
         }
 
         void OnEnable()
         {
+            ResolveRefs();
             EnsureObject();
             if (!_built) Build();
         }
@@ -140,7 +161,7 @@ namespace WindTurbinePark
         public void Build()
         {
             EnsureObject();
-            if (grassShader == null) grassShader = Shader.Find("WindTurbinePark/Grass");
+            if (grassShader == null) grassShader = Shader.Find(GrassShaderName);
             if (grassShader == null || !grassShader.isSupported)
             {
                 Debug.LogWarning("[ВЭУ] шейдер травы «WindTurbinePark/Grass» " +

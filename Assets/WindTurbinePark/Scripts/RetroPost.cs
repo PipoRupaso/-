@@ -19,6 +19,14 @@ namespace WindTurbinePark
     [DisallowMultipleComponent]
     public class RetroPost : MonoBehaviour
     {
+        /// <summary>
+        /// Отключить пост-обработку одним щелчком: OnRenderImage станет
+        /// прозрачным проходом. Удобно, если на слабой видеокарте в URP
+        /// рамка оказывается пустой — тогда игра просто идёт без фильтра.
+        /// </summary>
+        [Tooltip("Выключить: камера рисует как есть, без виньетки и зерна")]
+        public bool bypass = false;
+
         [Header("Сила эффекта")]
         [Range(0f, 1f)] public float vignette = 0.55f;
         [Range(0f, 1f)] public float edgeBlur = 0.55f;
@@ -66,7 +74,7 @@ namespace WindTurbinePark
 
         void OnRenderImage(RenderTexture src, RenderTexture dst)
         {
-            if (_mat == null || !_on)
+            if (_mat == null || !_on || bypass)
             {
                 Graphics.Blit(src, dst);
                 return;
