@@ -12,7 +12,8 @@ WinRAR/Explorer/Ark сами положат файлы в Assets/WindTurbinePark
 Внутри:
   • Assets/WindTurbinePark/... — ассеты и скрипты (без .meta: их Unity
     создаёт сама при первом импорте);
-  • КАК-УСТАНОВИТЬ.txt — короткая шпаргалка наверху архива.
+  • КАК-УСТАНОВИТЬ.txt — короткая шпаргалка наверху архива;
+  • ДЛЯ-АГЕНТОВ.md — полная карта репозитория и правила (копия AGENTS.md).
 
 Запуск: python3 tools/wtg/unitypack.py
 Результат: docs/WTG-WindTurbinePark-Unity.zip
@@ -98,7 +99,38 @@ README = """Nordwind NW-3 — парк из 9 ВЭУ для Unity
 
   Проверка: Tools -> ВЭУ -> «4г. Проверить цвет земли и травы», там же
   «4в. Включить ретро-фильтр (проверка)» — печатает настройки в Console.
+
+ДЛЯ АГЕНТОВ И РАЗРАБОТЧИКОВ (где лежит весь исходный код)
+
+  Исходники не только в этом архиве — они в git-репозитории:
+      https://github.com/PipoRupaso/-
+
+  Точка входа: файл AGENTS.md в корне репозитория. В нём:
+    * полная карта репозитория — каждый .cs, .shader, .py, все 133 текстуры
+      и 9 моделей с описанием, что это и где правится;
+    * правила, нарушение которых уже ломало проект (ввод, трава, ретро-фильтр);
+    * история поломок: симптом -> причина -> лечение;
+    * команды пересборки и чек-лист перед выкладкой архива.
+
+  Коротко:
+    tools/wtg/           генератор моделей и текстур (Python, источник правды)
+    Assets/WindTurbinePark/Scripts/   16 C#-файлов рантайма
+    Assets/WindTurbinePark/Shaders/   4 шейдера (трава, PS1, пост, небо)
+    Assets/WindTurbinePark/Textures/  133 PNG, Models/ — 9 DAE + 97 PNG
+    Assets/WindTurbinePark/Editor/WtgTools.cs   все пункты меню Tools -> ВЭУ
 """
+
+
+AGENT_NAME = "ДЛЯ-АГЕНТОВ.md"
+
+
+def _agent_doc() -> bytes | None:
+    """Инструкция для агентов кладётся в архив рядом с КАК-УСТАНОВИТЬ.txt."""
+    path = os.path.join(REPO, "AGENTS.md")
+    if not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        return f.read()
 
 
 def _readme_name() -> bytes:
@@ -134,6 +166,14 @@ def main():
         info = zipfile.ZipInfo("КАК-УСТАНОВИТЬ.txt")
         info.compress_type = zipfile.ZIP_DEFLATED
         z.writestr(info, _readme_name())
+        # инструкция для агентов — прямо в архиве, рядом с шпаргалкой
+        doc = _agent_doc()
+        if doc:
+            ai = zipfile.ZipInfo(AGENT_NAME)
+            ai.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(ai, doc)
+            n += 1
+            total += len(doc)
         for root, dirs, files in os.walk(SRC):
             dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
             for f in sorted(files):
