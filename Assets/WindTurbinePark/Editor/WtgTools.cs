@@ -17,6 +17,21 @@ namespace WindTurbinePark.EditorTools
     public static class WtgAssetPostprocessor
     {
         public const string Root = "Assets/WindTurbinePark";
+
+        /// <summary>
+        /// Принудительная пересборка меню. Unity кэширует пункты меню, и после
+        /// замены папки ассетов старое состояние может остаться. Вызов из
+        /// пункта «Обновить меню» заставляет перечитать скрипты.
+        /// </summary>
+        [MenuItem("Tools/ВЭУ/Обновить меню (если не видно пунктов)", priority = 100)]
+        [MenuItem("ВЭУ/Обновить меню (если не видно пунктов)", priority = 100)]
+        public static void RefreshMenus()
+        {
+            AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
+            UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+            Debug.Log("[ВЭУ] ассеты обновлены, меню перерисовано");
+        }
+
         public const string TexDir = Root + "/Textures";
         public const string ModelDir = Root + "/Models";
         public const string PrefabDir = Root + "/Prefabs";
