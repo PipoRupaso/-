@@ -220,7 +220,7 @@ namespace WindTurbinePark.EditorTools
                     var zoneGo = new GameObject($"LadderZone_{li++}");
                     zoneGo.transform.SetParent(ladderRoot.transform, false);
                     var zone = zoneGo.AddComponent<LadderClimbZone>();
-                    zone.basePoint = new Vector3(l.base[0], l.base[1], l.base[2]);
+                    zone.basePoint = new Vector3(l.basePoint[0], l.basePoint[1], l.basePoint[2]);
                     zone.faceDir = new Vector3(l.face[0], l.face[1], l.face[2]);
                     zone.climbHeight = l.height;
                     zone.width = l.width + 0.15f;
@@ -650,7 +650,10 @@ namespace WindTurbinePark.EditorTools
         [System.Serializable]
         public class Ladder
         {
-            public float[] base;
+            // В JSON поле называется "base", но base — ключевое слово C#,
+            // поэтому в C# оно зовётся basePoint; JSON переименовывается
+            // перед разбором (см. ReadManifest).
+            public float[] basePoint;
             public float height;
             public float width;
             public float[] face;
@@ -695,7 +698,12 @@ namespace WindTurbinePark.EditorTools
         {
             string path = WtgAssetPostprocessor.Root + "/wtg_manifest.json";
             if (!File.Exists(path)) return null;
-            var m = JsonUtility.FromJson<WtgManifest>(File.ReadAllText(path));
+            string json = File.ReadAllText(path);
+            // "base" — ключевое слово C#, в модели оно называется basePoint
+            if (json.Contains("\"base\""))
+                json = System.Text.RegularExpressions.Regex.Replace(
+                    json, "\"base\"\\s*:", "\"basePoint\":");
+            var m = JsonUtility.FromJson<WtgManifest>(json);
             return m;
         }
     }
