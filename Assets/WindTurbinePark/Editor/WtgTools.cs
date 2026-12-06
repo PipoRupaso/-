@@ -345,7 +345,12 @@ namespace WindTurbinePark.EditorTools
             var field = WtgField.Load();
             if (field == null) return;
             float unit = WtgTerrainBuilder.UnitsPublic(field);
-#if UNITY_2022_2_OR_NEWER
+            // FindObjectsByType с sortMode устарел в Unity 6, поэтому зовём
+            // версию с FindObjectsInactive (есть с 2023.1), иначе — старую
+#if UNITY_2023_1_OR_NEWER
+            var parks = Object.FindObjectsByType<TurbineParkSpawner>(
+                FindObjectsInactive.Exclude);
+#elif UNITY_2022_2_OR_NEWER
             var parks = Object.FindObjectsByType<TurbineParkSpawner>(
                 FindObjectsSortMode.None);
 #else
