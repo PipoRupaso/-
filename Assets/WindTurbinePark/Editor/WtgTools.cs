@@ -278,8 +278,8 @@ namespace WindTurbinePark.EditorTools
             Vector3 spawn = new Vector3(12f, 0f, 12f);
             float yaw = 200f;
 
-#if UNITY_2023_1_OR_NEWER
-            var park = Object.FindFirstObjectByType<TurbineParkSpawner>();
+#if UNITY_2022_2_OR_NEWER
+            var park = Object.FindAnyObjectByType<TurbineParkSpawner>();
 #else
             var park = Object.FindObjectOfType<TurbineParkSpawner>();
 #endif
@@ -411,8 +411,8 @@ namespace WindTurbinePark.EditorTools
             }
             park.Spawn();
 
-#if UNITY_2023_1_OR_NEWER
-            var sun = Object.FindFirstObjectByType<Light>();
+#if UNITY_2022_2_OR_NEWER
+            var sun = Object.FindAnyObjectByType<Light>();
 #else
             var sun = Object.FindObjectOfType<Light>();
 #endif
