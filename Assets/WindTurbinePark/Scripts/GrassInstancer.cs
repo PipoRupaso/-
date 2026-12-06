@@ -103,17 +103,19 @@ namespace WindTurbinePark
         public bool logRebuilds = false;
 
         // --- GPU-буферы ---------------------------------------------------
-        // ОДИН буфер на всё поле. Секторы живут в его разных диапазонах,
-        // поэтому объединение секторов — это просто несколько вызовов
-        // DrawMeshInstancedIndirect с разными смещениями внутри буфера.
-        // Ничего не пересоздаётся: буфер растёт только при первом запуске.
-        GraphicsBuffer _instanceBuffer;      // 2 float4 на кустик
-        GraphicsBuffer _argsBuffer;          // аргументы (по 5 uint на вызов)
+        // У КАЖДОГО участка свой буфер инстансов (2 float4 на кустик) и свой
+        // буфер аргументов. Смещений внутри буферов нет вообще — и это
+        // главное: DrawMeshInstancedIndirect со смещением требует, чтобы
+        // номер инстанса в шейдере отсчитывался от начала буфера, а поведение
+        // SV_InstanceID в этом месте зависит от платформы. На практике трава
+        // из-за этого исчезала целиком. Свой буфер на участок снимает вопрос:
+        // индекс = номер инстанса, и никакой арифметики.
+        // По одному маленькому буферу аргументов (5 uint = 20 байт) на участок.
+        // Так у каждого вызова смещение 0 и не нужно угадывать, в чём измеряется
+        // смещение внутри общего буфера (в байтах или в элементах).
+        readonly List<GraphicsBuffer> _argsBuffers = new List<GraphicsBuffer>();
         Material _material;
         Mesh _bladeMesh;
-        int _builtCap = -1;
-        int _maxSectors = 4;
-        int _maxCellsPerSector = 512;
 
         // --- участки (секторы) --------------------------------------------
         // Сектор — это независимый кусок травы со своим диапазоном в общем
@@ -127,12 +129,14 @@ namespace WindTurbinePark
             public readonly List<Vector4> Bounds = new List<Vector4>();  // x, z, размер, высота земли
             public readonly List<int> Start = new List<int>();       // начало ячейки в A/B
             public readonly List<int> Count = new List<int>();       // травинок в ячейке
-            public int Offset;                     // смещение в общем буфере (в кустиках)
-            public int Capacity;                   // сколько места выделено
+            public GraphicsBuffer Data;            // СВОЙ буфер инстансов участка
+            public int Capacity;                   // сколько кустиков в нём помещается
+            public int BuiltCap;                   // под сколько кустиков создан буфер
             public int NeedHint;                   // сколько реально понадобилось
             public int MainCount;                  // кустиков основного поля (остальное — силуэт)
-            public int Slot = -1;                  // индекс блока аргументов
-            public int ArgsN = -1;                 // что уже лежит в блоке аргументов
+            public GraphicsBuffer Args;            // свой блок аргументов (5 uint)
+            public Material Mat;                   // копия материала со своим буфером
+            public int ArgsN = -1;                 // сколько инстансов в нём записано
             public bool Dirty;
             public bool PendingUpload;   // данные собраны, но ещё не в буфере
             public int Revision;
@@ -467,10 +471,10 @@ namespace WindTurbinePark
                 }
             }
             // Освободившиеся места — новые участки. Берём САМ ОБЪЕКТ ушедшего
-            // участка: у него уже есть свой диапазон в буфере и свой блок
-            // аргументов, поэтому данным некуда переезжать — меняется только
-            // центр и содержимое. Именно это убирает фриз: в буфере видеокарты
-            // перезаписывается ровно один диапазон, а не весь массив.
+            // участка: у него уже есть свои буферы (данных и аргументов),
+            // поэтому создавать ничего не нужно — меняется только центр и
+            // содержимое. За кадр так перезаписывается ровно один-два буфера,
+            // а не всё поле.
             var spare = new List<Sector>();
             for (int i = 0; i < _sectors.Length; i++)
             {
@@ -494,7 +498,6 @@ namespace WindTurbinePark
                 else
                 {
                     sec = new Sector();
-                    sec.Slot = TakeFreeSlot();
                 }
                 sec.Dirty = true;
                 sec.Center = _sectorOrigin + new Vector2(
@@ -521,19 +524,6 @@ namespace WindTurbinePark
         /// противоположном краю круга. Массив маленький (169), сортировка
         /// вставками стоит дороже, чем простой перестановкой бюджет не съест.
         /// </summary>
-        bool[] _slotUsed;
-
-        /// <summary>Свободный номер блока аргументов (всегда уникальный).</summary>
-        int TakeFreeSlot()
-        {
-            if (_slotUsed == null) return 0;
-            for (int i = 0; i < _slotUsed.Length; i++)
-            {
-                if (!_slotUsed[i]) { _slotUsed[i] = true; return i; }
-            }
-            return 0;
-        }
-
         void SortByDistance(Vector2 pos)
         {
             for (int i = 1; i < _sectors.Length; i++)
@@ -558,7 +548,7 @@ namespace WindTurbinePark
         /// </summary>
         int EstimateSectorCount(Vector2 center, float size)
         {
-            const int K = 5;                    // 5×5 проб на участок
+            const int K = 8;                    // 8×8 проб на участок
             float cell = size / K;
             float area = cell * cell;
             // Игрок гуляет по центральной клетке сетки, поэтому участок
@@ -566,7 +556,7 @@ namespace WindTurbinePark
             // Берём ХУДШИЙ случай: плотность считается по уменьшенному
             // расстоянию. Иначе дальний участок, к которому подошли, упёрся
             // бы в свою маленькую ёмкость и облысел у ног.
-            float margin = size * 0.72f;
+            float margin = size * 0.78f;
             float sum = 0f;
             for (int iz = 0; iz < K; iz++)
             {
@@ -607,57 +597,37 @@ namespace WindTurbinePark
         /// </summary>
         void AllocateSectorOffsets()
         {
-            int off = 0;
-            int maxCount = 0;
-            int maxCells = 0;
-
-            // Сначала оценка потребности каждого участка, потом общий предел
-            // maxInstances раздаётся пропорционально ей же (если влезает
-            // целиком — просто запас 30 %).
+            // Сначала оценка потребности каждого участка.
             var need = new int[_sectors.Length];
-            long total = 0;
             for (int i = 0; i < _sectors.Length; i++)
             {
                 // оценка + подсказка с прошлой сборки: если участок упёрся
                 // в ёмкость, в следующий раз места дадим по факту
                 need[i] = Mathf.Max(EstimateSectorCount(_sectors[i].Center, _sectorSize),
                                     Mathf.CeilToInt(_sectors[i].NeedHint * 1.15f));
-                total += need[i];
             }
-            float k0 = total * 1.3f > maxInstances
-                ? maxInstances / (float)Mathf.Max(1, total)      // стиснуть
-                : 1.3f;                                          // запас
-            float k = k0;
 
+            // Запас 25 % на каждый участок — КАЖДОМУ, без общего «дележа».
+            // Оценка уже посчитана по худшему положению игрока, поэтому доли
+            // тут не нужны; зато урезание через общий предел бьёт по ближним
+            // участкам, где травы больше всего, — и трава пропадает из-под
+            // ног. Если суммарная ёмкость выходит за maxInstances, буфер
+            // просто становится больше: это память видеокарты, а не кадры
+            // (лишнее не рисуется — отрисовку режет maxDraw).
+            const float Slack = 1.25f;
             for (int i = 0; i < _sectors.Length; i++)
             {
                 var sec = _sectors[i];
                 sec.ArgsN = -1;                   // блок аргументов перезапишем
-                sec.Slot = -1;
-                int cap = Mathf.CeilToInt(need[i] * k);
-                sec.Capacity = Mathf.Clamp(cap, 256, Mathf.Max(256, Mathf.Max(need[i] * 4, sec.NeedHint * 2)));
-                sec.Offset = off;
-                off += sec.Capacity;
-                maxCount = Mathf.Max(maxCount, sec.Capacity);
-                maxCells = Mathf.Max(maxCells, sec.Bounds.Count + 64);
+                // минимум 256 — участок не должен обнуляться совсем
+                sec.Capacity = Mathf.Max(256, Mathf.CeilToInt(need[i] * Slack));
             }
-            _maxSectors = _sectors.Length;
-            // Слоты уникальны и не зависят от индекса в массиве: при сдвиге
-            // сетки участок переезжает по индексу, но свой блок аргументов
-            // сохраняет — иначе пришлось бы заново грузить данные.
-            _slotUsed = new bool[Mathf.Max(1, _maxSectors)];
-            for (int i = 0; i < _sectors.Length; i++)
-            {
-                _sectors[i].Slot = i;
-                _slotUsed[i] = true;
-            }
-            _maxCellsPerSector = Mathf.Max(64, maxCells + 128);
             if (_orderSec.Length < _sectors.Length)
             {
                 _orderSec = new Sector[_sectors.Length];
                 _orderDist = new float[_sectors.Length];
             }
-            EnsureBuffers(off);
+            EnsureBuffers();
         }
 
         /// <summary>Собрать один сектор: ячейки 12 м внутри него.</summary>
@@ -673,6 +643,8 @@ namespace WindTurbinePark
             sec.Bounds.Clear();
             sec.Start.Clear();
             sec.Count.Clear();
+            // если ёмкость выросла, буфер участка расширим ДО сборки данных
+            if (sec.Data == null || sec.BuiltCap < sec.Capacity) EnsureBuffers();
 
             // дороги — один раз на всю игру, в сетке по клеткам 32 м
             if (!_roadGridBuilt)
@@ -680,6 +652,14 @@ namespace WindTurbinePark
                 _roadGrid = ParkGround.RoadGrid.Build(roads);
                 _roadGridBuilt = true;
             }
+
+            // Участок мог «переехать» на новое место (объект переиспользуется
+            // при сдвиге сетки), и его ёмкость считалась под старое место.
+            // Теперь у каждого участка СВОЙ буфер, поэтому расширить один
+            // участок ничего не сдвигает и никого не заставляет перезагружать
+            // данные — это однократное расширение, а не пересборка поля.
+            int want = Mathf.CeilToInt(EstimateSectorCount(sec.Center, _sectorSize) * 1.25f);
+            if (want > sec.Capacity) sec.Capacity = want;
 
             float half = _sectorSize * 0.5f;
             int nx = Mathf.Max(1, Mathf.CeilToInt(_sectorSize / cellSize));
@@ -806,6 +786,8 @@ namespace WindTurbinePark
             sec.Bounds.Add(new Vector4(cx, cz, step, HeightAt(cx, cz)));
             sec.Start.Add(start);
             sec.Count.Add(added);
+            if (sec.A.Count > sec.Capacity)
+                Debug.LogWarning($"[ВЭУ] участок переполнен: {sec.A.Count} > {sec.Capacity}");
         }
 
         static float Hash(float cx, float cz, int i, int salt)
@@ -824,11 +806,12 @@ namespace WindTurbinePark
 
         void Upload(Vector3 focus)
         {
-            if (_material == null || _bladeMesh == null || _instanceBuffer == null) return;
+            if (_material == null || _bladeMesh == null || _sectors.Length == 0) return;
 
-            // Данные секторов лежат в ОДНОМ буфере на своих местах. Грузим
-            // только те, что пересобрались с прошлого кадра, — остальные уже
-            // там. Никаких пересозданий буфера и никаких копирований.
+            // У каждого участка свой буфер. Грузим только те, что
+            // пересобрались с прошлого кадра, — остальные уже в видеопамяти.
+            // Буфер участка создаётся один раз и потом только перезаписывается
+            // по месту: ни пересозданий, ни копирований между участками.
             for (int s = 0; s < _sectors.Length; s++)
             {
                 var sec = _sectors[s];
@@ -849,6 +832,8 @@ namespace WindTurbinePark
             // угол экрана (при обходе массива по индексам резалось как раз то,
             // что перед носом).
             _lastVisible = 0;
+            _lastDrawn = 0;
+            _lastSectors = 0;
             int orderCount = 0;
             for (int s = 0; s < _sectors.Length; s++)
             {
@@ -891,9 +876,35 @@ namespace WindTurbinePark
                 if (drawn > 0 && _lastVisible + main > maxDraw) continue;
                 DrawSector(sec, n);
                 _lastVisible += main;
+                _lastDrawn += n;
+                _lastSectors++;
                 drawn++;
             }
+
+            // Раз в 5 секунд — короткая сводка в Console. Если трава «пропала»,
+            // по ней сразу видно, на каком этапе: собрано 0, не видно из-за
+            // куллинга или ушло в GPU, но не рисуется.
+            if (showStats)
+            {
+                _statsTimer += Time.unscaledDeltaTime;
+                if (_statsTimer > 5f)
+                {
+                    _statsTimer = 0f;
+                    int total = 0, mains = 0;
+                    for (int i = 0; i < _sectors.Length; i++)
+                    {
+                        total += _sectors[i].A.Count;
+                        mains += _sectors[i].MainCount;
+                    }
+                    Debug.Log($"[ВЭУ] трава: участков {_sectors.Length}, собрано {total} " +
+                              $"(поле {mains}), в кадре {_lastSectors} участков / " +
+                              $"{_lastDrawn} кустиков, камера {( _cam != null ? _cam.name : "нет")}");
+                }
+            }
         }
+
+        float _statsTimer;
+        int _lastDrawn, _lastSectors;
 
         void DrawSector(Sector sec, int n)
         {
@@ -901,7 +912,22 @@ namespace WindTurbinePark
             // У каждого сектора свой блок аргументов (5 uint). Смещение
             // инстансов — его постоянный диапазон в общем буфере, поэтому
             // данные не копируются вообще.
-            int slot = Mathf.Clamp(sec.Slot, 0, Mathf.Max(0, _maxSectors - 1));
+            if (sec.Data == null)
+            {
+                // Буфер ровно под ёмкость участка: адресация в шейдере
+                // начинается с нуля, за границы ничего не выходит.
+                sec.Data = new GraphicsBuffer(GraphicsBuffer.Target.Structured,
+                                              Mathf.Max(1, sec.Capacity) * 2, sizeof(float) * 4);
+                sec.PendingUpload = sec.A.Count > 0;
+            }
+
+            if (sec.Args == null)
+            {
+                sec.Args = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments,
+                                              1, 5 * sizeof(uint));
+                _argsBuffers.Add(sec.Args);
+                sec.ArgsN = -1;
+            }
             // Блок аргументов переписываем только когда он реально изменился:
             // в обычном кадре ничего не меняется, и в GPU не уходит ни одного
             // SetData. Раньше писался каждый кадр на каждый участок — это и
@@ -911,12 +937,11 @@ namespace WindTurbinePark
                 _argsCache[0] = _bladeMesh != null ? (uint)_bladeMesh.GetIndexCount(0) : 12u;
                 _argsCache[1] = (uint)n;
                 _argsCache[2] = _bladeMesh != null ? (uint)_bladeMesh.GetIndexStart(0) : 0u;
-                _argsCache[3] = (uint)sec.Offset;  // первый инстанс в буфере
+                _argsCache[3] = 0u;                // смещения нет: свой буфер
                 _argsCache[4] = 0u;
-                // SetData принимает смещение и счётчик в ЭЛЕМЕНТАХ буфера
-                // (uint), а не в байтах — поэтому slot * 5, а byte-offset
-                // для отрисовки считается отдельно ниже.
-                _argsBuffer.SetData(_argsCache, 0, slot * 5, 5);
+                // Буфер участка целиком = один блок аргументов, поэтому
+                // смещение всегда 0 и никакой арифметики со страйдом.
+                sec.Args.SetData(_argsCache);
                 sec.ArgsN = n;
             }
 
@@ -924,54 +949,98 @@ namespace WindTurbinePark
                                                 sec.Center.y),
                                     Vector3.one * (_sectorSize * 3f + 40f));
 
+            // У каждого участка СВОЯ копия материала: материал хранит ссылку на
+            // буфер инстансов, и с общим материалом все участки рисовались бы
+            // из одного буфера (то есть первые N кустиков повторялись бы по
+            // всему полю). Копия весит копейки, шейдер общий.
+            if (sec.Mat == null)
+            {
+                sec.Mat = new Material(_material) { name = "M_grass_sector" };
+                sec.Mat.hideFlags = HideFlags.DontSave;
+            }
+            sec.Mat.SetBuffer(MatrixId, sec.Data);
+
 #pragma warning disable CS0618
             Graphics.DrawMeshInstancedIndirect(
-                _bladeMesh, 0, _material, bounds,
-                _argsBuffer, slot * 5 * sizeof(uint),   // byte-offset блока
+                _bladeMesh, 0, sec.Mat, bounds,
+                sec.Args, 0,
                 null, ShadowCastingMode.Off, false, 0,
                 _cam != null ? _cam : null);
 #pragma warning restore CS0618
         }
 
-        void EnsureBuffers(int capacity)
+        /// <summary>
+        /// Буферы данных участков.
+        ///
+        /// У каждого участка свой буфер инстансов и свой блок аргументов:
+        /// общий буфер с диапазонами требует ручной арифметики смещений, а
+        /// ошибка в ней оставляет блок с нулём инстансов или уводит чтение
+        /// за конец буфера — трава исчезает без единой строчки в Console.
+        /// С отдельным буфером смещение всегда 0.
+        /// </summary>
+        void EnsureBuffers()
         {
-            // Буфер один и растёт только вверх: пересоздание — только при
-            // первом запуске или если число секторов увеличили в инспекторе.
-            int cap = Mathf.NextPowerOfTwo(Mathf.Max(1024, capacity));
-            if (_instanceBuffer != null && _builtCap >= cap) return;
-
-            ReleaseBuffers();
-            _builtCap = cap;
-            // 2 float4 на кустик: позиция+упакованная высота, и поворот+фаза+ярус+ширина
-            _instanceBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, cap * 2,
-                                                sizeof(float) * 4);
-            _argsBuffer = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments,
-                                            Mathf.Max(1, _maxSectors), 5 * sizeof(uint));
-            _material.SetBuffer(MatrixId, _instanceBuffer);
+            // Буферов инстансов теперь столько же, сколько участков, и они
+            // создаются на месте (см. DrawSector). Здесь только следим, чтобы
+            // у каждого участка хватало ёмкости.
+            for (int i = 0; i < _sectors.Length; i++)
+            {
+                var sec = _sectors[i];
+                if (sec.Data != null && sec.Capacity > 0 && sec.BuiltCap >= sec.Capacity) continue;
+                if (sec.Data != null) { sec.Data.Release(); sec.Data = null; }
+                sec.Data = new GraphicsBuffer(GraphicsBuffer.Target.Structured,
+                                              Mathf.Max(1, sec.Capacity) * 2, sizeof(float) * 4);
+                sec.BuiltCap = sec.Capacity;
+                sec.PendingUpload = sec.A.Count > 0;
+            }
         }
 
         void ReleaseBuffers()
         {
-            if (_instanceBuffer != null) { _instanceBuffer.Release(); _instanceBuffer = null; }
-            if (_argsBuffer != null) { _argsBuffer.Release(); _argsBuffer = null; }
-            _builtCap = -1;
+            for (int i = 0; i < _sectors.Length; i++)
+            {
+                var sec = _sectors[i];
+                if (sec == null) continue;
+                if (sec.Data != null) { sec.Data.Release(); sec.Data = null; }
+                sec.BuiltCap = 0;
+            }
+            if (_argsBuffers != null)
+            {
+                for (int i = 0; i < _argsBuffers.Count; i++)
+                    if (_argsBuffers[i] != null) _argsBuffers[i].Release();
+                _argsBuffers.Clear();
+            }
+            // ссылки в участках больше не действительны
+            for (int i = 0; i < _sectors.Length; i++)
+            {
+                var sec = _sectors[i];
+                if (sec == null) continue;
+                sec.Args = null;
+                sec.ArgsN = -1;
+                if (sec.Mat != null)
+                {
+                    if (Application.isPlaying) Destroy(sec.Mat); else DestroyImmediate(sec.Mat);
+                    sec.Mat = null;
+                }
+            }
         }
 
         /// <summary>Загрузить собранные данные сектора в его диапазон буфера.</summary>
         void PushSectorData(Sector sec)
         {
-            if (_instanceBuffer == null || sec.A.Count == 0) return;
-            int n = Mathf.Min(sec.A.Count, sec.Capacity);
+            if (sec.Data == null || sec.A.Count == 0) return;
+            int n = Mathf.Min(Mathf.Min(sec.A.Count, sec.B.Count), sec.Capacity);
+            if (n <= 0) return;
             if (_uploadPair.Length < n * 2) _uploadPair = new Vector4[n * 2];
             // 2 float4 на кустик, подряд: A[i], B[i]
             int idx = 0;
-            int dst = sec.Offset * 2;
             for (int i = 0; i < n; i++)
             {
                 _uploadPair[idx++] = sec.A[i];
                 _uploadPair[idx++] = sec.B[i];
             }
-            _instanceBuffer.SetData(_uploadPair, 0, dst, idx);
+            // свой буфер → смещение 0, данные начинаются с нуля
+            sec.Data.SetData(_uploadPair, 0, 0, idx);
         }
 
         Vector4[] _uploadPair = new Vector4[0];
