@@ -69,24 +69,22 @@ namespace WindTurbinePark
             _mat = new Material(sh) { name = "M_retro_post", hideFlags = HideFlags.DontSave };
             _mat.SetFloat("_Tiling", 1f);
 
-            // URP определяем по типу камеры в графе кадра: если активен
-            // UniversalAdditionalCameraData — это URP.
-            _urp = FindUrpType() != null;
+            _urp = IsScriptablePipeline();
             if (_urp) BuildOverlay();
         }
 
         /// <summary>
-        /// Ищем тип UniversalAdditionalCameraData по имени, без жёсткой ссылки
-        /// на пакет URP: так проект собирается и в Built-in, где типа нет.
+        /// Работаем ли под Scriptable Render Pipeline (URP/HDRP).
+        ///
+        /// Определяем по АКТИВНОМУ пайплайну из настроек графики, а не перебором
+        /// сборок: перебор через AppDomain.GetAssemblies() Unity помечает
+        /// предупреждением UAC0005 (возвращает уже выгруженные сборки), да и
+        /// медленнее. В Built-in currentRenderPipeline == null.
         /// </summary>
-        static System.Type FindUrpType()
+        static bool IsScriptablePipeline()
         {
-            foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
-            {
-                var t = asm.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData");
-                if (t != null) return t;
-            }
-            return null;
+            var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            return rp != null;
         }
 
         void BuildOverlay()

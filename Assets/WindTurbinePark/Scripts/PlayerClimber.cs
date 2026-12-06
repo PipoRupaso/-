@@ -139,8 +139,13 @@ namespace WindTurbinePark
 
         private LadderClimbZone FindLadder(Vector3 p)
         {
-            foreach (var zone in Object.FindObjectsOfType<LadderClimbZone>())
-                if (zone.Contains(p)) return zone;
+#if UNITY_2023_1_OR_NEWER
+            var zones = Object.FindObjectsByType<LadderClimbZone>(FindObjectsSortMode.None);
+#else
+            var zones = Object.FindObjectsOfType<LadderClimbZone>();
+#endif
+            foreach (var zone in zones)
+                if (zone != null && zone.Contains(p)) return zone;
             return null;
         }
 
