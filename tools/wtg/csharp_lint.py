@@ -697,9 +697,15 @@ def check_all_member_access(files, problems):
                         prop = m.group(1)
                         if prop in types.get(tname, ()) or prop in inherited:
                             continue
+                        # статический вызов: ParkGround.RoadMask(...) — самый
+                        # частый способ ошибиться (метод удалили из утилиты)
+                        hint = ""
+                        if re.search(re.escape(var) + r"\s*\.\s*" +
+                                     re.escape(prop) + r"\s*\(", line):
+                            hint = f" — при вызове {var}.{prop}(…)"
                         problems.append((path,
                             f"строка {first_line + idx}: {var}.{prop} — "
-                            f"у типа {tname} нет такого члена"))
+                            f"у типа {tname} нет такого члена{hint}"))
 
 
 def check_unknown_variables(files, problems):
@@ -835,6 +841,64 @@ def check_string_literals(path, src, problems):
             f"строка {no}: строковый литерал не закрыт на этой строке "
             f"(CS1039/CS1003) — проверьте кавычки: "
             f"«{raw_lines[no - 1].strip()[:60]}»"))
+
+
+def _class_bodies(files):
+    """Текст тела каждого класса проекта: имя -> склеенный исходник тела.
+
+    Нужен проверке статических вызовов. type_members() для этого не годится:
+    он не видит generic-методы (ParkFind.First<T>) и вложенные типы
+    (WtgManifest.MaterialInfo), поэтому давал 35 ложных тревог на ровном месте.
+    Поиск имени в ТЕКСТЕ тела лишён этой слепоты: если имя где-то объявлено
+    внутри класса, ложной тревоги не будет, а реально удалённый метод
+    (ParkGround.RoadMask) в тексте не найдётся.
+    """
+    bodies = {}
+    for path in files:
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        for m in re.finditer(r"\b(?:class|struct)\s+(\w+)", code):
+            # находим открывающую скобку тела
+            brace = code.find("{", m.end())
+            if brace < 0:
+                continue
+            depth, i = 0, brace
+            while i < len(code):
+                if code[i] == "{":
+                    depth += 1
+                elif code[i] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                i += 1
+            body = code[brace:i]
+            bodies[m.group(1)] = bodies.get(m.group(1), "") + "\n" + body
+    return bodies
+
+
+def check_static_class_members(files, problems):
+    """Вызов ParkGround.RoadMask(...): класс проекта есть, а члена нет.
+
+    Реальный провал: при переписывании ParkGround.cs из файла исчез метод
+    RoadMask, а GrassInstancer его вызывал. Линтер молчал, и Unity выдала
+    CS0117 — по одной ошибке на круг.
+    """
+    bodies = _class_bodies(files)
+    for path in files:
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        for no, line in enumerate(code.split("\n"), 1):
+            for m in re.finditer(r"(?<![\w.])([A-Z]\w*)\s*\.\s*([A-Za-z_]\w*)",
+                                 line):
+                cls, member = m.group(1), m.group(2)
+                body = bodies.get(cls)
+                if body is None:
+                    continue            # не наш класс (Unity/BCL)
+                if member in KEYWORDS or member in IGNORE:
+                    continue
+                if re.search(r"\b" + re.escape(member) + r"\b", body):
+                    continue            # такой член в классе есть
+                problems.append((path,
+                    f"строка {no}: {cls}.{member} — у класса {cls} нет такого "
+                    f"члена (CS0117)"))
 
 
 def check_keyword_fields(files, problems):
@@ -1124,13 +1188,18 @@ def main():
         check_balance(path, code, problems)
         check_use_before_decl(path, code, problems)
         check_string_literals(path, raw, problems)
-    check_cross_class(files, problems)
+    # check_cross_class больше не вызывается: он ловил любое слово, похожее на
+    # имя члена другого класса, и ругался на одноимённые ПАРАМЕТРЫ
+    # (RoadMask(… List<Vector2[]> roads …) — «roads без префикса класса»).
+    # Его задачу точнее решают check_all_member_access и
+    # check_static_class_members: настоящий промах RoadMask был именно там.
     check_keyword_fields(files, problems)
     check_duplicate_attributes(files, problems)
     check_missing_types(files, problems)
     check_unity_signatures(files, problems)
     check_runtime_uses_editor_types(files, problems)
     check_all_member_access(files, problems)
+    check_static_class_members(files, problems)
     check_shaders(problems)
     check_shader_locals(problems)
 
