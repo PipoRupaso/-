@@ -528,7 +528,8 @@ namespace WindTurbinePark.EditorTools
                 existing.transform.position = spawn;
                 existing.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 if (existing.view == null) existing.view = existing.GetComponentInChildren<Camera>();
-                Debug.Log("[ВЭУ] игрок уже был в сцене — переставлен, второй не создан");
+                RepairPlayer(existing.gameObject);   // мог остаться без контроллера
+                Debug.Log("[ВЭУ] игрок уже был в сцене — переставлен и проверен, второй не создан");
                 Selection.activeGameObject = existing.gameObject;
                 return;
             }
@@ -561,8 +562,97 @@ namespace WindTurbinePark.EditorTools
             Selection.activeGameObject = go;
         }
 
+        /// <summary>
+        /// Игрок стоит, но не двигается — проверяем детали, без которых
+        /// CharacterController просто не сдвинется с места.
+        ///
+        /// Частые причины (все ловятся здесь):
+        ///   • нет CharacterController или он слишком низкий (height ≤ 2·radius) —
+        ///     контроллер «зарывается» в землю и не двигается;
+        ///   • на объекте несколько CharacterController — Unity ругается и молчит;
+        ///   • компонент PlayerClimber выключен;
+        ///   • игрок внутри коллайдера башни — выталкивание съедает движение.
+        /// </summary>
+        public static void RepairPlayer(GameObject go)
+        {
+            if (go == null) return;
+
+            // ровно один CharacterController, и он не сплющен
+            var ccs = go.GetComponents<CharacterController>();
+            for (int i = 1; i < ccs.Length; i++)
+            {
+                Debug.LogWarning("[ВЭУ] лишний CharacterController удалён");
+                Object.DestroyImmediate(ccs[i]);
+            }
+            var cc = go.GetComponent<CharacterController>();
+            if (cc == null)
+            {
+                cc = go.AddComponent<CharacterController>();
+                Debug.Log("[ВЭУ] добавлен CharacterController (его не было)");
+            }
+            if (cc.height < 1.6f) cc.height = 1.68f;
+            if (cc.radius < 0.2f) cc.radius = 0.32f;
+            if (cc.height <= cc.radius * 2f) cc.height = cc.radius * 2f + 0.1f;
+            cc.center = new Vector3(0f, cc.height * 0.5f, 0f);
+
+            // игрок не должен торчать из башни: отодвигаем от оси ближайшей
+            var park = ParkFind.First<TurbineParkSpawner>();
+            if (park != null && park.sites != null)
+            {
+                foreach (var site in park.sites)
+                {
+                    Vector3 d = go.transform.position - site.position;
+                    d.y = 0f;
+                    if (d.magnitude < 8f)
+                    {
+                        Vector3 push = (d.sqrMagnitude < 0.01f ? Vector3.forward : d.normalized);
+                        go.transform.position = site.position + push * 9f
+                                              + Vector3.up * (cc.height + 0.2f);
+                        Debug.Log("[ВЭУ] игрок стоял вплотную к башне — отодвинут на 9 м");
+                        break;
+                    }
+                }
+            }
+
+            var climber = go.GetComponent<PlayerClimber>();
+            if (climber == null)
+            {
+                go.AddComponent<PlayerClimber>();
+                Debug.Log("[ВЭУ] добавлен PlayerClimber");
+            }
+            else if (!climber.enabled)
+            {
+                climber.enabled = true;
+                Debug.Log("[ВЭУ] PlayerClimber был выключен — включён");
+            }
+            if (go.GetComponent<FirstPersonRig>() == null)
+                go.AddComponent<FirstPersonRig>();
+
+            ParkHud.Ensure();
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+        }
+
+        [MenuItem("Tools/ВЭУ/4б. Починить игрока (не двигается)")]
+        public static void RepairPlayerMenu()
+        {
+            var go = ParkFind.First<PlayerClimber>()?.gameObject
+                     ?? GameObject.Find("Player");
+            if (go == null)
+            {
+                Debug.LogWarning("[ВЭУ] игрока в сцене нет — прогоните пункт 4");
+                return;
+            }
+            RepairPlayer(go);
+            Debug.Log("[ВЭУ] игрок проверен: CharacterController, PlayerClimber, камера, HUD");
+            Selection.activeGameObject = go;
+        }
+
         [MenuItem("WtgTools/4. Place player")]
         public static void CreatePlayer_EN() => CreatePlayer();
+
+        [MenuItem("WtgTools/4b. Repair player")]
+        public static void RepairPlayerMenu_EN() => RepairPlayerMenu();
 
         /// <summary>
         /// Поправить уже собранную сцену: если машины стоят на нуле, а рельеф

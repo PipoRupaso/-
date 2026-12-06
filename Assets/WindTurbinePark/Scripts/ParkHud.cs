@@ -67,6 +67,16 @@ namespace WindTurbinePark
             if (!Application.isPlaying) return;
             EnsureStyles();
 
+            // Если курсор захвачен, кнопка для возврата к окну Unity (Escape).
+            // Иначе игра «съедает» мышь и кажется, что ничего не отвечает.
+            if (Cursor.lockState == CursorLockMode.Locked &&
+                GUI.Button(new Rect(Screen.width - 150f, Screen.height - 44f, 136f, 30f),
+                           "Esc — курсор"))
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+
             // центральная подсказка «E — взобраться»
             string p = _player != null ? _player.CurrentPrompt : null;
             if (!string.IsNullOrEmpty(p))
@@ -81,8 +91,8 @@ namespace WindTurbinePark
             // управление и FPS
             if (showControls)
             {
-                string help = "WASD — идти · Shift — бежать · E — лестница · " +
-                              "F4 — ретро-фильтр · Esc — курсор";
+                string help = "WASD — идти · Shift — бежать · ПКМ/ЛКМ — мышь · " +
+                              "E — лестница · F4 — ретро-фильтр · Esc — курсор";
                 GUI.Label(new Rect(14f, Screen.height - 30f, 900f, 24f), help, _small);
             }
             if (showFps)

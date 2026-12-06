@@ -54,9 +54,23 @@ namespace WindTurbinePark
             if (_pitch > 180f) _pitch -= 360f;
 
             // Диагностика: без неё непонятно, почему персонаж стоит.
+            if (_cc == null)
+            {
+                Debug.LogError("[ВЭУ] на игроке нет CharacterController — двигаться нечем. " +
+                               "Меню: Tools → ВЭУ → 4 (переставит игрока).");
+                enabled = false;
+                return;
+            }
+            if (_cc.height <= _cc.radius * 2f)
+                Debug.LogWarning($"[ВЭУ] CharacterController слишком низкий " +
+                                 $"({_cc.height:0.00} при радиусе {_cc.radius:0.00}) — " +
+                                 $"подниму до {_cc.radius * 2f + 0.1f:0.00}");
+            if (_cc.height <= _cc.radius * 2f) _cc.height = _cc.radius * 2f + 0.1f;
+
             Debug.Log($"[ВЭУ] игрок: камера={(view != null ? view.name : "НЕТ")}, " +
                       $"CharacterController=[{_cc.height:0.00} x {_cc.radius:0.00}], " +
-                      $"позиция={transform.position}, ввод={ParkInput.ModeName}");
+                      $"позиция={transform.position}, ввод={ParkInput.ModeName}, " +
+                      $"скорость={walkSpeed:0.0}/{runSpeed:0.0} м/с");
         }
 
         private void Update()

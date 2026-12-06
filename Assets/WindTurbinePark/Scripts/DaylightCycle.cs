@@ -58,6 +58,9 @@ namespace WindTurbinePark
 
         void Start()
         {
+            // Солнце машин не покидает полдень: если в сцене несколько
+            // направленных источников, берём тот, что НЕ принадлежит ВЭУ
+            if (sun == null) sun = FindParkSun();
             if (!followSystemClock) _hour = manualHour;
             _sky = driveSky ? ParkSky.Ensure() : null;
             if (driveSky && _sky != null) _sky.coverage = 0.45f;
@@ -109,12 +112,7 @@ namespace WindTurbinePark
             if (h < 6f || h > 18f) yaw = Mathf.Lerp(90f, 270f, Mathf.Clamp01(
                 ((h < 6f ? h + 6f : h - 18f) / 12f)));
 
-            if (sun == null)
-            {
-                // ищем направленный свет в открытой сцене, чтобы не требовать настройки
-                foreach (var l in ParkFind.All<Light>())
-                    if (l.type == LightType.Directional) { sun = l; break; }
-            }
+            if (sun == null) sun = FindParkSun();
             if (sun != null)
             {
                 sun.transform.rotation = Quaternion.Euler(elev, yaw + 90f, 0f);
@@ -176,6 +174,29 @@ namespace WindTurbinePark
                 _sky.cloudShade = Color.Lerp(new Color(0.10f, 0.12f, 0.19f),
                                              new Color(0.62f, 0.66f, 0.74f), dn);
             }
+        }
+
+        /// <summary>
+        /// Направленный источник света самой сцены (не из префаба машины).
+        ///
+        /// Зачем отдельно: префаб ВЭУ содержит свой направленный свет для
+        /// подсветки конструкций. Если в сцену попадает он, «солнце» начинает
+        /// ездить внутри машины, а небо и облака темнеют. Плюс при нескольких
+        /// directional-источниках Unity ругается и рисует как повезёт.
+        /// </summary>
+        public static Light FindParkSun()
+        {
+            Light fallback = null;
+            foreach (var l in ParkFind.All<Light>())
+            {
+                if (l == null || l.type != LightType.Directional) continue;
+                bool inTurbine = l.transform.root != l.transform &&
+                                 l.transform.root.name.ToUpperInvariant().Contains("WTG");
+                if (inTurbine) continue;
+                if (l.name.ToLowerInvariant().Contains("sun")) return l;
+                if (fallback == null) fallback = l;
+            }
+            return fallback;
         }
 
         /// <summary>Создать цикл суток в сцене (вызывает меню).</summary>

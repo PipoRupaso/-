@@ -79,6 +79,10 @@ python3 tools/wtg/docbuild.py      # docs/WTG-Park-NW3.docx
 
 ### Жёсткие ограничения
 
+1. **Ввод только через `ParkInput`.** В режиме «Input System (New)» вызов
+   `Input.GetAxis` бросает исключение, и персонаж стоит. `ParkInput` сам
+   выбирает API по `#if ENABLE_INPUT_SYSTEM / ENABLE_LEGACY_INPUT_MANAGER`,
+   поэтому игра работает в любом режиме без перезапуска редактора.
 1. **Анимация травы только в C#.** Вершинный сдвиг в шейдере отрывает травинку от земли — так уже было, не повторять.
 2. **`DestroyImmediate` в `Update` запрещён** в редакторском режиме — только `Kill()` в Play-режиме.
 3. **Никаких `FindObjectOfType` / `FindObjectsByType(sortMode)` напрямую.**

@@ -2,7 +2,8 @@
     "name": "WindTurbinePark",
     "rootNamespace": "WindTurbinePark",
     "references": [
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
