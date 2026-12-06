@@ -188,6 +188,9 @@ namespace WindTurbinePark.EditorTools
                         var src = r.sharedMaterials[i];
                         if (src == null) continue;
                         var m = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialDir}/M_{src.name}.mat");
+                        // если материал почему-то не собрался — делаем его на месте,
+                        // иначе модель останется серой/розовой
+                        if (m == null) m = FallbackMaterial(src.name);
                         mats[i] = m != null ? m : src;
                     }
                     r.sharedMaterials = mats;
@@ -210,6 +213,15 @@ namespace WindTurbinePark.EditorTools
                 var ctl = go.GetComponent<WindTurbineController>();
                 if (ctl == null) ctl = go.AddComponent<WindTurbineController>();
                 ctl.nominalRpm = t.runtime.nominalRpm;
+                // ось ротора в моделях — Z, лопасть крутится вокруг Y.
+                // Раньше контроллер крутил вокруг Z все три и ломал позу.
+                ctl.rotorAxis = t.runtime.rotorAxis == "x" ? Vector3.right
+                              : t.runtime.rotorAxis == "y" ? Vector3.up
+                              : Vector3.forward;
+                ctl.bladeAxis = t.runtime.bladeAxis == "x" ? Vector3.right
+                              : t.runtime.bladeAxis == "z" ? Vector3.forward
+                              : Vector3.up;
+                ctl.yawAxis = Vector3.up;
 
                 // двери и люки
                 foreach (var tr in go.GetComponentsInChildren<Transform>(true))
@@ -235,12 +247,29 @@ namespace WindTurbinePark.EditorTools
                     var zoneGo = new GameObject($"LadderZone_{li++}");
                     zoneGo.transform.SetParent(ladderRoot.transform, false);
                     var zone = zoneGo.AddComponent<LadderClimbZone>();
-                    zone.basePoint = new Vector3(l.basePoint[0], l.basePoint[1], l.basePoint[2]);
+                    // basePoint задан в координатах модели — сдвигаем вместе с ней
+                    zone.basePoint = new Vector3(l.basePoint[0],
+                                                 l.basePoint[1] - baseOffset,
+                                                 l.basePoint[2]);
                     zone.faceDir = new Vector3(l.face[0], l.face[1], l.face[2]);
                     zone.climbHeight = l.height;
                     zone.width = l.width + 0.15f;
                     zone.climbSpeed = 1.9f;
                     zone.BuildCollider();
+                }
+
+                // Модель стоит «подошвой» на y = baseOffsetY (около -1.4 м).
+                // Если этого не учесть, машина уходит в землю на эту величину.
+                float baseOffset = t.runtime.baseOffsetY;
+                // страховка: если JSON не отдал поле (0), берём bbox модели
+                if (Mathf.Abs(baseOffset) < 0.001f)
+                    baseOffset = Mathf.Min(0f, t.bbox.min[1]);
+                Debug.Log($"[ВЭУ] {t.name}: сдвиг по Y = {-baseOffset:0.00} м " +
+                          $"(низ модели был на {baseOffset:0.00})");
+                if (Mathf.Abs(baseOffset) > 0.001f)
+                {
+                    foreach (var tr in go.GetComponentsInChildren<Transform>(true))
+                        tr.localPosition -= new Vector3(0f, baseOffset, 0f);
                 }
 
                 // точка появления игрока/камеры у подножия
@@ -275,6 +304,55 @@ namespace WindTurbinePark.EditorTools
         }
 
         /// <summary>Простой материал на шейдере проекта — если M_* ещё не собраны.</summary>
+        /// <summary>Материал по имени из модели — с текстурой из каталога манифеста.</summary>
+        static Material FallbackMaterial(string matName)
+        {
+            var manifest = WtgManifest.Load();
+            string texName = null;
+            if (manifest != null)
+                foreach (var t in manifest.turbines)
+                    foreach (var mi in t.materials)
+                        if (mi.name == matName) texName = Path.GetFileName(mi.texture);
+            if (string.IsNullOrEmpty(texName))
+                texName = GuessTextureName(matName);
+            if (string.IsNullOrEmpty(texName)) return null;
+            Directory.CreateDirectory(MaterialDir);
+            string path = $"{MaterialDir}/M_{matName}.mat";
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (existing != null)
+            {
+                SetTextureIfAny(existing, texName);
+                return existing;
+            }
+
+            var shader = Shader.Find("WindTurbinePark/RetroPS1") ?? Shader.Find("Standard");
+            var mat = new Material(shader) { name = "M_" + matName };
+            SetTextureIfAny(mat, texName);
+            if (mat.HasProperty("_Snap")) mat.SetFloat("_Snap", 200f);
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
+        /// <summary>Повесить текстуру на материал, если такая нашлась в Textures.</summary>
+        static void SetTextureIfAny(Material mat, string texName)
+        {
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/Textures/{texName}");
+            if (tex != null && mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+            EditorUtility.SetDirty(mat);
+        }
+
+        /// <summary>Грубый фолбэк: tower -> paint_offwhite_0, blade -> blade_0 …</summary>
+        static string GuessTextureName(string matName)
+        {
+            var dir = new DirectoryInfo(Root + "/Textures");
+            if (!dir.Exists) return null;
+            foreach (var f in dir.GetFiles(matName + "_*.png"))
+                return f.Name;
+            if (matName.StartsWith("paint")) return "paint_offwhite_0.png";
+            return null;
+        }
+
         public static Material MaterialForTexture(string texName)
         {
             var shader = Shader.Find("WindTurbinePark/RetroPS1") ?? Shader.Find("Standard");
@@ -331,6 +409,24 @@ namespace WindTurbinePark.EditorTools
             if (field != null)
                 spawn.y = WtgTerrainBuilder.HeightAt(field, spawn.x, spawn.z,
                                                      WtgTerrainBuilder.UnitsPublic(field)) + 0.6f;
+
+            // если игрок уже есть в сцене — переиспользуем его, а не плодим
+            // вторую камеру и второй CharacterController (иначе не двигается)
+            PlayerClimber existing = null;
+#if UNITY_2022_2_OR_NEWER
+            existing = Object.FindAnyObjectByType<PlayerClimber>();
+#else
+            existing = Object.FindObjectOfType<PlayerClimber>();
+#endif
+            if (existing != null)
+            {
+                existing.transform.position = spawn;
+                existing.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                if (existing.view == null) existing.view = existing.GetComponentInChildren<Camera>();
+                Debug.Log("[ВЭУ] игрок уже был в сцене — переставлен, второй не создан");
+                Selection.activeGameObject = existing.gameObject;
+                return;
+            }
 
             var go = new GameObject("Player");
             go.transform.position = spawn;
@@ -403,6 +499,20 @@ namespace WindTurbinePark.EditorTools
             Debug.Log($"[ВЭУ] машин посажено на рельеф: {fixedCount}");
         }
 
+        /// <summary>
+        /// Собрать всё заново одной кнопкой: материалы, префабы, сцена.
+        /// Удобно после обновления папки ассетов.
+        /// </summary>
+        [MenuItem("Tools/ВЭУ/6. Собрать всё заново", priority = 6)]
+        public static void RebuildAll()
+        {
+            Debug.Log("[ВЭУ] полная пересборка: материалы → префабы → сцена");
+            BuildMaterials();
+            BuildPrefabs();
+            BuildParkScene();
+            Debug.Log("[ВЭУ] полная пересборка завершена — жмите Play");
+        }
+
         [MenuItem("Tools/ВЭУ/3. Выставить сцену с парком")]
         public static void BuildParkScene()
         {
@@ -439,6 +549,8 @@ namespace WindTurbinePark.EditorTools
                     sites.Add(new TurbineParkSpawner.Site
                     {
                         prefabIndex = idx,
+                        // машина ставится туда, где реально стоит плита:
+                        // рельеф вокруг площадки немного ниже метки сайта
                         position = new Vector3(s.x, s.y, s.z),
                         yaw = s.yaw,
                         groundY = s.y,
@@ -715,6 +827,18 @@ namespace WindTurbinePark.EditorTools
             public float rotorRadius;
             public float nominalRpm;
             public string yawAxis;
+            // новинка: низ модели по Y (обычно -1.4) и оси анимации
+            public float baseOffsetY;      // низ модели по Y (из bbox)
+            public string rotorAxis = "z";
+            public string bladeAxis = "y";
+        }
+
+        [System.Serializable]
+        public class Bbox
+        {
+            public float[] min;
+            public float[] max;
+            public float[] size;
         }
 
         [System.Serializable]
@@ -734,6 +858,7 @@ namespace WindTurbinePark.EditorTools
             public int blades;
             public int triangles;
             public Runtime runtime;
+            public Bbox bbox;
             public List<MaterialInfo> materials = new List<MaterialInfo>();
         }
 

@@ -11,73 +11,73 @@
  </asset>
  <library_images>
   <image id="img_paint_offwhite_0" name="paint_offwhite_0">
-   <init_from>../Textures/paint_offwhite_0.png</init_from>
+   <init_from>Textures/paint_offwhite_0.png</init_from>
   </image>
   <image id="img_galv_0" name="galv_0">
-   <init_from>../Textures/galv_0.png</init_from>
+   <init_from>Textures/galv_0.png</init_from>
   </image>
   <image id="img_steel_dark_0" name="steel_dark_0">
-   <init_from>../Textures/steel_dark_0.png</init_from>
+   <init_from>Textures/steel_dark_0.png</init_from>
   </image>
   <image id="img_paint_red_0" name="paint_red_0">
-   <init_from>../Textures/paint_red_0.png</init_from>
+   <init_from>Textures/paint_red_0.png</init_from>
   </image>
   <image id="img_galv_fine_0" name="galv_fine_0">
-   <init_from>../Textures/galv_fine_0.png</init_from>
+   <init_from>Textures/galv_fine_0.png</init_from>
   </image>
   <image id="img_concrete_base_0" name="concrete_base_0">
-   <init_from>../Textures/concrete_base_0.png</init_from>
+   <init_from>Textures/concrete_base_0.png</init_from>
   </image>
   <image id="img_paint_yellow_0" name="paint_yellow_0">
-   <init_from>../Textures/paint_yellow_0.png</init_from>
+   <init_from>Textures/paint_yellow_0.png</init_from>
   </image>
   <image id="img_paint_black_0" name="paint_black_0">
-   <init_from>../Textures/paint_black_0.png</init_from>
+   <init_from>Textures/paint_black_0.png</init_from>
   </image>
   <image id="img_grate_0" name="grate_0">
-   <init_from>../Textures/grate_0.png</init_from>
+   <init_from>Textures/grate_0.png</init_from>
   </image>
   <image id="img_rails_0" name="rails_0">
-   <init_from>../Textures/rails_0.png</init_from>
+   <init_from>Textures/rails_0.png</init_from>
   </image>
   <image id="img_glass_0" name="glass_0">
-   <init_from>../Textures/glass_0.png</init_from>
+   <init_from>Textures/glass_0.png</init_from>
   </image>
   <image id="img_rubber_0" name="rubber_0">
-   <init_from>../Textures/rubber_0.png</init_from>
+   <init_from>Textures/rubber_0.png</init_from>
   </image>
   <image id="img_number_1_0" name="number_1_0">
-   <init_from>../Textures/number_1_0.png</init_from>
+   <init_from>Textures/number_1_0.png</init_from>
   </image>
   <image id="img_sign_elec_0" name="sign_elec_0">
-   <init_from>../Textures/sign_elec_0.png</init_from>
+   <init_from>Textures/sign_elec_0.png</init_from>
   </image>
   <image id="img_grass_0" name="grass_0">
-   <init_from>../Textures/grass_0.png</init_from>
+   <init_from>Textures/grass_0.png</init_from>
   </image>
   <image id="img_apron_0" name="apron_0">
-   <init_from>../Textures/apron_0.png</init_from>
+   <init_from>Textures/apron_0.png</init_from>
   </image>
   <image id="img_concrete_0" name="concrete_0">
-   <init_from>../Textures/concrete_0.png</init_from>
+   <init_from>Textures/concrete_0.png</init_from>
   </image>
   <image id="img_plastic_0" name="plastic_0">
-   <init_from>../Textures/plastic_0.png</init_from>
+   <init_from>Textures/plastic_0.png</init_from>
   </image>
   <image id="img_sign_warn_0" name="sign_warn_0">
-   <init_from>../Textures/sign_warn_0.png</init_from>
+   <init_from>Textures/sign_warn_0.png</init_from>
   </image>
   <image id="img_hazard_0" name="hazard_0">
-   <init_from>../Textures/hazard_0.png</init_from>
+   <init_from>Textures/hazard_0.png</init_from>
   </image>
   <image id="img_panel_offwhite_0" name="panel_offwhite_0">
-   <init_from>../Textures/panel_offwhite_0.png</init_from>
+   <init_from>Textures/panel_offwhite_0.png</init_from>
   </image>
   <image id="img_blade_0" name="blade_0">
-   <init_from>../Textures/blade_0.png</init_from>
+   <init_from>Textures/blade_0.png</init_from>
   </image>
   <image id="img_sign_info_0" name="sign_info_0">
-   <init_from>../Textures/sign_info_0.png</init_from>
+   <init_from>Textures/sign_info_0.png</init_from>
   </image>
  </library_images>
  <library_effects>

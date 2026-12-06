@@ -86,8 +86,26 @@ namespace WindTurbinePark
                 ValidateOnce();
                 return default;
             }
-            return f();
+            try
+            {
+                return f();
+            }
+            catch (System.Exception e)
+            {
+                // Никогда не валим игрока из-за одной клавиши: если старый ввод
+                // почему-то недоступен, возвращаем «ничего не нажато».
+                if (!_readFailed)
+                {
+                    _readFailed = true;
+                    Debug.LogWarning("[ВЭУ] старый ввод недоступен (" + e.GetType().Name +
+                        "): " + e.Message + "\nПереключите Edit → Project Settings → " +
+                        "Player → Active Input Handling на «Both» и перезапустите Unity.");
+                }
+                return default;
+            }
         }
+
+        static bool _readFailed;
 
         /// <summary>Диагностика для HUD/меню: «ввод: старый / только новый».</summary>
         public static string ModeName => NewOnly ? "только новый (Input System)" : "старый (Input Manager)";

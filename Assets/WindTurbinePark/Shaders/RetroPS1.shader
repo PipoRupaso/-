@@ -90,7 +90,10 @@ Shader "WindTurbinePark/RetroPS1"
                 float4 shadowCoord = TransformWorldToShadowCoord(i.worldPos);
                 Light mainLight = GetMainLight(shadowCoord);
                 float ndl = saturate(dot(n, mainLight.direction)) * mainLight.shadowAttenuation;
-                float3 amb = SampleSH(n) * _Ambient;
+                // ambient: SH + постоянная добавка, иначе небо с одной
+                // направленной лампой даёт почти чёрные бока башни
+                float3 amb = SampleSH(n) * _Ambient + unity_AmbientSky.rgb * 0.25;
+                amb = max(amb, unity_AmbientEquator.rgb * 0.18);
 
                 float3 diffuse = tex.rgb * (ndl * mainLight.color + amb + _Ambient * 0.35);
 

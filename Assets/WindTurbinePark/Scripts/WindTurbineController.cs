@@ -33,6 +33,14 @@ namespace WindTurbinePark
         public bool animateCrane = true;
         public float cranePeriod = 55f;
 
+        [Header("Оси (из манифеста модели)")]
+        [Tooltip("Ось вращения ротора: в наших моделях это Z")]
+        public Vector3 rotorAxis = Vector3.forward;
+        [Tooltip("Ось поворота лопасти (pitch)")]
+        public Vector3 bladeAxis = Vector3.up;
+        [Tooltip("Ось рыскания гондолы")]
+        public Vector3 yawAxis = Vector3.up;
+
         private Transform _rotor;
         private Transform _yaw;
         private readonly List<Transform> _blades = new List<Transform>();
@@ -42,6 +50,11 @@ namespace WindTurbinePark
         private float _yawBase;
         private float _speed;
         private float _craneBase;
+        private Quaternion _rotorRest;
+        private Quaternion _yawRest;
+        private Quaternion _craneRest;
+        private readonly Dictionary<Transform, Quaternion> _holderRest =
+            new Dictionary<Transform, Quaternion>();
 
         public Transform Rotor => _rotor;
         public Transform Yaw => _yaw;
@@ -64,6 +77,12 @@ namespace WindTurbinePark
                 }
             }
             if (_yaw != null) _yawBase = _yaw.localEulerAngles.y;
+            // запоминаем исходные повороты: анимация ДОЛЖНА добавляться к ним,
+            // иначе модель теряет позу из COLLADA (гондола «выкручивается»)
+            if (_rotor != null) _rotorRest = _rotor.localRotation;
+            if (_yaw != null) _yawRest = _yaw.localRotation;
+            if (_crane != null) _craneRest = _crane.localRotation;
+            _holderRest.Clear();
             _speed = windFactor;
         }
 
@@ -91,28 +110,39 @@ namespace WindTurbinePark
                 float rpm = nominalRpm * _speed;
                 _angle += rpm * 6f * dt;               // 360 град/мин -> 6 град/с на 1 rpm
                 _angle = Mathf.Repeat(_angle, 360f);
-                _rotor.localRotation = Quaternion.Euler(0f, 0f, _angle);
+                // вращение вокруг оси ротора, поверх позы из модели
+                _rotor.localRotation = _rotorRest *
+                    Quaternion.AngleAxis(_angle, rotorAxis.normalized);
             }
 
-            foreach (var b in _blades)
+            for (int bi = 0; bi < _blades.Count; bi++)
             {
+                var b = _blades[bi];
                 if (b == null) continue;
-                // Pitch-узел поворачивается вокруг оси лопасти, сохраняя азимут
+                // Позу из модели (азимут лопасти blade_0/1/2) не трогаем:
+                // вращает весь ротор. Лопасти лишь подкручиваем по pitch,
+                // вокруг их собственной оси, поверх исходного поворота.
                 var holder = b.childCount > 0 ? b.GetChild(0) : null;
-                if (holder != null)
-                    holder.localRotation = Quaternion.Euler(pitchDeg, 0f, 0f);
+                if (holder == null) continue;
+                Quaternion rest;
+                if (!_holderRest.TryGetValue(holder, out rest))
+                {
+                    rest = holder.localRotation;
+                    _holderRest[holder] = rest;
+                }
+                holder.localRotation = rest * Quaternion.AngleAxis(pitchDeg, bladeAxis.normalized);
             }
 
             if (autoYaw && _yaw != null)
             {
                 float t = Mathf.Sin(Time.time * Mathf.PI * 2f / Mathf.Max(1f, yawPeriod));
-                _yaw.localRotation = Quaternion.Euler(0f, _yawBase + t * yawRange, 0f);
+                _yaw.localRotation = _yawRest * Quaternion.AngleAxis(t * yawRange, yawAxis.normalized);
             }
 
             if (animateCrane && _crane != null)
             {
                 float t = Mathf.Sin(Time.time * Mathf.PI * 2f / Mathf.Max(1f, cranePeriod));
-                _crane.localRotation = Quaternion.Euler(0f, t * 55f, 0f);
+                _crane.localRotation = _craneRest * Quaternion.AngleAxis(t * 55f, Vector3.up);
             }
         }
     }

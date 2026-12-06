@@ -36,8 +36,21 @@ namespace WindTurbinePark
         {
             ParkInput.ValidateOnce();
             _cc = GetComponent<CharacterController>();
-            if (view == null) view = Camera.main;
+            if (view == null)
+            {
+                // сначала ищем камеру внутри себя: Camera.main может вернуть
+                // чужую камеру сцены, и тогда обзор не привязан к игроку
+                view = GetComponentInChildren<Camera>(true);
+                if (view == null) view = Camera.main;
+            }
             _yaw = transform.eulerAngles.y;
+            _pitch = view != null ? view.transform.localEulerAngles.x : 0f;
+            if (_pitch > 180f) _pitch -= 360f;
+
+            // Диагностика: без неё непонятно, почему персонаж стоит.
+            Debug.Log($"[ВЭУ] игрок: камера={(view != null ? view.name : "НЕТ")}, " +
+                      $"CharacterController=[{_cc.height:0.00} x {_cc.radius:0.00}], " +
+                      $"позиция={transform.position}, ввод={ParkInput.ModeName}");
         }
 
         private void Update()
