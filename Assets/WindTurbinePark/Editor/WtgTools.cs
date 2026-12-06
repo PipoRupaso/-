@@ -700,6 +700,72 @@ namespace WindTurbinePark.EditorTools
         [MenuItem("WtgTools/4c. Check retro filter")]
         public static void CheckRetro_EN() => CheckRetro();
 
+        /// <summary>
+        /// Проверка цвета земли: у материала травы (_ColorLow/_ColorHigh),
+        /// у тайла земли и у тона дороги должны совпадать «зелёные».
+        ///
+        /// Повод: земля и трава рисовались в разной палитре и на стыке ковёр
+        /// выглядел как зелёные пучки на выгоревшей почве. Пункт печатает
+        /// средний цвет трёх текстур — если земля заметно желтее/светлее
+        /// травы, значит тайл не пересобран (python3 tools/wtg/build.py).
+        /// </summary>
+        [MenuItem("Tools/ВЭУ/4г. Проверить цвет земли и травы")]
+        public static void CheckGroundTint()
+        {
+            var grassMat = AssetDatabase.LoadAssetAtPath<Material>(
+                WtgAssetPostprocessor.MaterialDir + "/M_field_grass.mat");
+            var grassTex = AssetDatabase.LoadAssetAtPath<Texture2D>(
+                Root + "/Textures/field_grass.png");
+            if (grassTex == null)
+            {
+                Debug.LogWarning("[ВЭУ] нет Textures/field_grass.png — прогоните build.py");
+                return;
+            }
+            Color ground = AverageColor(grassTex);
+            Color track = AverageColor(AssetDatabase.LoadAssetAtPath<Texture2D>(
+                Root + "/Textures/field_track.png"));
+            Color grass = ParkGround.GrassMid;
+
+            Debug.Log($"[ВЭУ] тон земли {Col(ground)} · травы {Col(grass)} · " +
+                      $"дороги {Col(track)}
+" +
+                      $"      разница по зелёному: {(ground.g - grass.g) * 255f:+0;-0} " +
+                      $"из 255 (в норме ±18)");
+            if (Mathf.Abs(ground.g - grass.g) > 0.12f || ground.b > grass.b + 0.10f)
+                Debug.LogWarning("[ВЭУ] земля заметно отличается от травы по цвету: " +
+                                 "пересоберите текстуры (python3 tools/wtg/build.py) " +
+                                 "и распакуйте архив заново");
+            if (grassMat != null) Selection.activeObject = grassMat;
+        }
+
+        [MenuItem("WtgTools/4d. Check ground tint")]
+        public static void CheckGroundTint_EN() => CheckGroundTint();
+
+        static string Col(Color c) =>
+            $"({Mathf.RoundToInt(c.r * 255f)}, {Mathf.RoundToInt(c.g * 255f)}, " +
+            $"{Mathf.RoundToInt(c.b * 255f)})";
+
+        /// <summary>Средний цвет непрозрачных пикселей текстуры (в sRGB).</summary>
+        static Color AverageColor(Texture2D tex)
+        {
+            if (tex == null) return Color.clear;
+            float r = 0f, g = 0f, b = 0f;
+            int n = 0;
+            // читаем не все 256×256, а каждый 4-й пиксель — для среднего хватает
+            int step = Mathf.Max(1, tex.width / 64);
+            for (int y = 0; y < tex.height; y += step)
+            {
+                for (int x = 0; x < tex.width; x += step)
+                {
+                    Color c = tex.GetPixel(x, y);
+                    if (c.a < 0.5f) continue;
+                    r += c.r; g += c.g; b += c.b; n++;
+                }
+            }
+            if (n == 0) return Color.clear;
+            return new Color(r / n, g / n, b / n);
+        }
+
         [MenuItem("WtgTools/4b. Repair player")]
         public static void RepairPlayerMenu_EN() => RepairPlayerMenu();
 
@@ -796,6 +862,21 @@ namespace WindTurbinePark.EditorTools
                                           field.sites[i].z);
                 grass.pads = pads;
             }
+            // дороги: на полотне грунтовки трава не растёт (иначе она торчит
+            // сквозь дорогу и полотно «лохматится»)
+            if (field.roads != null && field.roads.Count > 0)
+            {
+                var lines = new List<Vector2[]>();
+                foreach (var line in field.roads)
+                {
+                    if (line == null || line.Count < 2) continue;
+                    var pts = new Vector2[line.Count];
+                    for (int i = 0; i < line.Count; i++)
+                        pts[i] = new Vector2(line[i][0], line[i][1]);
+                    lines.Add(pts);
+                }
+                grass.roads = lines;
+            }
         }
 
         static void AddGrass(WtgField field)
@@ -807,16 +888,27 @@ namespace WindTurbinePark.EditorTools
             // GPU-инстансинг: один вызов отрисовки на всё поле, кустики живут
             // в буфере видеокарты. Плотность — только вокруг игрока,
             // за кадром ничего не считается (фрустум-куллинг в C#).
-            grass.density = 12f;        // травинок/м² в ближнем кольце
-            grass.farDensity = 3f;      // во внешнем кольце
-            grass.nearDistance = 26f;
-            grass.viewDistance = 75f;
+            // Три кольца плотности. Раньше было 12 и 3 травинки/м² и радиус
+            // 75 м — при взгляде вдаль за границей круга лежала голая земля,
+            // а вблизи ковёр был редковат. Теперь гуще и дальше, но с
+            // ограничением по числу инстансов, чтобы не просели кадры.
+            grass.density = 18f;        // травинок/м² у ног (до 30 м)
+            grass.midDensity = 5f;      // среднее кольцо (до 60 м)
+            grass.farDensity = 1.0f;    // дальний ярус (до 110 м)
+            grass.nearDistance = 30f;
+            grass.midDistance = 60f;
+            grass.viewDistance = 110f;
             grass.cellSize = 12f;
-            grass.maxInstances = 140000;
+            grass.maxInstances = 165000;
             grass.bladeSize = new Vector3(0.34f, 1.05f, 0.34f);  // по колено
+            grass.heightVariation = 0.42f;   // травинки разной высоты
+            grass.widthVariation = 0.40f;
             grass.sway = 0.18f;
+            grass.flowerShare = 0.075f;      // ~7% цветов на лугу
+            grass.flowerHeight = 1.35f;
             grass.grassShader = Shader.Find("WindTurbinePark/Grass");
-            grass.bladeTextures = LoadTufts();
+            grass.bladeTextures = LoadTufts(0, 4);
+            grass.flowerTextures = LoadTufts(4, 4);
             if (grass.bladeTextures.Length == 0)
             {
                 Debug.LogWarning("[ВЭУ] текстуры травы не найдены — трава не собрана");
@@ -828,10 +920,11 @@ namespace WindTurbinePark.EditorTools
             grass.Build();
         }
 
-        static Texture2D[] LoadTufts()
+        /// <summary>Карточки tuft_<first>…tuft_<first+count-1> (0…3 трава, 4…7 цветы).</summary>
+        static Texture2D[] LoadTufts(int first, int count)
         {
             var list = new List<Texture2D>();
-            for (int i = 0; i < 4; i++)
+            for (int i = first; i < first + count; i++)
             {
                 var t = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Root}/Textures/tuft_{i}.png");
                 if (t == null) break;

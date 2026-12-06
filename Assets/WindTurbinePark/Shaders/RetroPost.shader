@@ -14,11 +14,14 @@ Shader "WindTurbinePark/RetroPost"
     {
         [PerRendererData] _MainTex ("Кадр", 2D) = "white" {}
         _Vignette ("Виньетка", Range(0,1)) = 0.55
-        _Blur ("Размытие по краям", Range(0,1)) = 0.55
-        _Grain ("Зерно", Range(0,1)) = 0.09
-        _Aberration ("Сдвиг каналов", Range(0,0.01)) = 0.0022
-        _Scanline ("Полосы развёртки", Range(0,1)) = 0.10
+        _Blur ("Размытие по краям", Range(0,1)) = 1.0
+        _Grain ("Зерно", Range(0,1)) = 0.55
+        _Aberration ("Сдвиг каналов", Range(0,0.02)) = 0.0028
+        _Scanline ("Полосы развёртки", Range(0,1)) = 0.12
         _Desat ("Выцветание", Range(0,1)) = 0.14
+        // мощный блум: всё светлее порога «пересвечивается» и светится
+        _Bloom ("Сила блума", Range(0,6)) = 2.4
+        _BloomThreshold ("Порог блума", Range(0,1.5)) = 0.62
         _Tiling ("Растянуть текстуру по экрану (1 — да)", Float) = 1
     }
 
@@ -44,6 +47,8 @@ Shader "WindTurbinePark/RetroPost"
             float _Scanline;
             float _Desat;
             float _Tiling;
+            float _Bloom;
+            float _BloomThreshold;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -68,17 +73,49 @@ Shader "WindTurbinePark/RetroPost"
                 float2 c = uv - 0.5;
                 float r = length(c) * 1.4142;    // 0 в центре, 1 в углу
 
-                // --- «мыло» по краям: 4 выборки со сдвигом, вес растёт к краю
-                float blurAmt = smoothstep(0.35, 1.0, r) * _Blur;
-                float2 d = _MainTex_TexelSize.xy * (1.0 + 2.5 * blurAmt);
+                // --- «мыло» по краям: 8 выборок по кругу, радиус растёт к краю.
+                // Было 4 выборки: на максимуме картинка по краям не мылилась,
+                // а просто двоилась.
+                float blurAmt = smoothstep(0.22, 1.0, r) * _Blur;
+                float2 d = _MainTex_TexelSize.xy * (1.0 + 7.0 * blurAmt);
                 fixed4 col = tex2D(_MainTex, uv);
                 if (blurAmt > 0.001)
                 {
-                    fixed4 b = tex2D(_MainTex, uv + float2( d.x,  d.y)) * 0.25
-                             + tex2D(_MainTex, uv + float2(-d.x,  d.y)) * 0.25
-                             + tex2D(_MainTex, uv + float2( d.x, -d.y)) * 0.25
-                             + tex2D(_MainTex, uv + float2(-d.x, -d.y)) * 0.25;
+                    fixed4 b = tex2D(_MainTex, uv + float2( d.x,  0.0)) * 0.125
+                             + tex2D(_MainTex, uv + float2(-d.x,  0.0)) * 0.125
+                             + tex2D(_MainTex, uv + float2( 0.0,  d.y)) * 0.125
+                             + tex2D(_MainTex, uv + float2( 0.0, -d.y)) * 0.125
+                             + tex2D(_MainTex, uv + float2( d.x,  d.y) * 0.7071) * 0.125
+                             + tex2D(_MainTex, uv + float2(-d.x,  d.y) * 0.7071) * 0.125
+                             + tex2D(_MainTex, uv + float2( d.x, -d.y) * 0.7071) * 0.125
+                             + tex2D(_MainTex, uv + float2(-d.x, -d.y) * 0.7071) * 0.125;
                     col = lerp(col, b, blurAmt);
+                }
+
+                // --- БЛУМ: два кольца выборок, ярче порога — светится и
+                // пересвечивается в белый. Кольца разного радиуса дают мягкий
+                // ореол, а не «мыло» из одного пятна.
+                if (_Bloom > 0.001)
+                {
+                    float2 px = _MainTex_TexelSize.xy;
+                    float3 bloom = 0;
+                    [unroll]
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a = (float)i * 0.7853982;          // 45°
+                        float2 dir = float2(cos(a), sin(a));
+                        float3 s1 = tex2D(_MainTex, uv + dir * px *  5.0).rgb;
+                        float3 s2 = tex2D(_MainTex, uv + dir * px * 18.0).rgb;
+                        // непересвеченное почти не даёт вклада — светятся
+                        // только солнце, блики и светлые вершины травы
+                        bloom += saturate(s1 - _BloomThreshold) * 0.75;
+                        bloom += saturate(s2 - _BloomThreshold) * 0.55;
+                    }
+                    bloom *= (1.0 / 8.0) * _Bloom;
+                    col.rgb += bloom;
+                    // мягкое «выбивание в белый»: то, что уже ярко, уходит
+                    // за единицу и остаётся белым вместо серого
+                    col.rgb = 1.0 - exp(-col.rgb * (1.0 + 0.5 * saturate(_Bloom)));
                 }
 
                 // --- сдвиг каналов (как у старой ЭЛТ)

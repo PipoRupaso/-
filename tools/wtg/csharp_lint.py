@@ -921,6 +921,10 @@ def check_shaders(problems):
                         f"в этой ветке — шейдер не скомпилируется"))
 
 
+HLSL_TYPES = re.compile(r"^(?:float|half|fixed|int|uint|bool|min16float|"
+                        r"float[234](?:x[234])?|half[234](?:x[234])?|"
+                        r"fixed[234]|uint[234]|int[234])$")
+
 HLSL_WORDS = set("""
     return else if for while do switch case break continue
     saturate distance length normalize smoothstep lerp clip sin cos frac dot mul
@@ -973,16 +977,30 @@ def check_shader_locals(problems):
                         nm = part.strip().split("=")[0].strip()
                         if re.fullmatch(r"[a-zA-Z_]\w*", nm):
                             declared.add(nm)
+                suspects = []
+                # 1) аргумент вызова: f(x), f(a, b)
                 for m in re.finditer(r"[(,]\s*([a-z][A-Za-z0-9_]*)\s*[,)]", block):
-                    name = m.group(1)
+                    suspects.append((m.group(1), m.start()))
+                # 2) правая часть присваивания: x = y; (та же ошибка, но
+                #    «undeclared identifier» приходит из присваивания, а не
+                #    только из аргумента — проверено подсадкой ошибки)
+                for m in re.finditer(r"=\s*([a-z][A-Za-z0-9_]*)\s*[;]", block):
+                    suspects.append((m.group(1), m.start()))
+                # ВАЖНО: имя переменной цикла не должно называться pos —
+                # раньше оно затирало pos внешнего while True, и линтер
+                # уходил в бесконечный цикл на шейдерах.
+                for name, at in suspects:
                     if len(name) == 1:
                         continue
                     if name in declared or name in HLSL_WORDS:
                         continue
-                    line = block[:m.start()].count("\n") + 1
+                    # приведение типа: (float)3, (half2)x — это не переменная
+                    if HLSL_TYPES.match(name):
+                        continue
+                    line = block[:at].count("\n") + 1
                     problems.append((path,
-                        f"ветка {open_tag}, строка ~{line}: «{name}» передаётся в "
-                        f"вызов, но не объявлена — шейдер не скомпилируется"))
+                        f"ветка {open_tag}, строка ~{line}: «{name}» используется, "
+                        f"но не объявлена — шейдер не скомпилируется"))
 
 
 def main():

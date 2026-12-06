@@ -27,30 +27,48 @@ namespace WindTurbinePark
     {
         [Header("Плотность")]
         [Tooltip("Травинок на 1 м² в ближнем кольце (до nearDistance)")]
-        public float density = 12f;
+        public float density = 18f;
+        [Tooltip("Травинок на 1 м² в среднем кольце")]
+        public float midDensity = 5f;
         [Tooltip("Травинок на 1 м² в дальнем кольце")]
-        public float farDensity = 3f;
+        public float farDensity = 1.0f;
         [Tooltip("Радиус ближнего кольца, м")]
-        public float nearDistance = 26f;
+        public float nearDistance = 30f;
+        [Tooltip("Радиус среднего кольца, м")]
+        public float midDistance = 60f;
         [Tooltip("Радиус травы вообще, м")]
-        public float viewDistance = 75f;
+        public float viewDistance = 110f;
         [Tooltip("Размер ячейки поля, м")]
         public float cellSize = 12f;
         [Tooltip("Предел кустиков в буфере (дальше — режем по дистанции)")]
-        public int maxInstances = 160000;
+        public int maxInstances = 165000;
 
         [Header("Вид")]
         [Tooltip("Размер травинки: x — ширина, y — высота, z — доп. ширина")]
         public Vector3 bladeSize = new Vector3(0.34f, 1.05f, 0.34f);
+        [Tooltip("Разброс высоты: 0.42 = травинки от 0.58x до 1.42x средней высоты")]
+        [Range(0f, 0.9f)] public float heightVariation = 0.42f;
+        [Tooltip("Разброс ширины (то же самое, но для толщины)")]
+        [Range(0f, 0.9f)] public float widthVariation = 0.40f;
         public Color tint = Color.white;
         [Range(0f, 1f)] public float cutoff = 0.42f;
         [Range(0f, 1f)] public float sway = 0.18f;
         [Tooltip("Насколько трава приминается под игроком")]
         public float playerRadius = 1.4f;
 
+        [Header("Цветы")]
+        [Tooltip("Доля цветов от всей травы. 0 — только трава")]
+        [Range(0f, 0.5f)] public float flowerShare = 0.075f;
+        [Tooltip("Карточки цветов: tuft_4…tuft_7 (ромашка, василёк, лютик, клевер)")]
+        public Texture2D[] flowerTextures = new Texture2D[0];
+        [Tooltip("Цветы выше травы — их должно быть видно из-за кустиков")]
+        public float flowerHeight = 1.35f;
+
         [Header("Ссылки")]
         public Shader grassShader;
         public Texture2D[] bladeTextures = new Texture2D[0];
+        [Tooltip("Дороги из field.json: трава не растёт на полотне")]
+        public List<Vector2[]> roads = new List<Vector2[]>();
         public TerrainField terrain;
         public Transform player;
         [Tooltip("Выровненные площадки под ВЭУ: x, z, y")]
@@ -123,10 +141,19 @@ namespace WindTurbinePark
             if (_material == null)
             {
                 _material = new Material(grassShader) { name = "M_grass_instanced" };
+                // слоты 1–4: травинки, 5–8: цветы. Шейдер выбирает слот по
+                // варианту из буфера инстансов (m1.w), поэтому всё в одном
+                // вызове отрисовки.
                 for (int i = 0; i < 4; i++)
                 {
-                    string slot = i == 0 ? "_MainTex" : "_MainTex" + (i + 1);
+                    string slot = SlotName(i);
                     _material.SetTexture(slot, bladeTextures[Mathf.Min(i, bladeTextures.Length - 1)]);
+                }
+                for (int i = 0; i < 4; i++)
+                {
+                    if (flowerTextures == null || flowerTextures.Length == 0) break;
+                    _material.SetTexture(SlotName(4 + i),
+                        flowerTextures[Mathf.Min(i, flowerTextures.Length - 1)]);
                 }
                 _material.SetColor("_Color", tint);
                 _material.SetFloat("_Cutoff", cutoff);
@@ -139,13 +166,41 @@ namespace WindTurbinePark
             _cell = new Vector2Int(int.MinValue, int.MinValue);
         }
 
+        static string SlotName(int index)
+        {
+            return index == 0 ? "_MainTex" : "_MainTex" + (index + 1);
+        }
+
+        /// <summary>Есть ли цветы: без карточек вариант-цветок не подставляется.</summary>
+        bool HasFlowers => flowerTextures != null && flowerTextures.Length > 0
+                           && flowerShare > 0.0001f;
+
         void ResolveRefs()
         {
             if (grassShader == null) grassShader = Shader.Find("WindTurbinePark/Grass");
             if (bladeTextures == null || bladeTextures.Length == 0)
             {
                 var found = Resources.LoadAll<Texture2D>("Grass");
-                if (found != null && found.Length > 0) bladeTextures = found;
+                if (found != null && found.Length > 0)
+                {
+                    // в Resources лежат и травинки, и цветы: делим по имени
+                    var blades = new List<Texture2D>();
+                    var flowers = new List<Texture2D>();
+                    for (int i = 0; i < found.Length; i++)
+                    {
+                        int id;
+                        bool isFlower = found[i].name.StartsWith("tuft_")
+                            && int.TryParse(found[i].name.Substring(5), out id) && id >= 4;
+                        (isFlower ? flowers : blades).Add(found[i]);
+                    }
+                    if (blades.Count > 0) bladeTextures = blades.ToArray();
+                    if (flowers.Count > 0) flowerTextures = flowers.ToArray();
+                }
+            }
+            if (flowerTextures == null || flowerTextures.Length == 0)
+            {
+                var found = Resources.LoadAll<Texture2D>("Grass/Flowers");
+                if (found != null && found.Length > 0) flowerTextures = found;
             }
             if (player == null)
             {
@@ -222,6 +277,8 @@ namespace WindTurbinePark
             {
                 float cx = (cell.x + 0.5f) * cellSize;
                 float cz = (cell.y + 0.5f) * cellSize;
+                // Центр ячейки далеко от игрока (он у края) — пересобираем сразу,
+                // иначе весь круг травы смещён вбок на пол-ячейки.
                 if (Mathf.Abs(focus.x - cx) < cellSize * 0.30f &&
                     Mathf.Abs(focus.z - cz) < cellSize * 0.30f && _data.Count > 0)
                     cellChanged = false;
@@ -294,7 +351,12 @@ namespace WindTurbinePark
                     float dist = Mathf.Sqrt(dx * dx + dz * dz);
                     if (dist > viewDistance + cellSize * 0.5f) continue;
 
-                    float dens = dist < nearDistance ? density : farDensity;
+                    // три кольца: у ног плотно, дальше реже — но дальше теперь
+                    // 120 м вместо 75, иначе на открытом поле видна граница
+                    // «травяного круга»
+                    float dens = dist < nearDistance ? density
+                               : dist < midDistance ? midDensity
+                               : farDensity;
                     AddCell(centerX, centerZ, dens);
                 }
             }
@@ -319,20 +381,49 @@ namespace WindTurbinePark
                 float x = cx + (hash.x * 2f - 1f) * half;
                 float z = cz + (hash.y * 2f - 1f) * half;
 
+                // --- дороги и площадки: на полотне трава не растёт
+                // (проверяем до всего остального: отсеянные не тратят буфер)
+                if ((roads != null && roads.Count > 0) || (pads != null && pads.Length > 0))
+                {
+                    if (ParkGround.RoadMask(x, z, roads, pads) > 0.55f) continue;
+                }
+
                 float distToPlayer = player != null
                     ? new Vector2(x - player.position.x, z - player.position.z).magnitude
                     : 0f;
                 if (distToPlayer > viewDistance) continue;
                 if (distToPlayer < playerRadius * 0.6f) continue;  // под ногами не надо
 
-                float scale = bladeSize.y * (0.8f + 0.4f * Hash(cx, cz, i, 3));
+                // --- цветок или трава --------------------------------------
+                // Цветы берём по доле flowerShare от общего числа травинок:
+                // получается «ромашковый луг» пятнами, а не ровный газон.
+                bool flower = HasFlowers && Hash(cx, cz, i, 8) < flowerShare;
+
+                // --- разброс размера ---------------------------------------
+                // Множитель симметричный относительно 1: часть травинок ниже,
+                // часть выше средней. Раньше разброс был только «вверх» и все
+                // кустики выглядели на одно лицо.
+                float hVar = 1f + heightVariation * (Hash(cx, cz, i, 3) * 2f - 1f);
+                float wVar = 1f + widthVariation * (Hash(cx, cz, i, 6) * 2f - 1f);
+                float height = flower ? flowerHeight * (0.85f + 0.3f * Hash(cx, cz, i, 3))
+                                      : bladeSize.y * hVar;
+                // травинки-малыши: 8% заметно ниже, чтобы ковёр не был стриженым
+                if (!flower && Hash(cx, cz, i, 9) > 0.92f) height *= 0.55f;
+
                 Vector3 p = new Vector3(x, HeightAt(x, z) - 0.03f, z);
-                _data.Add(new Vector4(p.x, p.y, p.z, scale));
+                _data.Add(new Vector4(p.x, p.y, p.z, height));
+
+                // вариант текстуры: 0…0.75 — четыре травинки, 1.0 — цветок
+                // (в шейдере 1.0 включает слоты цветов _MainTex5…8)
+                float variant = flower
+                    ? 1f + Mathf.Floor(Hash(cx, cz, i, 7) * 4f) * 0.25f
+                    : Mathf.Floor(Hash(cx, cz, i, 7) * 4f) * 0.25f;
                 _data2.Add(new Vector4(
-                    Hash(cx, cz, i, 4) * Mathf.PI * 2f,                       // поворот
-                    Hash(cx, cz, i, 5) * 6.283f,                              // фаза ветра
-                    bladeSize.x * (0.8f + 0.45f * Hash(cx, cz, i, 6)),         // ширина, м
-                    Mathf.Floor(Hash(cx, cz, i, 7) * 4f) * 0.25f));            // вариант текстуры
+                    Hash(cx, cz, i, 4) * Mathf.PI * 2f,      // поворот
+                    Hash(cx, cz, i, 5) * 6.283f,             // фаза ветра
+                    flower ? bladeSize.x * 1.25f             // у цветка стебель шире
+                           : bladeSize.x * wVar,             // ширина, м
+                    variant));
             }
 
             int added = _data.Count - start;

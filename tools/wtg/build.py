@@ -202,6 +202,17 @@ def main():
     print("[1/3] текстур.")
     cache = build_textures({})
     print(f"  {len(cache)} уникальных текстур")
+    # тайл земли перерисован в палитру травы (тёмно-зелёный, как низ травинки)
+    # + в него вписан силуэт травы. Генерируем здесь, чтобы цвета земли и травы
+    # менялись в одном проходе сборки.
+    if not args.only:
+        import field as F
+        for name in ("field_grass", "field_rock"):
+            img = T.quantize(F.grass_field_tex() if name == "field_grass"
+                             else F.rock_field_tex())
+            from PIL import Image
+            Image.fromarray(img, "RGB").save(os.path.join(TEX_DIR, f"{name}.png"))
+        print("  земля: field_grass, field_rock перерисованы в тон траве")
 
     print("[2/3] модели.")
     infos = []

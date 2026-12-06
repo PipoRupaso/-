@@ -20,6 +20,11 @@ Shader "WindTurbinePark/Grass"
         _MainTex2 ("Blade 2", 2D) = "white" {}
         _MainTex3 ("Blade 3", 2D) = "white" {}
         _MainTex4 ("Blade 4", 2D) = "white" {}
+        // цветы (вариант текстуры 1.0 и выше): ромашка, василёк, лютик, клевер
+        _MainTex5 ("Flower 1", 2D) = "white" {}
+        _MainTex6 ("Flower 2", 2D) = "white" {}
+        _MainTex7 ("Flower 3", 2D) = "white" {}
+        _MainTex8 ("Flower 4", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
         _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.42
         _Ambient ("Ambient Boost", Range(0,1)) = 0.55
@@ -54,6 +59,10 @@ Shader "WindTurbinePark/Grass"
             TEXTURE2D(_MainTex2);  SAMPLER(sampler_MainTex2);
             TEXTURE2D(_MainTex3);  SAMPLER(sampler_MainTex3);
             TEXTURE2D(_MainTex4);  SAMPLER(sampler_MainTex4);
+            TEXTURE2D(_MainTex5);  SAMPLER(sampler_MainTex5);
+            TEXTURE2D(_MainTex6);  SAMPLER(sampler_MainTex6);
+            TEXTURE2D(_MainTex7);  SAMPLER(sampler_MainTex7);
+            TEXTURE2D(_MainTex8);  SAMPLER(sampler_MainTex8);
             half4  _Color;
             float  _Cutoff;
             float  _Ambient;
@@ -85,6 +94,7 @@ Shader "WindTurbinePark/Grass"
                 float  heightFade : TEXCOORD1;
                 float  variant    : TEXCOORD2;
                 float  fogCoord   : TEXCOORD3;
+                float  distCam    : TEXCOORD4;
             };
 
             float3 RotateY(float3 v, float a)
@@ -146,15 +156,30 @@ Shader "WindTurbinePark/Grass"
                 o.heightFade = h;
                 o.variant = m1.w;
                 o.fogCoord = ComputeFogFactor(o.pos.z);
+                o.distCam = distCam;      // для сгущения цвета вдали
                 return o;
             }
 
             half4 frag (v2f i) : SV_Target
             {
+                // Слот выбирается вариантом из буфера инстансов:
+                //   0.00…0.75 — четыре травинки, 1.00…1.75 — четыре цветка.
+                // Цветку цвет НЕ тонируем травяным градиентом (иначе ромашка
+                // стала бы зелёной): он берёт свой цвет из карточки.
+                bool isFlower = i.variant >= 0.99;
+                float v = isFlower ? i.variant - 1.0 : i.variant;
+
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                if (i.variant >= 0.25) tex = SAMPLE_TEXTURE2D(_MainTex2, sampler_MainTex2, i.uv);
-                if (i.variant >= 0.50) tex = SAMPLE_TEXTURE2D(_MainTex3, sampler_MainTex3, i.uv);
-                if (i.variant >= 0.75) tex = SAMPLE_TEXTURE2D(_MainTex4, sampler_MainTex4, i.uv);
+                if (v >= 0.25) tex = SAMPLE_TEXTURE2D(_MainTex2, sampler_MainTex2, i.uv);
+                if (v >= 0.50) tex = SAMPLE_TEXTURE2D(_MainTex3, sampler_MainTex3, i.uv);
+                if (v >= 0.75) tex = SAMPLE_TEXTURE2D(_MainTex4, sampler_MainTex4, i.uv);
+                if (isFlower)
+                {
+                    tex = SAMPLE_TEXTURE2D(_MainTex5, sampler_MainTex5, i.uv);
+                    if (v >= 0.25) tex = SAMPLE_TEXTURE2D(_MainTex6, sampler_MainTex6, i.uv);
+                    if (v >= 0.50) tex = SAMPLE_TEXTURE2D(_MainTex7, sampler_MainTex7, i.uv);
+                    if (v >= 0.75) tex = SAMPLE_TEXTURE2D(_MainTex8, sampler_MainTex8, i.uv);
+                }
                 tex *= _Color;
                 clip(tex.a - _Cutoff);
 
@@ -162,7 +187,11 @@ Shader "WindTurbinePark/Grass"
 
                 // --- два оттенка: у земли тёмный и холодный, к кончику светлее
                 half3 baseCol = lerp(_ColorLow.rgb, _ColorHigh.rgb, smoothstep(0.0, 1.0, h));
-                half3 albedo = tex.rgb * baseCol;
+                // вдали кустики меньше пикселя: без сгущения цвета ковёр
+                // «растворяется» и поле выглядит лысым
+                float dense = saturate(1.0 - i.distCam / 90.0);
+                baseCol = lerp(baseCol * 1.12, baseCol, dense);
+                half3 albedo = tex.rgb * (isFlower ? _Color.rgb : baseCol);
 
                 // --- объём: нормаль «в стороны», поэтому свет лепит кустик
                 float3 up = float3(0.35, 0.9, 0.35);   // чуть скошенная нормаль
@@ -214,6 +243,10 @@ Shader "WindTurbinePark/Grass"
             sampler2D _MainTex2;
             sampler2D _MainTex3;
             sampler2D _MainTex4;
+            sampler2D _MainTex5;
+            sampler2D _MainTex6;
+            sampler2D _MainTex7;
+            sampler2D _MainTex8;
             fixed4 _Color;
             float _Cutoff;
             float _Ambient;
@@ -243,6 +276,7 @@ Shader "WindTurbinePark/Grass"
                 float2 uv : TEXCOORD0;
                 float heightFade : TEXCOORD1;
                 float variant : TEXCOORD2;
+                float distCam : TEXCOORD4;
                 UNITY_FOG_COORDS(3)
             };
 
@@ -295,23 +329,36 @@ Shader "WindTurbinePark/Grass"
                 o.uv = v.uv;
                 o.heightFade = h;
                 o.variant = m1.w;
+                o.distCam = distCam;      // для сгущения цвета вдали
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
 
             fixed4 frag (v2f i) : SV_Target
             {
+                bool isFlower = i.variant >= 0.99;
+                float v = isFlower ? i.variant - 1.0 : i.variant;
+
                 fixed4 tex = tex2D(_MainTex, i.uv);
-                if (i.variant >= 0.25) tex = tex2D(_MainTex2, i.uv);
-                if (i.variant >= 0.50) tex = tex2D(_MainTex3, i.uv);
-                if (i.variant >= 0.75) tex = tex2D(_MainTex4, i.uv);
+                if (v >= 0.25) tex = tex2D(_MainTex2, i.uv);
+                if (v >= 0.50) tex = tex2D(_MainTex3, i.uv);
+                if (v >= 0.75) tex = tex2D(_MainTex4, i.uv);
+                if (isFlower)
+                {
+                    tex = tex2D(_MainTex5, i.uv);
+                    if (v >= 0.25) tex = tex2D(_MainTex6, i.uv);
+                    if (v >= 0.50) tex = tex2D(_MainTex7, i.uv);
+                    if (v >= 0.75) tex = tex2D(_MainTex8, i.uv);
+                }
                 tex *= _Color;
                 clip(tex.a - _Cutoff);
 
                 float h = i.heightFade;
                 fixed3 baseCol = lerp(_ColorLow.rgb, _ColorHigh.rgb,
                                       smoothstep(0.0, 1.0, h));
-                fixed3 albedo = tex.rgb * baseCol;
+                float dense = saturate(1.0 - i.distCam / 90.0);
+                baseCol = lerp(baseCol * 1.12, baseCol, dense);
+                fixed3 albedo = tex.rgb * (isFlower ? _Color.rgb : baseCol);
 
                 float3 up = float3(0.35, 0.9, 0.35);
                 float ndl = saturate(dot(up, _WorldSpaceLightPos0.xyz)) * 0.65 + 0.35;

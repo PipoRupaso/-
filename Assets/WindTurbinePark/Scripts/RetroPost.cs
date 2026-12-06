@@ -33,12 +33,20 @@ namespace WindTurbinePark
         public bool bypass = false;
 
         [Header("Сила эффекта")]
-        [Range(0f, 1f)] public float vignette = 0.55f;
-        [Range(0f, 1f)] public float edgeBlur = 0.55f;
-        [Range(0f, 1f)] public float grain = 0.09f;
-        [Range(0f, 0.01f)] public float aberration = 0.0022f;
-        [Range(0f, 1f)] public float scanlines = 0.10f;
+        [Range(0f, 1f)] public float vignette = 0.62f;
+        [Tooltip("Размытие к краям экрана — выкручено на максимум")]
+        [Range(0f, 1f)] public float edgeBlur = 1.0f;
+        [Tooltip("Зерно — выкручено на максимум (0.55 = 55% от полной амплитуды)")]
+        [Range(0f, 1f)] public float grain = 0.55f;
+        [Range(0f, 0.02f)] public float aberration = 0.0028f;
+        [Range(0f, 1f)] public float scanlines = 0.12f;
         [Range(0f, 1f)] public float desaturate = 0.14f;
+
+        [Header("Блум (пересвет)")]
+        [Tooltip("Сила свечения ярких участков. Больше 3 — «выжженная» картинка")]
+        [Range(0f, 6f)] public float bloom = 2.4f;
+        [Tooltip("С какого уровня яркости начинается свечение (0 — всё подряд)")]
+        [Range(0f, 1.5f)] public float bloomThreshold = 0.62f;
 
         [Header("Поведение")]
         [Tooltip("Разрешить выключение фильтра клавишей F4. По умолчанию НЕТ: " +
@@ -168,6 +176,8 @@ namespace WindTurbinePark
             _mat.SetFloat("_Aberration", aberration);
             _mat.SetFloat("_Scanline", scanlines);
             _mat.SetFloat("_Desat", desaturate);
+            _mat.SetFloat("_Bloom", bloom);
+            _mat.SetFloat("_BloomThreshold", bloomThreshold);
             if (_rt != null)
                 _mat.SetVector("_MainTex_TexelSize",
                     new Vector4(1f / Mathf.Max(1, _rt.width), 1f / Mathf.Max(1, _rt.height),

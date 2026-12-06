@@ -232,23 +232,67 @@ def grade_roads(h: np.ndarray, polylines):
 #  Текстуры поля
 # ---------------------------------------------------------------------------
 def grass_field_tex(seed=7101):
-    """Трава крупным планом: тайл 8 м, чтобы на 640 м поля не рябило."""
+    """Земля в тон траве: тот же зелёный, что у кустиков.
+
+    Раньше тайл был светлее и сильно «синее» кустиков: на стыке получалась
+    выжженная серая земля с зелёными пучками. Теперь палитра снята прямо с
+    шейдера травы: у травинки в кадре средний альбедо ≈ (0.06, 0.16, 0.01) в
+    линейном пространстве, значит и земля должна быть тёмной и насыщенно
+    зелёной, с очень малым синим.
+
+    В тайл добавлен СИЛУЭТ травы: пятна-кустики 2–4 м и штрихи одиночных
+    травинок 0.5–1.4 м. Вдали, где instanced-трава уже не рисуется, поле
+    выглядит заросшим, а не лысым.
+    """
     s = 256
-    img = T.vgrad((s, s), np.array([112, 118, 78], np.float32),
-                  np.array([88, 96, 64], np.float32), 1.0)
-    n = T.fbm(s, s, 6, 4, seed=seed)
-    img = T.mix(img, np.array([132, 136, 88], np.float32),
-                np.clip((n - 0.48) * 2, 0, 1) * 0.55)
-    n2 = T.fbm(s, s, 13, 3, seed=seed + 11)
-    img = T.mix(img, np.array([96, 104, 62], np.float32),
-                np.clip((n2 - 0.50) * 2, 0, 1) * 0.45)
-    # сухие проплешины
-    n3 = T.fbm(s, s, 4, 3, seed=seed + 23)
-    img = T.mix(img, np.array([148, 138, 96], np.float32),
-                np.clip((n3 - 0.70) * 4, 0, 1) * 0.35)
-    blades = T.periodic_noise(s, s, 90, seed + 31, smooth=False)
-    img = img * (0.92 + 0.16 * blades[..., None])
-    return T.add_noise(img, 5.0, seed=41)
+    # базовый тон: как низ травинки, но чуть светлее — иначе поле «проваливается»
+    img = T.vgrad((s, s), np.array([74, 116, 40], np.float32),
+                  np.array([62, 100, 34], np.float32), 1.0)
+    # крупные пятна: где трава гуще (светлее) и где реже (темнее)
+    n = T.fbm(s, s, 5, 4, seed=seed)
+    img = T.mix(img, np.array([92, 140, 50], np.float32),
+                np.clip((n - 0.46) * 2.1, 0, 1) * 0.55)
+    img = T.mix(img, np.array([46, 82, 26], np.float32),
+                np.clip((0.46 - n) * 2.1, 0, 1) * 0.45)
+    # сухие проплешины — редко и мягко, иначе снова «выжженное поле»
+    n3 = T.fbm(s, s, 3, 3, seed=seed + 23)
+    img = T.mix(img, np.array([104, 102, 60], np.float32),
+                np.clip((n3 - 0.76) * 4, 0, 1) * 0.20)
+    # ---- силуэт травы ------------------------------------------------
+    # пятна-кустики 2…4 м: тайл 8 м, значит пятно ~0.2 его ширины
+    c = T.fbm(s, s, 9, 3, seed=seed + 57)
+    clump = np.clip((c - 0.52) * 3.4, 0, 1)
+    img = T.mix(img, np.array([104, 152, 58], np.float32), clump * 0.40)
+    c2 = T.fbm(s, s, 15, 2, seed=seed + 71)
+    img = T.mix(img, np.array([50, 86, 28], np.float32),
+                np.clip((0.44 - c2) * 3.2, 0, 1) * 0.30)
+    # ---- штрих настоящих травинок -----------------------------------
+    # Короткие вертикальные штрихи с переносом через край тайла (иначе на
+    # стыках видна сетка). Тайл 8 м => 1 px ≈ 3 см, штрих 18–46 px — это
+    # 0.5–1.4 м, ровно высота травинки в поле.
+    r = np.random.default_rng(seed + 91)
+    strokes = np.zeros((s, s), np.float32)
+    for _ in range(1500):
+        bx = int(r.integers(0, s))
+        by = int(r.integers(0, s))
+        hgt = int(r.integers(18, 46))
+        lean = int(r.integers(-4, 5))
+        bright = 1.0 if r.random() > 0.42 else -1.0            # светлее/темнее
+        thick = 1 if r.random() > 0.35 else 2
+        for k in range(hgt):
+            t = k / max(1, hgt - 1)
+            x = bx + int(round(lean * t * t))
+            y = (by - k) % s                                   # перенос по Y
+            w = max(1, int(round(thick * (1.0 - 0.8 * t))))
+            for dx in range(-(w // 2), w // 2 + 1):
+                xx = (x + dx) % s
+                a = (1.0 - 0.55 * t) * (0.55 + 0.45 * (bright * 0.5 + 0.5))
+                strokes[y, xx] = max(strokes[y, xx], a)
+    up = np.clip(strokes, 0, 1)
+    img = T.mix(img, np.array([110, 160, 62], np.float32), up * 0.40)
+    down = np.clip(1.0 - strokes * 1.6, 0, 1)
+    img = T.mix(img, np.array([42, 74, 24], np.float32), down * 0.20)
+    return T.add_noise(img, 3.0, seed=41)
 
 
 def track_field_tex(seed=7201):
