@@ -133,6 +133,7 @@ Shader "WindTurbinePark/Grass"
                 // вершины и выборки текстуры — именно это и «пролагивало».
                 // Дальний ярус вблизи не рисуем, ближний вдали — тоже.
                 float distCam0 = distance(origin, _WorldSpaceCameraPos);
+                //   ring = 2 — дальний ярус-силуэт: живёт только за полем
                 if (ring < 0.5 && distCam0 > _GrassView.x * 1.35) return o;
                 if (ring > 0.5 && distCam0 < _GrassView.x * 0.80) return o;
 
@@ -163,7 +164,10 @@ Shader "WindTurbinePark/Grass"
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                float sink = (1.0 - fade) * height * 1.05;
+                // Дальний ярус-силуэт НЕ топим у края поля: он специально
+                // живёт дальше него, и прежняя формула убирала его целиком —
+                // именно поэтому вдали земля оставалась голой.
+                float sink = ring > 1.5 ? 0.0 : (1.0 - fade) * height * 1.05;
 
                 float3 world = origin + p + wind + bend + float3(0, -sink, 0);
 
@@ -204,6 +208,9 @@ Shader "WindTurbinePark/Grass"
                     else              tex = SAMPLE_TEXTURE2D(_MainTex4, sampler_MainTex4, i.uv);
                 }
                 tex *= _Color;
+                // Силуэт вдали: мип-уровень съедает альфу, и кустик исчезает.
+                // Поднимаем её — вдали важна не форма, а само пятно зелени.
+                if (i.ring > 1.5) tex.a = saturate(tex.a * 2.2);
                 clip(tex.a - _Cutoff);
 
                 float h = i.heightFade;              // 0 у корня, 1 у кончика
@@ -330,6 +337,7 @@ Shader "WindTurbinePark/Grass"
 
                 // ярус (см. URP-ветку): 0 — крупный ближний, 1 — мелкий дальний
                 float distCam0 = distance(origin, _WorldSpaceCameraPos);
+                //   ring = 2 — дальний ярус-силуэт: живёт только за полем
                 if (ring < 0.5 && distCam0 > _GrassView.x * 1.35) return o;
                 if (ring > 0.5 && distCam0 < _GrassView.x * 0.80) return o;
 
@@ -356,7 +364,10 @@ Shader "WindTurbinePark/Grass"
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                float sink = (1.0 - fade) * height * 1.05;
+                // Дальний ярус-силуэт НЕ топим у края поля: он специально
+                // живёт дальше него, и прежняя формула убирала его целиком —
+                // именно поэтому вдали земля оставалась голой.
+                float sink = ring > 1.5 ? 0.0 : (1.0 - fade) * height * 1.05;
 
                 float3 world = origin + p + wind + bend + float3(0, -sink, 0);
                 o.pos = UnityWorldToClipPos(world);
@@ -390,6 +401,9 @@ Shader "WindTurbinePark/Grass"
                     else              tex = tex2D(_MainTex4, i.uv);
                 }
                 tex *= _Color;
+                // Силуэт вдали: мип-уровень съедает альфу, и кустик исчезает.
+                // Поднимаем её — вдали важна не форма, а само пятно зелени.
+                if (i.ring > 1.5) tex.a = saturate(tex.a * 2.2);
                 clip(tex.a - _Cutoff);
 
                 float h = i.heightFade;

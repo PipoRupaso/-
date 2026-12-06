@@ -940,8 +940,13 @@ namespace WindTurbinePark.EditorTools
             grass.nearDistance = 30f;
             grass.midDistance = 60f;
             grass.viewDistance = 110f;
+            // дальний ярус-силуэт: редкие крупные кустики до 240 м. Он не
+            // входит в бюджет maxDraw, поэтому «лысины» на холмах убираются
+            // почти бесплатно (≈17 тысяч инстансов на весь круг).
+            grass.farOutline = 0.35f;
+            grass.farOutlineDistance = 240f;
             grass.cellSize = 12f;
-            grass.maxInstances = 165000;
+            grass.maxInstances = 185000;
             grass.maxDraw = 70000;      // бюджет отрисовки: ближний план важнее
             grass.bladeSize = new Vector3(0.34f, 1.05f, 0.34f);  // по колено
             grass.heightVariation = 0.42f;   // травинки разной высоты

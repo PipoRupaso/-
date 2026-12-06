@@ -50,6 +50,13 @@ namespace WindTurbinePark
                  "отбрасываются первыми: ближний план важнее.")]
         public int maxDraw = 70000;
 
+        [Header("Силуэт вдали")]
+        [Tooltip("Кустиков на 1 м² за пределами травяного поля (дальний ярус-силуэт). " +
+                 "0 — выключить")]
+        public float farOutline = 0.35f;
+        [Tooltip("До какого расстояния тянется силуэт, м (0 — не рисовать)")]
+        public float farOutlineDistance = 240f;
+
         [Header("Вид")]
         [Tooltip("Размер травинки: x — ширина, y — высота, z — доп. ширина")]
         public Vector3 bladeSize = new Vector3(0.34f, 1.05f, 0.34f);
@@ -81,28 +88,66 @@ namespace WindTurbinePark
         [Tooltip("Выровненные площадки под ВЭУ: x, z, y")]
         public Vector3[] pads = new Vector3[0];
 
+        [Header("Секторы (без пересозданий)")]
+        [Tooltip("Сколько секторов в поле зрения. Каждый обновляется отдельно: " +
+                 "у границы пересобирается 1 сектор из N, а не вся трава")]
+        [Range(1, 12)] public int sectors = 6;
+        [Tooltip("Сколько секторов разрешено пересобирать за кадр (1 — самый плавный)")]
+        [Range(1, 4)] public int sectorsPerFrame = 1;
+        [Tooltip("Как часто проверять смену сектора, секунды")]
+        public float sectorCheckInterval = 0.10f;
+
         [Header("Диагностика")]
         public bool showStats = true;
+        [Tooltip("Печатать в Console время каждой пересборки участка, мс")]
+        public bool logRebuilds = false;
 
         // --- GPU-буферы ---------------------------------------------------
+        // ОДИН буфер на всё поле. Секторы живут в его разных диапазонах,
+        // поэтому объединение секторов — это просто несколько вызовов
+        // DrawMeshInstancedIndirect с разными смещениями внутри буфера.
+        // Ничего не пересоздаётся: буфер растёт только при первом запуске.
         GraphicsBuffer _instanceBuffer;      // 2 float4 на кустик
-        GraphicsBuffer _argsBuffer;          // аргументы для старого API
+        GraphicsBuffer _argsBuffer;          // аргументы (по 5 uint на вызов)
         Material _material;
         Mesh _bladeMesh;
-        readonly uint[] _args = new uint[5];
         int _builtCap = -1;
+        int _maxSectors = 4;
+        int _maxCellsPerSector = 512;
 
-        // --- данные поля --------------------------------------------------
-        readonly List<Vector4> _data = new List<Vector4>();   // xyz + масштаб по высоте
-        readonly List<Vector4> _data2 = new List<Vector4>();  // поворот, фаза, ширина, вариант
-        // куллинг работает по ячейкам, а не по кустикам: проверяем 1 ячейку
-        // вместо 300 кустиков — это и есть «дешёвый фрустум-куллинг»
-        readonly List<Vector4> _cellBounds = new List<Vector4>();  // x, z, радиус, —
-        readonly List<Vector2Int> _cellRange = new List<Vector2Int>(); // начало, количество
-        readonly List<Vector4> _upload = new List<Vector4>();
+        // --- участки (секторы) --------------------------------------------
+        // Сектор — это независимый кусок травы со своим диапазоном в общем
+        // буфере. Пересборка сектора не трогает остальные: у границы зон
+        // работает только один сектор из N.
+        class Sector
+        {
+            public Vector2 Center;                  // центр сектора, метры
+            public readonly List<Vector4> A = new List<Vector4>();   // позиция + упакованная высота
+            public readonly List<Vector4> B = new List<Vector4>();   // поворот, фаза, ярус, ширина
+            public readonly List<Vector4> Bounds = new List<Vector4>();  // x, z, размер, высота земли
+            public readonly List<int> Start = new List<int>();       // начало ячейки в A/B
+            public readonly List<int> Count = new List<int>();       // травинок в ячейке
+            public int Offset;                     // смещение в общем буфере (в кустиках)
+            public int Capacity;                   // сколько места выделено
+            public int NeedHint;                   // сколько реально понадобилось
+            public int MainCount;                  // кустиков основного поля (остальное — силуэт)
+            public bool Dirty;
+            public bool PendingUpload;   // данные собраны, но ещё не в буфере
+            public int Revision;
+        }
+
+        Sector[] _sectors = new Sector[0];
+        int _sectorW, _sectorH;          // сетка секторов
+        float _sectorSize;
+        Vector2 _sectorOrigin;           // левый нижний угол сетки
+        Vector2 _sectorPivot;            // центр сетки = позиция игрока
+        float _checkTimer;
+        Vector2 _lastCheckPos;
+        ParkGround.RoadGrid _roadGrid;
+        long _allocNeed;
+        bool _roadGridBuilt;
         readonly Plane[] _planes = new Plane[6];
         int _planeCount;
-        Vector2Int _cell = new Vector2Int(int.MinValue, int.MinValue);
         bool _built;
 
         static readonly int MatrixId = Shader.PropertyToID("_GrassMatrix");
@@ -121,6 +166,9 @@ namespace WindTurbinePark
         {
             Build();
         }
+
+        /// <summary>Время последней пересборки, мс (для диагностики и HUD).</summary>
+        public float LastRebuildMs { get; private set; }
 
         void OnDisable()
         {
@@ -170,7 +218,10 @@ namespace WindTurbinePark
             if (_bladeMesh == null) _bladeMesh = MakeBladeMesh();
 
             _built = true;
-            _cell = new Vector2Int(int.MinValue, int.MinValue);
+            // секторы построятся при первом же кадре (RefreshSectorLayout)
+            _sectors = new Sector[0];
+            _sectorSize = 0f;
+            _roadGridBuilt = false;
         }
 
         static string SlotName(int index)
@@ -264,6 +315,7 @@ namespace WindTurbinePark
         void LateUpdate()
         {
             if (!_built) { Build(); if (!_built) return; }
+
             // Камера игрока важнее Camera.main: у сцены может остаться своя,
             // и тогда плоскости фрустума считались бы не от того вида.
             if (player != null)
@@ -274,35 +326,45 @@ namespace WindTurbinePark
             if (_cam == null) _cam = Camera.main;
             if (player == null) ResolveRefs();
 
-            Vector3 focus = player != null ? player.position : (transform.position);
-            var cell = new Vector2Int(Mathf.FloorToInt(focus.x / cellSize),
-                                      Mathf.FloorToInt(focus.z / cellSize));
-            bool cellChanged = cell != _cell;
-            // Гистерезис: пересборка только когда игрок ушёл от центра ячейки
-            // дальше 30% её размера. Иначе на границе трава мигает при дрожании.
-            if (cellChanged)
+            Vector3 focus = player != null ? player.position : transform.position;
+            UpdatePlanes();
+
+            // Проверяем смену сектора НЕ КАЖДЫЙ КАДР, а 10 раз в секунду:
+            // сама проверка копеечная, но тактов меньше — и никакого дрожания
+            // на границе зон.
+            _checkTimer -= Time.deltaTime;
+            if (_checkTimer <= 0f)
             {
-                float cx = (cell.x + 0.5f) * cellSize;
-                float cz = (cell.y + 0.5f) * cellSize;
-                // Центр ячейки далеко от игрока (он у края) — пересобираем сразу,
-                // иначе весь круг травы смещён вбок на пол-ячейки.
-                if (Mathf.Abs(focus.x - cx) < cellSize * 0.30f &&
-                    Mathf.Abs(focus.z - cz) < cellSize * 0.30f && _data.Count > 0)
-                    cellChanged = false;
-                else
+                _checkTimer = Mathf.Max(0.02f, sectorCheckInterval);
+                Vector2 now = new Vector2(focus.x, focus.z);
+                float moved = (now - _lastCheckPos).sqrMagnitude;
+                // пересматриваем зоны, только если игрок реально ушёл на 2 м
+                if (moved > 4f || _sectors.Length == 0)
                 {
-                    _cell = cell;
-                    FillCells(focus);
+                    _lastCheckPos = now;
+                    RefreshSectorLayout(now);
                 }
             }
 
-            // Поворот головы меняет фрустум, поэтому плоскости обновляем всегда
-            // (это 6 плоскостей, копейки). Сборку травы — только по смене ячейки,
-            // чтобы бег не пересобирал список каждый кадр.
-            UpdatePlanes();
-            Upload(focus, cellChanged);
-            Stats = _lastVisible;
+            // Пересобираем не больше N секторов за кадр. Даже если игрок
+            // телепортировался, глаз не заметит: каждый сектор обновится
+            // в свой кадр, а не все сразу.
+            int budget = Mathf.Clamp(sectorsPerFrame, 1, 4);
+            for (int i = 0; i < _sectors.Length && budget > 0; i++)
+            {
+                if (!_sectors[i].Dirty) continue;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                FillSector(_sectors[i]);
+                sw.Stop();
+                LastRebuildMs = (float)sw.Elapsed.TotalMilliseconds;
+                if (logRebuilds)
+                    Debug.Log($"[ВЭУ] участок {i}: {_sectors[i].A.Count} травинок, " +
+                              $"{LastRebuildMs:0.0} мс");
+                budget--;
+            }
 
+            Upload(focus);
+            Stats = _lastVisible;
         }
 
         void UpdatePlanes()
@@ -336,138 +398,327 @@ namespace WindTurbinePark
         }
 
         // ---------------------------------------------------------------
-        //  Заполнение ячеек вокруг игрока
+        //  Секторы: раскладка и пересборка
         // ---------------------------------------------------------------
-        void FillCells(Vector3 focus)
+        /// <summary>
+        /// Разложить траву на N секторов вокруг игрока и пометить «грязными»
+        /// только те, что реально вышли за пределы радиуса (и новые, вошедшие).
+        ///
+        /// Главное отличие от прошлой версии: раньше при пересечении границы
+        /// ячейки 12×12 м ВСЯ трава пересобиралась заново — 120 тысяч травинок
+        /// за один кадр, и это был видимый фриз. Теперь участков несколько, и
+        /// у границы пересобирается один из них (десятки тысяч травинок,
+        /// размазано по кадрам настройкой sectorsPerFrame).
+        /// </summary>
+        void RefreshSectorLayout(Vector2 pos)
         {
-            _data.Clear();
-            _data2.Clear();
-            _cellBounds.Clear();
-            _cellRange.Clear();
+            // Сетка секторов вокруг игрока: (2N+1)×(2N+1) клеток
+            int n = Mathf.Clamp(sectors, 1, 12);
+            float size = (viewDistance * 2f) / (n * 2f + 1f);
+            size = Mathf.Max(size, 12f);
 
-            // Ячейки собираем КОЛЬЦАМИ от игрока (по возрастанию дистанции):
-            // тогда в списке сначала ближние, а обрезка по maxDraw отбрасывает
-            // дальние — ближний план никогда не пропадает.
-            int cells = Mathf.CeilToInt(viewDistance / cellSize) + 1;
-            int rings = cells + 1;
-            for (int ring = 0; ring <= rings; ring++)
+            if (_sectors.Length == 0 || Mathf.Abs(size - _sectorSize) > 0.5f ||
+                _sectorW != n * 2 + 1)
             {
-            for (int cz = -ring; cz <= ring; cz++)
-            {
-                for (int cx = -ring; cx <= ring; cx++)
+                // первая сборка (или поменяли число секторов в инспекторе)
+                _sectorSize = size;
+                _sectorW = _sectorH = n * 2 + 1;
+                _sectorOrigin = new Vector2(pos.x - size * (n + 0.5f),
+                                            pos.y - size * (n + 0.5f));
+                _sectorPivot = pos;
+                _sectors = new Sector[_sectorW * _sectorH];
+                for (int i = 0; i < _sectors.Length; i++)
                 {
-                    // на каждом шаге — только внешнее кольцо квадрата
-                    if (ring > 0 && Mathf.Abs(cx) != ring && Mathf.Abs(cz) != ring) continue;
-                    float centerX = (_cell.x + cx + 0.5f) * cellSize;
-                    float centerZ = (_cell.y + cz + 0.5f) * cellSize;
-                    float dx = centerX - focus.x, dz = centerZ - focus.z;
-                    float dist = Mathf.Sqrt(dx * dx + dz * dz);
-                    if (dist > viewDistance + cellSize * 0.5f) continue;
+                    _sectors[i] = new Sector { Dirty = true };
+                    _sectors[i].Center = _sectorOrigin + new Vector2(
+                        ((i % _sectorW) + 0.5f) * size,
+                        ((i / _sectorW) + 0.5f) * size);
+                }
+                AllocateSectorOffsets();
+                return;
+            }
 
-                    // Четыре кольца: у самых ног трава крупная и плотная,
-                    // дальше реже. Иначе на открытом поле видна граница
-                    // «травяного круга».
-                    float dens = dist < closeDistance ? closeDensity
-                               : dist < nearDistance ? density
-                               : dist < midDistance ? midDensity
-                               : farDensity;
-                    AddCell(centerX, centerZ, dens, dist < nearDistance);
+            // Сдвиг сетки: если игрок вышел за её середину — сдвигаем на клетку.
+            // Секторы, которые остались в поле зрения, ПЕРЕСОБИРАТЬ НЕ НУЖНО,
+            // они просто меняют индекс в массиве.
+            float cellSize = _sectorSize;
+            Vector2 rel = pos - _sectorOrigin;
+            int shiftX = Mathf.FloorToInt(rel.x / cellSize) - n;
+            int shiftZ = Mathf.FloorToInt(rel.y / cellSize) - n;
+            if (shiftX == 0 && shiftZ == 0) return;
+
+            var next = new Sector[_sectors.Length];
+            int w = _sectorW;
+            for (int cz = 0; cz < w; cz++)
+            {
+                for (int cx = 0; cx < w; cx++)
+                {
+                    int dstX = cx + shiftX, dstZ = cz + shiftZ;
+                    if (dstX < 0 || dstZ < 0 || dstX >= w || dstZ >= w) continue;
+                    next[dstZ * w + dstX] = _sectors[cz * w + cx];
                 }
             }
+            // Освободившиеся места — новые участки: их надо собрать
+            for (int i = 0; i < next.Length; i++)
+            {
+                if (next[i] == null)
+                {
+                    next[i] = new Sector { Dirty = true };
+                    next[i].Center = _sectorOrigin + new Vector2(
+                        ((i % w) + 0.5f + shiftX) * cellSize,
+                        ((i / w) + 0.5f + shiftZ) * cellSize);
+                }
+            }
+            _sectors = next;
+            _sectorOrigin += new Vector2(shiftX * cellSize, shiftZ * cellSize);
+            _sectorPivot = pos;
+
+            // Сдвиг сетки меняет «кто где стоит», но не объем данных.
+            // Пересчитываем диапазоны только когда оценка ушла от
+            // выделенного больше чем на 25 % — иначе буфер бы рос и
+            // пересоздавался на каждом шаге.
+            long need = 0;
+            for (int i = 0; i < _sectors.Length; i++)
+                need += EstimateSectorCount(_sectors[i].Center, _sectorSize);
+            if (need > _allocNeed * 1.25f || need < _allocNeed * 0.75f)
+                AllocateSectorOffsets();
+        }
+
+        /// <summary>
+        /// Сколько травинок примерно попадёт в участок — по тем же кольцам
+        /// плотности, что и в AddCell. Нужно, чтобы выделить место с запасом:
+        /// у ног трава в 60 раз гуще, чем вдали, и один общий «средний»
+        /// размер на все участки обрезал бы именно ближний план.
+        /// </summary>
+        int EstimateSectorCount(Vector2 center, float size)
+        {
+            const int K = 5;                    // 5×5 проб на участок
+            float cell = size / K;
+            float area = cell * cell;
+            float sum = 0f;
+            for (int iz = 0; iz < K; iz++)
+            {
+                for (int ix = 0; ix < K; ix++)
+                {
+                    float x = center.x - size * 0.5f + (ix + 0.5f) * cell;
+                    float z = center.y - size * 0.5f + (iz + 0.5f) * cell;
+                    // расстояние от центра сетки участков, а не от «сейчас»
+                    float d = Vector2.Distance(new Vector2(x, z), _sectorPivot);
+                    sum += DensityAt(d) * area;
+                    // плюс ярус-силуэт: он живёт там, где основного поля нет
+                    if (farOutline > 0f && d > nearDistance + 6f &&
+                        d < farOutlineDistance && d > viewDistance * 0.6f)
+                        sum += farOutline * area;
+                }
+            }
+            return Mathf.CeilToInt(sum);
+        }
+
+        /// <summary>Плотность травы (шт/м²) на расстоянии d от игрока.</summary>
+        float DensityAt(float d)
+        {
+            if (d > viewDistance) return 0f;
+            if (d < closeDistance) return closeDensity;
+            if (d < nearDistance) return density;
+            if (d < midDistance) return midDensity;
+            return farDensity;
+        }
+
+        /// <summary>
+        /// Выделить каждому сектору постоянный диапазон в общем буфере.
+        ///
+        /// Диапазоны нужны, чтобы объединение секторов рисовалось несколькими
+        /// вызовами — БЕЗ копирования и без пересоздания буфера. Буфер один
+        /// на всех и растёт только если данных стало заметно больше.
+        /// </summary>
+        void AllocateSectorOffsets()
+        {
+            int off = 0;
+            int maxCount = 0;
+            int maxCells = 0;
+
+            // Сначала оценка потребности каждого участка, потом общий предел
+            // maxInstances раздаётся пропорционально ей же (если влезает
+            // целиком — просто запас 30 %).
+            var need = new int[_sectors.Length];
+            long total = 0;
+            for (int i = 0; i < _sectors.Length; i++)
+            {
+                // оценка + подсказка с прошлой сборки: если участок упёрся
+                // в ёмкость, в следующий раз места дадим по факту
+                need[i] = Mathf.Max(EstimateSectorCount(_sectors[i].Center, _sectorSize),
+                                    Mathf.CeilToInt(_sectors[i].NeedHint * 1.15f));
+                total += need[i];
+            }
+            float k0 = total * 1.3f > maxInstances
+                ? maxInstances / (float)Mathf.Max(1, total)      // стиснуть
+                : 1.3f;                                          // запас
+            float k = k0;
+
+            for (int i = 0; i < _sectors.Length; i++)
+            {
+                var sec = _sectors[i];
+                int cap = Mathf.CeilToInt(need[i] * k);
+                sec.Capacity = Mathf.Clamp(cap, 256, Mathf.Max(256, Mathf.Max(need[i] * 4, sec.NeedHint * 2)));
+                sec.Offset = off;
+                off += sec.Capacity;
+                maxCount = Mathf.Max(maxCount, sec.Capacity);
+                maxCells = Mathf.Max(maxCells, sec.Bounds.Count + 64);
+            }
+            _maxSectors = _sectors.Length;
+            _maxCellsPerSector = Mathf.Max(64, maxCells + 128);
+            if (_orderSec.Length < _sectors.Length)
+            {
+                _orderSec = new Sector[_sectors.Length];
+                _orderDist = new float[_sectors.Length];
+            }
+            _allocNeed = total;
+            EnsureBuffers(off);
+        }
+
+        /// <summary>Собрать один сектор: ячейки 12 м внутри него.</summary>
+        void FillSector(Sector sec)
+        {
+            sec.Dirty = false;
+            sec.PendingUpload = true;
+            sec.Revision++;
+            sec.NeedHint = 0;
+            sec.MainCount = 0;
+            sec.A.Clear();
+            sec.B.Clear();
+            sec.Bounds.Clear();
+            sec.Start.Clear();
+            sec.Count.Clear();
+
+            // дороги — один раз на всю игру, в сетке по клеткам 32 м
+            if (!_roadGridBuilt)
+            {
+                _roadGrid = ParkGround.RoadGrid.Build(roads);
+                _roadGridBuilt = true;
+            }
+
+            float half = _sectorSize * 0.5f;
+            int nx = Mathf.Max(1, Mathf.CeilToInt(_sectorSize / cellSize));
+            float step = _sectorSize / nx;
+
+            for (int cz = 0; cz < nx; cz++)
+            {
+                for (int cx = 0; cx < nx; cx++)
+                {
+                    float cellX = sec.Center.x - half + (cx + 0.5f) * step;
+                    float cellZ = sec.Center.y - half + (cz + 0.5f) * step;
+                    float dx = cellX - sec.Center.x, dz = cellZ - sec.Center.y;
+                    // дистанция от ИГРОКА, а не от центра сектора: плотность
+                    // должна зависеть от того, где мы стоим
+                    float toPlayer = player != null
+                        ? Vector2.Distance(new Vector2(cellX, cellZ),
+                                           new Vector2(player.position.x, player.position.z))
+                        : Mathf.Sqrt(dx * dx + dz * dz);
+                    if (toPlayer > viewDistance + step) continue;
+
+                    float dens = DensityAt(toPlayer);
+                    AddCell(sec, cellX, cellZ, step * step * dens, toPlayer < nearDistance, step);
+                }
+            }
+
+            // всё, что добавлено дальше, — ярус-силуэт
+            sec.MainCount = sec.A.Count;
+
+            // ---- второй ярус: силуэты травы за пределами травяного поля ----
+            // Отдельный, редкий: 0.35 кустика на м² с шагом 8 м. Он тянется
+            // до 260 м — до самого тумана, поэтому на холмах вдали земля
+            // перестаёт быть голой. Кустик вдвое крупнее обычного, иначе
+            // на 150 м он меньше пикселя.
+            if (farOutline > 0f && farOutlineDistance > viewDistance)
+            {
+                float o = 8f;
+                int on = Mathf.Max(1, Mathf.CeilToInt(_sectorSize / o));
+                float ostep = _sectorSize / on;
+                for (int cz = 0; cz < on; cz++)
+                {
+                    for (int cx = 0; cx < on; cx++)
+                    {
+                        float ox = sec.Center.x - half + (cx + 0.5f) * ostep;
+                        float oz = sec.Center.y - half + (cz + 0.5f) * ostep;
+                        float d = Vector2.Distance(new Vector2(ox, oz), _sectorPivot);
+                        // ближнюю зону не трогаем — там настоящая трава
+                        if (d < nearDistance + 6f || d > farOutlineDistance) continue;
+                        AddCell(sec, ox, oz, ostep * ostep * farOutline, false, ostep, true);
+                    }
+                }
             }
         }
 
-        /// <param name="dens">травинок на м²</param>
-        /// <param name="closeRing">true — крупный ближний ярус (рисуется
-        ///        только вблизи), false — мелкий ярус дальних колец</param>
-        void AddCell(float cx, float cz, float dens, bool closeRing)
+        /// <param name="area">площадь ячейки, м²</param>
+        /// <param name="closeRing">true — крупный ближний ярус</param>
+        /// <param name="step">размер ячейки (шаг сетки), м</param>
+        /// <param name="silhouette">true — дальний ярус-силуэт (крупнее, без цветов)</param>
+        void AddCell(Sector sec, float cx, float cz, float areaDensity, bool closeRing, float step,
+                     bool silhouette = false)
         {
-            int start = _data.Count;
-            float area = cellSize * cellSize;
-            int count = Mathf.RoundToInt(area * dens);
+            int start = sec.A.Count;
+            int count = Mathf.RoundToInt(areaDensity);
             if (count <= 0) return;
 
-            float half = cellSize * 0.5f;
-            // Фиксированная сетка по ячейке: шаг в долях метра, чтобы зависеть
-            // не от камеры, а от координат — тогда трава не «мерцает» при беге.
+            float half = step * 0.5f;
+            Vector2 playerXz = player != null
+                ? new Vector2(player.position.x, player.position.z)
+                : new Vector2(cx, cz);
+
             for (int i = 0; i < count; i++)
             {
-                if (_data.Count >= maxInstances) return;
+                if (sec.A.Count >= sec.Capacity) break;
 
-                var hash = new Vector2(
-                    Hash(cx, cz, i, 1), Hash(cx, cz, i, 2));
-                float x = cx + (hash.x * 2f - 1f) * half;
-                float z = cz + (hash.y * 2f - 1f) * half;
+                float x = cx + (Hash(cx, cz, i, 1) * 2f - 1f) * half;
+                float z = cz + (Hash(cx, cz, i, 2) * 2f - 1f) * half;
 
-                // --- дороги и площадки: на полотне трава не растёт
-                // (проверяем до всего остального: отсеянные не тратят буфер)
-                if ((roads != null && roads.Count > 0) || (pads != null && pads.Length > 0))
+                // --- дороги: сетка по клеткам вместо перебора 1038 сегментов
+                if (_roadGrid.Ready && _roadGrid.OnRoad(x, z, roads)) continue;
+
+                float distToPlayer = Vector2.Distance(new Vector2(x, z), playerXz);
+                if (silhouette)
                 {
-                    if (ParkGround.RoadMask(x, z, roads, pads) > 0.55f) continue;
+                    // ярус-силуэт живёт ТОЛЬКО за пределами травяного поля:
+                    // ближе настоящая трава, дублировать её незачем
+                    if (distToPlayer < viewDistance * 0.6f) continue;
                 }
+                else if (distToPlayer > viewDistance) continue;
+                if (distToPlayer < playerRadius * 0.6f) continue;   // под ногами не надо
 
-                float distToPlayer = player != null
-                    ? new Vector2(x - player.position.x, z - player.position.z).magnitude
-                    : 0f;
-                if (distToPlayer > viewDistance) continue;
-                if (distToPlayer < playerRadius * 0.6f) continue;  // под ногами не надо
+                bool flower = !silhouette && HasFlowers && Hash(cx, cz, i, 8) < flowerShare;
 
-                // --- цветок или трава --------------------------------------
-                // Цветы берём по доле flowerShare от общего числа травинок:
-                // получается «ромашковый луг» пятнами, а не ровный газон.
-                bool flower = HasFlowers && Hash(cx, cz, i, 8) < flowerShare;
-
-                // --- разброс размера ---------------------------------------
-                // Множитель симметричный относительно 1: часть травинок ниже,
-                // часть выше средней. Раньше разброс был только «вверх» и все
-                // кустики выглядели на одно лицо.
                 float hVar = 1f + heightVariation * (Hash(cx, cz, i, 3) * 2f - 1f);
                 float wVar = 1f + widthVariation * (Hash(cx, cz, i, 6) * 2f - 1f);
                 float height = flower ? flowerHeight * (0.85f + 0.3f * Hash(cx, cz, i, 3))
                                       : bladeSize.y * hVar;
-                // травинки-малыши: 8% заметно ниже, чтобы ковёр не был стриженым
                 if (!flower && Hash(cx, cz, i, 9) > 0.92f) height *= 0.55f;
 
-                // Дальний ярус — крупнее и шире: вдали кустик уменьшается до
-                // пары пикселей, и без этого трава «растворяется». Крупный
-                // ярус, наоборот, остаётся в реальном масштабе.
-                float ringScale = closeRing ? 1f : 1.45f;
+                // дальний ярус крупнее: вдали кустик уменьшается до пары пикселей
+                float ringScale = closeRing ? 1f : (silhouette ? 2.1f : 1.45f);
                 height *= ringScale;
                 float width = (flower ? bladeSize.x * 1.25f : bladeSize.x * wVar)
-                            * (closeRing ? 1f : 1.25f);
+                            * (closeRing ? 1f : (silhouette ? 1.7f : 1.25f));
 
-                // Вариант текстуры — ЦЕЛОЕ число 0…7:
-                //   0…3 — четыре травинки (tuft_0…3),
-                //   4…7 — четыре цветка (tuft_4…7, слоты _MainTex5…8).
-                // Раньше здесь была дробь (0.75 шагами), и вариант цветка 1.0
-                // при распаковке через frac() давал 0 — цветок рисовался как
-                // трава. Теперь пакуем целым числом, потерь нет.
+                // вариант — ЦЕЛОЕ 0…7 (0-3 трава, 4-7 цветок), кодируется
+                // вместе с высотой в сантиметрах: hCm * 8 + variant
                 int variant = flower
                     ? 4 + Mathf.FloorToInt(Hash(cx, cz, i, 7) * 4f)
                     : Mathf.FloorToInt(Hash(cx, cz, i, 7) * 4f);
+                float heightPacked = Mathf.RoundToInt(height * 100f) * 8 + variant;
 
-                // Раскладка буфера (2 float4 на кустик):
-                //   m0 = (позиция.xyz, упакованная высота)
-                //   m1 = (поворот, фаза ветра, ЯРУС, ширина)
-                // Высота кодируется целым числом сантиметров × 8 + вариант:
-                // точное целое (не более ~24 000) в float хранится без потерь,
-                // а шейдер разбирает его обратно делением на 8.
-                int hCm = Mathf.RoundToInt(height * 100f);
-                float heightPacked = hCm * 8 + variant;
-                Vector3 p = new Vector3(x, HeightAt(x, z) - 0.03f, z);
-                _data.Add(new Vector4(p.x, p.y, p.z, heightPacked));
-                _data2.Add(new Vector4(
-                    Hash(cx, cz, i, 4) * Mathf.PI * 2f,      // поворот
-                    Hash(cx, cz, i, 5) * 6.283f,             // фаза ветра
-                    closeRing ? 0f : 1f,                     // ярус
-                    width));                                 // ширина, м
+                sec.A.Add(new Vector4(x, HeightAt(x, z) - 0.03f, z, heightPacked));
+                sec.B.Add(new Vector4(
+                    Hash(cx, cz, i, 4) * Mathf.PI * 2f,    // поворот
+                    Hash(cx, cz, i, 5) * 6.283f,          // фаза ветра
+                    silhouette ? 2f : (closeRing ? 0f : 1f),   // ярус
+                    width));
             }
 
-            int added = _data.Count - start;
+            int added = sec.A.Count - start;
             if (added <= 0) return;
-            // w — высота земли в центре ячейки (нужна куллингу)
-            _cellBounds.Add(new Vector4(cx, cz, cellSize, HeightAt(cx, cz)));
-            _cellRange.Add(new Vector2Int(start, added));
+            sec.Bounds.Add(new Vector4(cx, cz, step, HeightAt(cx, cz)));
+            sec.Start.Add(start);
+            sec.Count.Add(added);
         }
 
         static float Hash(float cx, float cz, int i, int salt)
@@ -478,100 +729,137 @@ namespace WindTurbinePark
         }
 
         // ---------------------------------------------------------------
-        //  Загрузка в GPU (только видимое)
+        //  Загрузка в GPU
         // ---------------------------------------------------------------
-        void Upload(Vector3 focus, bool rebuild)
+        readonly uint[] _argsCache = new uint[5];
+        Sector[] _orderSec = new Sector[0];
+        float[] _orderDist = new float[0];
+
+        void Upload(Vector3 focus)
         {
-            if (_material == null || _bladeMesh == null) return;
+            if (_material == null || _bladeMesh == null || _instanceBuffer == null) return;
 
-            EnsureBuffers(Mathf.Max(1, _data.Count));
-
-            // ---- фрустум-куллинг по ЯЧЕЙКАМ -------------------------------
-            // Проверяем не 300 кустиков по отдельности, а одну ячейку 12×12 м.
-            // Видимые ячейки копируются в буфер подряд — DrawMeshInstancedIndirect
-            // рисует ровно столько инстансов, сколько реально в кадре.
-            // БЮДЖЕТ ОТРИСОВКИ. Плотность важна только там, где видно отдельные
-            // травинки; вдали хватает «силуэта» (его даёт текстура земли).
-            // Поэтому ближний план не обрезаем никогда, а дальний — по
-            // оставшемуся бюджету. Ячейки идут в порядке возрастания
-            // дистанции (см. FillCells), так что просто «перестаём набирать»
-            // — это и есть отсечение самых дальних.
-            int budget = Mathf.Max(1000, maxDraw);
-            _upload.Clear();
-            bool budgetFull = false;
-            for (int c = 0; c < _cellBounds.Count; c++)
+            // Данные секторов лежат в ОДНОМ буфере на своих местах. Грузим
+            // только те, что пересобрались с прошлого кадра, — остальные уже
+            // там. Никаких пересозданий буфера и никаких копирований.
+            for (int s = 0; s < _sectors.Length; s++)
             {
-                var b = _cellBounds[c];
-                // ВАЖНО: y — реальная высота земли в этой ячейке, а не 0!
-                // Игрок стоит на 100+ м, и проверка точки на y=0 отсекала все
-                // ячейки нижней плоскостью камеры: трава появлялась только
-                // когда смотришь вниз.
-                if (!CellVisible(new Vector3(b.x, b.w, b.y), b.z * 0.75f + 2f)) continue;
-                if (budgetFull) continue;
-                var rng = _cellRange[c];
-                for (int i = rng.x; i < rng.x + rng.y; i++)
-                {
-                    if (_upload.Count / 2 >= budget)
-                    {
-                        budgetFull = true;
-                        break;
-                    }
-                    _upload.Add(_data[i]);
-                    _upload.Add(_data2[i]);
-                }
-                if (budgetFull) break;
+                var sec = _sectors[s];
+                if (sec.Revision == 0 || !sec.PendingUpload) continue;
+                PushSectorData(sec);
+                sec.PendingUpload = false;
             }
 
-            int n = _upload.Count / 2;
-            _lastVisible = n;
-            if (n > 0) _instanceBuffer.SetData(_upload);
-
-            _args[1] = (uint)n;
-            _argsBuffer.SetData(_args);
-
+            // Параметры шейдера — раз в кадр, а не на каждый сектор.
             Vector3 pp = player != null ? player.position : focus;
             _material.SetVector(PlayerPosId, new Vector4(pp.x, pp.y, pp.z, playerRadius));
-            // мягкий край поля: последние 12 м кустики уходят в землю
             _material.SetVector("_GrassView",
                 new Vector4(nearDistance, viewDistance, viewDistance, 12f));
 
-            var bounds = new Bounds(focus, Vector3.one * viewDistance * 2f);
+            // ---- отрисовка: бюджет maxDraw раздаётся БЛИЖНИМ секторам ----
+            // Секторы рисуются по порядку расстояния до игрока: если травинок
+            // больше бюджета, отрезается самый дальний план, а не случайный
+            // угол экрана (при обходе массива по индексам резалось как раз то,
+            // что перед носом).
+            _lastVisible = 0;
+            int orderCount = 0;
+            for (int s = 0; s < _sectors.Length; s++)
+            {
+                var sec = _sectors[s];
+                if (sec.Revision == 0 || sec.A.Count == 0) continue;
 
-            // ПОЧЕМУ НЕ RenderMeshIndirect: в Unity 6 он помечен как замена, но
-            // требует отдельного #include "UnityIndirect.cginc" в шейдере и,
-            // главное, СМЕЩАЕТ отрисовку на bounds.center — трава уехала бы от
-            // игрока ровно на его позицию. DrawMeshInstancedIndirect работает
-            // с мировыми координатами напрямую, поэтому используем его,
-            // а предупреждение об устаревании гасим здесь (оно не про ошибку).
+                bool visible = false;
+                for (int c = 0; c < sec.Bounds.Count; c++)
+                {
+                    var b = sec.Bounds[c];
+                    if (!CellVisible(new Vector3(b.x, b.w, b.y), b.z * 0.75f + 2f)) continue;
+                    visible = true;
+                    break;
+                }
+                if (!visible) continue;
+
+                _orderSec[orderCount] = sec;
+                _orderDist[orderCount] = (sec.Center - new Vector2(focus.x, focus.z)).sqrMagnitude;
+                orderCount++;
+            }
+
+            int drawn = 0;
+            for (int i = 0; i < orderCount; i++)
+            {
+                int best = i;
+                for (int j = i + 1; j < orderCount; j++)
+                    if (_orderDist[j] < _orderDist[best]) best = j;
+                if (best != i)
+                {
+                    var ts = _orderSec[i]; _orderSec[i] = _orderSec[best]; _orderSec[best] = ts;
+                    float td = _orderDist[i]; _orderDist[i] = _orderDist[best]; _orderDist[best] = td;
+                }
+
+                var sec = _orderSec[i];
+                // Бюджет maxDraw — на ОСНОВНОЕ поле. Дальний ярус-силуэт в
+                // этот счётчик не входит: у него своя, вдесятеро меньшая
+                // плотность, и именно он убирает «лысину» вдали.
+                int n = Mathf.Min(sec.A.Count, sec.Capacity);
+                int main = Mathf.Clamp(sec.MainCount, 0, n);
+                if (drawn > 0 && _lastVisible + main > maxDraw) continue;
+                DrawSector(sec, n);
+                _lastVisible += main;
+                drawn++;
+            }
+        }
+
+        void DrawSector(Sector sec, int n)
+        {
+            if (n <= 0) return;
+            // У каждого сектора свой блок аргументов (5 uint). Смещение
+            // инстансов — его постоянный диапазон в общем буфере, поэтому
+            // данные не копируются вообще.
+            int slot = Mathf.Clamp(SectorSlot(sec), 0, Mathf.Max(0, _maxSectors - 1));
+            _argsCache[0] = _bladeMesh != null ? (uint)_bladeMesh.GetIndexCount(0) : 12u;
+            _argsCache[1] = (uint)n;
+            _argsCache[2] = _bladeMesh != null ? (uint)_bladeMesh.GetIndexStart(0) : 0u;
+            _argsCache[3] = (uint)sec.Offset;      // первый инстанс в буфере
+            _argsCache[4] = 0u;
+            // SetData принимает смещение и счётчик в ЭЛЕМЕНТАХ буфера (uint),
+            // а не в байтах — поэтому slot * 5, а byte-offset для отрисовки
+            // считается отдельно ниже.
+            _argsBuffer.SetData(_argsCache, 0, slot * 5, 5);
+
+            var bounds = new Bounds(new Vector3(sec.Center.x, HeightAt(sec.Center.x, sec.Center.y),
+                                                sec.Center.y),
+                                    Vector3.one * (_sectorSize * 3f + 40f));
+
 #pragma warning disable CS0618
             Graphics.DrawMeshInstancedIndirect(
                 _bladeMesh, 0, _material, bounds,
-                _argsBuffer, 0, null, ShadowCastingMode.Off, false, 0,
+                _argsBuffer, slot * 5 * sizeof(uint),   // byte-offset блока
+                null, ShadowCastingMode.Off, false, 0,
                 _cam != null ? _cam : null);
 #pragma warning restore CS0618
         }
 
+        /// <summary>Индекс сектора в массиве (для своего блока аргументов).</summary>
+        int SectorSlot(Sector sec)
+        {
+            for (int i = 0; i < _sectors.Length; i++)
+                if (ReferenceEquals(_sectors[i], sec)) return i;
+            return 0;
+        }
+
         void EnsureBuffers(int capacity)
         {
-            // небольшой запас по ёмкости — чтобы не пересоздавать буфер каждый кадр
-            int cap = Mathf.NextPowerOfTwo(Mathf.Max(64, capacity));
+            // Буфер один и растёт только вверх: пересоздание — только при
+            // первом запуске или если число секторов увеличили в инспекторе.
+            int cap = Mathf.NextPowerOfTwo(Mathf.Max(1024, capacity));
             if (_instanceBuffer != null && _builtCap >= cap) return;
 
             ReleaseBuffers();
             _builtCap = cap;
-            // 2 float4 на кустик: позиция+высота, и поворот+фаза+ширина+вариант
+            // 2 float4 на кустик: позиция+упакованная высота, и поворот+фаза+ярус+ширина
             _instanceBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, cap * 2,
                                                 sizeof(float) * 4);
-            _argsBuffer = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments, 1, 5 * sizeof(uint));
-
-            // аргументы: вершин на кустик, кустиков, первый вершин, первый кустик
-            _args[0] = _bladeMesh != null ? (uint)_bladeMesh.GetIndexCount(0) : 12u;   // 12 индексов
-            _args[1] = 0;
-            _args[2] = _bladeMesh != null ? (uint)_bladeMesh.GetIndexStart(0) : 0u;
-            _args[3] = 0;
-            _args[4] = 0;
-            _argsBuffer.SetData(_args);
-
+            _argsBuffer = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments,
+                                            Mathf.Max(1, _maxSectors), 5 * sizeof(uint));
             _material.SetBuffer(MatrixId, _instanceBuffer);
         }
 
@@ -582,7 +870,26 @@ namespace WindTurbinePark
             _builtCap = -1;
         }
 
-        /// <summary>Высота земли: рельеф + выровненные площадки ВЭУ.</summary>
+        /// <summary>Загрузить собранные данные сектора в его диапазон буфера.</summary>
+        void PushSectorData(Sector sec)
+        {
+            if (_instanceBuffer == null || sec.A.Count == 0) return;
+            int n = Mathf.Min(sec.A.Count, sec.Capacity);
+            if (_uploadPair.Length < n * 2) _uploadPair = new Vector4[n * 2];
+            // 2 float4 на кустик, подряд: A[i], B[i]
+            int idx = 0;
+            int dst = sec.Offset * 2;
+            for (int i = 0; i < n; i++)
+            {
+                _uploadPair[idx++] = sec.A[i];
+                _uploadPair[idx++] = sec.B[i];
+            }
+            _instanceBuffer.SetData(_uploadPair, 0, dst, idx);
+        }
+
+        Vector4[] _uploadPair = new Vector4[0];
+
+
         public float HeightAt(float x, float z)
         {
             float h = terrain != null ? terrain.HeightAt(x, z) : 0f;
@@ -603,7 +910,10 @@ namespace WindTurbinePark
         /// <summary>Пересобрать траву вокруг игрока (меню 5б).</summary>
         public void RebuildAroundPlayer()
         {
-            _cell = new Vector2Int(int.MinValue, int.MinValue);
+            // Пометки хватает: секторы пересоберутся не все сразу, а по
+            // sectorsPerFrame за кадр — без фриза даже после телепорта.
+            for (int i = 0; i < _sectors.Length; i++)
+                if (_sectors[i] != null) _sectors[i].Dirty = true;
         }
 
         void OnDrawGizmosSelected()

@@ -272,10 +272,10 @@ def grass_field_tex(seed=7101):
     # 0.5–1.4 м, ровно высота травинки в поле.
     r = np.random.default_rng(seed + 91)
     strokes = np.zeros((s, s), np.float32)
-    for _ in range(1500):
+    for _ in range(2600):          # было 1500: вдали силуэт не читался
         bx = int(r.integers(0, s))
         by = int(r.integers(0, s))
-        hgt = int(r.integers(18, 46))
+        hgt = int(r.integers(26, 74))   # 0.8–2.3 м вместо 0.5–1.4
         lean = int(r.integers(-4, 5))
         bright = 1.0 if r.random() > 0.42 else -1.0            # светлее/темнее
         thick = 1 if r.random() > 0.35 else 2
@@ -289,9 +289,34 @@ def grass_field_tex(seed=7101):
                 a = (1.0 - 0.55 * t) * (0.55 + 0.45 * (bright * 0.5 + 0.5))
                 strokes[y, xx] = max(strokes[y, xx], a)
     up = np.clip(strokes, 0, 1)
-    img = T.mix(img, np.array([110, 160, 62], np.float32), up * 0.40)
+    img = T.mix(img, np.array([124, 176, 70], np.float32), up * 0.55)   # светлее
     down = np.clip(1.0 - strokes * 1.6, 0, 1)
-    img = T.mix(img, np.array([42, 74, 24], np.float32), down * 0.20)
+    img = T.mix(img, np.array([38, 68, 22], np.float32), down * 0.26)   # темнее
+
+    # ---- оттенок цветов ------------------------------------------------
+    # Прошлая правка сделала землю ровно в тон траве, и вдали поле стало
+    # однородным зелёным. Добавляем едва заметные пятна тёплых и белых
+    # оттенков — те же цвета, что у ромашки, лютика и клевера. Пятна мелкие
+    # и очень слабые (6–9 %), поэтому это читается как «луг в цвету», а не
+    # как цветные кляксы на земле.
+    warm = T.fbm(s, s, 24, 3, seed=seed + 131)      # мелкие пятна ~0.3–0.7 м
+    patch = np.clip((warm - 0.62) * 3.6, 0, 1)
+    img = T.mix(img, np.array([199, 190, 118], np.float32), patch * 0.14)
+
+    warm2 = T.fbm(s, s, 11, 2, seed=seed + 149)     # пятна покрупнее, ~1.5 м
+    patch2 = np.clip((warm2 - 0.66) * 3.4, 0, 1)
+    img = T.mix(img, np.array([216, 208, 152], np.float32), patch2 * 0.11)
+
+    # редкие «ромашковые» точки: белые, 1–2 px, чтобы на дальнем плане поле
+    # слегка рябило светлым — именно это видно с холмов
+    r2 = np.random.default_rng(seed + 167)
+    white = np.array([238, 234, 200], np.float32)
+    for _ in range(240):
+        # пятнышко 2×2, а не одиночный пиксель: одиночный съедается мип-уровнем
+        # и вдали просто исчезает
+        px = int(r2.integers(0, s - 1))
+        py = int(r2.integers(0, s - 1))
+        img[py:py + 2, px:px + 2] = img[py:py + 2, px:px + 2] * 0.35 + white * 0.65
     return T.add_noise(img, 3.0, seed=41)
 
 

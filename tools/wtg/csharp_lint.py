@@ -482,6 +482,18 @@ def type_members(files):
                               r"[\w<>\[\],\.\?]+\s+(\w+)\s*[;={]", body_line)
                 if m2:
                     out[cur].add(m2.group(1))
+                # поля через запятую и с инициализатором объекта:
+                #   float _ox, _oz;
+                #   bool _ready;
+                #   var g = new RoadGrid { _ready = false };
+                decl_commas = re.match(
+                    r"\s*(?:public |private |protected |internal |static |readonly )*"
+                    r"[\w<>\[\],\.\?]+\s+([^;=()]*?)\s*[;=]", body_line)
+                if decl_commas:
+                    for part in decl_commas.group(1).split(","):
+                        nm = part.strip().split("=")[0].strip()
+                        if re.fullmatch(r"[A-Za-z_]\w*", nm):
+                            out[cur].add(nm)
                 # один и тот же «}» мог закрыть несколько уровней
                 continue
             # авто-свойство: `public float Strength { get; private set; }`
