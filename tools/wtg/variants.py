@@ -12,10 +12,16 @@ from __future__ import annotations
 from turbine import Variant
 
 # --- общие параметры типа ---------------------------------------------------
+# Размер: настоящая NW-3 — башня ~95 м, ротор 82 м. В игре масштаб 0.9,
+# то есть башня ~86 м и ротор ~74 м: этого хватает, чтобы ВЭУ читалась
+# огромной, но парк из 8 машин ещё влезал в поле 640 м.
+SCALE = 0.9
+
 SHAPE = dict(
-    tower_h=30.0, tower_r0=2.05, tower_r1=1.06, sections=4,
-    nacelle_len=6.0, nacelle_w=2.30, nacelle_h=2.45, nacelle_kind="can",
-    rotor_r=21.0, blade_c=1.55, blades=3, pitch_deg=3.0, cone_deg=4.0,
+    tower_h=95.0 * SCALE, tower_r0=3.4 * SCALE, tower_r1=1.9 * SCALE, sections=6,
+    nacelle_len=11.0 * SCALE, nacelle_w=3.6 * SCALE, nacelle_h=3.6 * SCALE,
+    nacelle_kind="can",
+    rotor_r=41.0 * SCALE, blade_c=2.6 * SCALE, blades=3, pitch_deg=3.0, cone_deg=4.0,
     platforms=3, cage=True, ladder_side=1, door_side=1,
     railing_style="galv", has_crane=True, has_anemo=True, has_vane=True,
     has_floodlights=True, has_metmast=False, has_antenna=True,

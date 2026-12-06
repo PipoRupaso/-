@@ -457,7 +457,10 @@ def build_tower(node: Node, v: Variant):
 
     # крупный красный номер на обечайке — с лицевой стороны, над входом
     num_ang = math.radians(90.0 if (1 if v.door_side >= 0 else -1) > 0 else 270.0)
-    y_num0, y_num1 = 10.25, 12.95
+    # Пропорционально высоте башни: на 30-метровой это было 10.25..12.95,
+    # на 85-метровой иначе уезжает под лопасти
+    y_num0 = H * 0.34
+    y_num1 = H * 0.43
     def _rad(y):
         return r0 + (r1 - r0) * (y / H) ** 0.92
 
@@ -465,9 +468,9 @@ def build_tower(node: Node, v: Variant):
     from geom import curved_panel
     lp = node.part("tower_number", "number")
     # a0 -> a1 по убыванию угла: так картинка не зеркалится при взгляде снаружи
-    curved_panel(lp, y_num0, y_num1, _rad(y_num0) + 0.014,
+    curved_panel(lp, y_num0, y_num1, _rad(y_num0) + 0.030,
                  num_ang + span / 2, num_ang - span / 2, segments=10,
-                 uv_v=(1.0, 0.0), radius1=_rad(y_num1) + 0.014)
+                 uv_v=(1.0, 0.0), radius1=_rad(y_num1) + 0.030)
 
     # знак электрической опасности — сбоку от двери, не на створке
     sp2 = node.part("tower_signs", "sign_elec")
@@ -487,15 +490,19 @@ def build_base(node: Node, v: Variant):
     kind = v.foundation
     # подложка: газон + сборная бетонная площадка (нужно, чтобы не было дыр
     # под моделью в игре и чтобы лужи/грязь читались)
+    # газон и площадка лежат НИЖЕ уровня земли: рельеф их перекрывает,
+    # поэтому нет наложения двух поверхностей и «дрожащих» пикселей
     gp0 = node.part("ground_grass", "grass")
-    disc(gp0, (0, -0.02, 0), (0, 1, 0), 11.5, 22, uv_scale=0.4)
+    disc(gp0, (0, -0.30, 0), (0, 1, 0), 11.5, 22, uv_scale=0.4)
     ap = node.part("ground_apron", "apron")
-    disc(ap, (0, 0.001, 0), (0, 1, 0), r0 + 4.3, 20, uv_scale=0.5)
+    disc(ap, (0, -0.12, 0), (0, 1, 0), r0 + 4.3, 20, uv_scale=0.5)
     p = node.part("foundation", "concrete_base")
     if kind == "octagon":
-        cylinder(p, (0, -1.4, 0), (0, 1, 0), r0 + 1.55, r0 + 1.25, 1.55, 8,
+        # Фундамент ЦЕЛИКОМ под землёй: верх плиты ровно на y = 0, иначе
+        # он торчит из травы и «взаимодействует» с рельефом (z-fighting).
+        cylinder(p, (0, -1.45, 0), (0, 1, 0), r0 + 1.55, r0 + 1.25, 1.45, 8,
                  cap_bottom=False, cap_top=False)
-        cylinder(p, (0, 0.10, 0), (0, 1, 0), r0 + 1.25, r0 + 0.95, 0.35, 8,
+        cylinder(p, (0, -0.30, 0), (0, 1, 0), r0 + 1.20, r0 + 0.95, 0.30, 8,
                  cap_bottom=False, cap_top=True)
     elif kind == "pile":
         cylinder(p, (0, -2.6, 0), (0, 1, 0), r0 + 0.35, r0 + 0.35, 2.7, 12,
@@ -521,20 +528,13 @@ def build_base(node: Node, v: Variant):
         cylinder(p, (0, 0.0, 0), (0, 1, 0), r0 + 0.78, r0 + 0.62, 0.38, 14,
                  cap_bottom=False, cap_top=True)
 
-    # гравийная отсыпка
-    gp = node.part("gravel", "concrete")
-    cylinder(gp, (0, -0.06, 0), (0, 1, 0), r0 + 2.9, r0 + 2.55, 0.14, 16,
-             cap_bottom=False, cap_top=False)
-
-    # обслуживающая площадка-кольцо вокруг базы (на уровне верха плиты)
-    deck_y = {"pad": 0.40, "octagon": 0.46, "pile": 0.30, "rock": 0.05}[kind]
-    kit.annular_deck(node, "grate", deck_y, r0 + 0.02, r0 + 0.95,
-                     segments=14, name="base_deck")
+    # отсыпку и кольцевой настил убрали: они лежали в одной плоскости
+    # с плитой и рельефом — это и давало мерцание текстур у подножия
 
     # дверь
     side = 1 if v.door_side >= 0 else -1
     rr = r0 + 0.03
-    door_c = (0.0, 1.46, side * rr)
+    door_c = (0.0, 1.30, side * rr)
     kit.door(node, "paint_acc", "galv", door_c, (0.82, 1.55),
              normal=(0, 0, side), name="tower_door", sign_mat="sign_info")
 

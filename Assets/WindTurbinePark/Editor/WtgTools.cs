@@ -244,10 +244,21 @@ namespace WindTurbinePark.EditorTools
                          n.StartsWith("gate_")) && tr.GetComponent<DoorController>() == null)
                     {
                         var d = tr.gameObject.AddComponent<DoorController>();
+                        var node = t.nodes.Find(x => x.name == n);
+                        float hingeSign = 1f;
+                        if (node != null && node.meta != null && node.meta.sign != 0f)
+                            hingeSign = node.meta.sign;
                         d.axis = Vector3.up;
                         d.openAngle = 95f;
-                        d.autoOpenOnApproach = n == "tower_door";
-                        if (n == "nacelle_hatch") d.openAngle = 75f;
+                        d.sign = hingeSign;
+                        // дверь НИКОГДА не открывается сама: только по E
+                        d.openOnInteract = true;
+                        d.startOpen = false;
+                        if (n == "nacelle_hatch")
+                        {
+                            d.openAngle = 75f;
+                            d.axis = Vector3.right;
+                        }
                     }
                 }
 
@@ -443,9 +454,10 @@ namespace WindTurbinePark.EditorTools
             if (park != null && park.transform.childCount > 0)
             {
                 var first = park.transform.GetChild(0);
-                // дверь смотрит по +Z машины, встаём перед ней и чуть сбоку
+                // дверь смотрит по +Z машины: встаём перед ней в 6 м,
+                // смещение чуть вбок — чтобы не упереться в ступень
                 Vector3 fwd = first.rotation * Vector3.forward;
-                spawn = first.position + fwd * 9f + first.rotation * new Vector3(4f, 0f, 0f);
+                spawn = first.position + fwd * 6.5f + first.rotation * new Vector3(2.2f, 0f, 0f);
                 yaw = first.eulerAngles.y + 180f;
             }
             else if (field != null && field.sites.Count > 0)
@@ -569,8 +581,13 @@ namespace WindTurbinePark.EditorTools
                     heights = field.heights,
                 };
             }
-            grass.radius = field != null ? Mathf.Min(180f, field.size * 0.45f) : 150f;
-            grass.density = 5f;
+            grass.radius = field != null ? field.size * 0.46f : 300f;
+            grass.density = 7f;
+            grass.farDensity = 2.2f;
+            grass.nearDistance = 45f;
+            grass.chunkSize = 32f;
+            grass.bendPower = 2f;
+            grass.swayAmount = 0.55f;
             grass.grassShader = Shader.Find("WindTurbinePark/Grass");
             grass.tuftTextures = LoadTufts();
             if (grass.tuftTextures.Length == 0)
@@ -659,6 +676,24 @@ namespace WindTurbinePark.EditorTools
                 park.count = Mathf.Max(1, prefabs.Count);
             }
             park.Spawn();
+
+            // единый ветер для всех ВЭУ и травы
+            if (Object.FindAnyObjectByType<WindSystem>() == null)
+            {
+                var windGo = new GameObject("WindSystem");
+                var wind = windGo.AddComponent<WindSystem>();
+                wind.directionDeg = 210f;
+                wind.baseSpeed = 9.5f;
+            }
+
+            // машины: смотреть по ветру, трава гнётся туда же
+            foreach (var ctl in park.GetComponentsInChildren<WindTurbineController>(true))
+            {
+                ctl.followWind = true;
+                ctl.yawJitter = 1.5f;
+                ctl.nominalRpm = 11.5f;
+                ctl.maxDegPerSecond = 90f;
+            }
 
             // Колышущаяся трава: отдельный объект, один меш на чанк
             AddGrass(field);
@@ -1019,6 +1054,8 @@ namespace WindTurbinePark.EditorTools
             public float rpm;
             public string axis;
             public float pitch;
+            public float sign;          // направление открытия створки
+            public float open_angle;    // угол из модели
         }
 
         [System.Serializable]

@@ -1,27 +1,31 @@
-// Трава для парка ВЭУ: карточки-кустики с alpha test и колыханием на ветру.
+// Трава парка ВЭУ: карточки-кустики, alpha clip и НАСТОЯЩИЙ изгиб на ветру.
 //
-// Почему отдельный шейдер, а не RetroPS1:
-//   * траве нужен alpha clip и двусторонняя отрисовка (Cull Off);
-//   * колыхание делается в вершинном шейдере по мировой позиции — это
-//     бесплатно для GPU и не требует скриптов на каждом кустике;
-//   * у нас тысячи карточек, поэтому проход один, без теней и без
-//     дополнительных источников света.
+// Ключевая идея изгиба (а не наклона): стебель ЖЁСТКИЙ у корня и мягкий
+// к кончику. Смещение точки считается как integral of (1 - t)^p по длине:
 //
-// Параметры ветра задаются глобально из C# (TrailGrass.cs):
-//   _GrassWind      — вектор ветра в мировых XZ (xy), сила в zw
-//   _GrassWindTime  — время, чтобы анимация шла одинаково для всех
+//     bend(t) = 1 - (1 - t)^(p+1)      при p = 2  ->  t - t^2 + t^3/3
 //
-// Один файл на два пайплайна, как RetroPS1: URP и Built-in.
+// Внизу производная почти 0 (травинка стоит), к кончику растёт (гнётся).
+// Именно это даёт «дугу», а не «палку, повёрнутую на угол».
+//
+// Ветер приходит СНАРУЖИ (WindSystem.cs): _GrassWind = (dirX, dirZ, сила, порыв).
+// Трава и гондолы ВЭУ используют один и тот же вектор, поэтому наклон
+// всегда совпадает с направлением ветра.
+//
+// Один файл на URP и Built-in.
 Shader "WindTurbinePark/Grass"
 {
     Properties
     {
         _MainTex ("Tuft (alpha)", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
-        _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.45
-        _SwayAmount ("Sway Amount", Range(0,1)) = 0.16
-        _SwaySpeed ("Sway Speed", Range(0,3)) = 1.1
+        _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.42
+        _SwayAmount ("Sway Amount", Range(0,2)) = 0.55
+        _SwaySpeed ("Sway Speed", Range(0,4)) = 1.2
+        _BendPower ("Stem Stiffness (2 = real grass)", Range(1,6)) = 2
         _Ambient ("Ambient Boost", Range(0,1)) = 0.55
+        _DistanceFade ("LOD Fade Distance", Float) = 120
+        _GrassSwayAmount ("Sway (global)", Float) = 0.55
     }
 
     // ---------------- URP ----------------
@@ -53,15 +57,19 @@ Shader "WindTurbinePark/Grass"
             float _Cutoff;
             float _SwayAmount;
             float _SwaySpeed;
+            float _BendPower;
             float _Ambient;
+            float _DistanceFade;
+            float _GrassSwayAmount;
 
-            float4 _GrassWind;      // xy — направление, zw — (сила, порыв)
+            float4 _GrassWind;
             float _GrassWindTime;
+            float4 _GrassPlayerPos;     // xyz — позиция, w — вкл/выкл
+            float _GrassPlayerRadius;
 
             struct appdata
             {
                 float4 vertex : POSITION;
-                float3 normal : NORMAL;
                 float2 uv : TEXCOORD0;
             };
 
@@ -69,34 +77,60 @@ Shader "WindTurbinePark/Grass"
             {
                 float4 pos : SV_POSITION;
                 float2 uv : TEXCOORD0;
-                float3 nrm : TEXCOORD1;
-                float heightFade : TEXCOORD2;
+                float heightFade : TEXCOORD1;
+                float fogCoord : TEXCOORD2;
             };
+
+            // интеграл «мягкости» стебля: 0 у корня, 1 у кончика, кривая — дуга
+            float stemBend(float t, float p)
+            {
+                return 1.0 - pow(saturate(1.0 - t), p + 1.0);
+            }
 
             v2f vert (appdata v)
             {
                 v2f o;
                 float3 wpos = TransformObjectToWorld(v.vertex.xyz);
 
-                // v.vertex.y в локальных координатах кустика: 0 — корень,
-                // 1 — верх. Колышется только верх, корень стоит на месте.
-                float bend = saturate(v.vertex.y);
+                // t: 0 — земля, 1 — кончик (высота квада в локальных координатах)
+                float t = saturate(v.vertex.y);
+                float bend = stemBend(t, _BendPower);
 
-                // две волны разной частоты: медленная «погода» + быстрый порыв
-                float phase = wpos.x * 0.35 + wpos.z * 0.29 + _GrassWindTime * _SwaySpeed;
-                float wave = sin(phase) * 0.6 + sin(phase * 2.7 + 1.3) * 0.4;
-                wave *= _GrassWind.z;                     // сила ветра
+                // фаза зависит от мировой позиции: соседние кустики не в такт
+                float phase = wpos.x * 0.42 + wpos.z * 0.37 + _GrassWindTime * _SwaySpeed;
+                float wave = sin(phase) * 0.55 + sin(phase * 2.31 + 1.7) * 0.30
+                           + sin(phase * 0.47 + 0.6) * 0.15;
+
+                // сила ветра приходит из WindSystem: единая для всей сцены
+                float strength = _GrassWind.z;
+                float gust = _GrassWind.w;
+                float push = _SwayAmount * bend * wave * strength * gust;
+
                 float2 windDir = _GrassWind.xy;
-                float push = _SwayAmount * bend * bend * wave;
-
+                // гнём вдоль ветра и чуть «приплюскиваем» по высоте
                 wpos.xz += windDir * push;
-                // лёгкое «приседание» на порыве — трава приминается
-                wpos.y -= abs(push) * 0.35;
+                wpos.y -= abs(push) * (0.45 * bend);
+
+                // --- реакция на игрока: трава у ног приминается в стороны ---
+                if (_GrassPlayerPos.w > 0.5)
+                {
+                    float2 toTuft = wpos.xz - _GrassPlayerPos.xz;
+                    float dist = length(toTuft);
+                    float r = max(0.35, _GrassPlayerRadius);
+                    if (dist < r)
+                    {
+                        float falloff = 1.0 - saturate(dist / r);
+                        float2 away = dist > 0.001 ? toTuft / dist : float2(0, 1);
+                        // ближе к игроку — сильнее приминает, и гнётся верх
+                        wpos.xz += away * falloff * bend * 0.5 * _GrassSwayAmount;
+                        wpos.y -= falloff * bend * 0.22;
+                    }
+                }
 
                 o.pos = TransformWorldToHClip(wpos);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
-                o.nrm = TransformObjectToWorldNormal(float3(0, 1, 0));
-                o.heightFade = bend;
+                o.heightFade = t;
+                o.fogCoord = ComputeFogFactor(o.pos.z);
                 return o;
             }
 
@@ -106,12 +140,14 @@ Shader "WindTurbinePark/Grass"
                 clip(tex.a - _Cutoff);
 
                 Light mainLight = GetMainLight();
-                float ndl = saturate(dot(normalize(i.nrm), mainLight.direction)) * 0.7 + 0.3;
-                // низ кустика темнее: даёт объём без нормалей
-                float ao = lerp(0.55, 1.0, i.heightFade);
-                float3 amb = SampleSH(float3(0, 1, 0)) * _Ambient;
+                float3 up = float3(0, 1, 0);
+                float ndl = saturate(dot(up, mainLight.direction)) * 0.75 + 0.25;
+                // корень темнее — объём без нормалей
+                float ao = lerp(0.5, 1.05, i.heightFade);
+                float3 amb = SampleSH(up) * _Ambient;
 
                 half3 rgb = tex.rgb * (mainLight.color * ndl + amb) * ao;
+                rgb = MixFog(rgb, i.fogCoord);
                 return half4(rgb, 1);
             }
             ENDHLSL
@@ -144,9 +180,12 @@ Shader "WindTurbinePark/Grass"
             float _Cutoff;
             float _SwayAmount;
             float _SwaySpeed;
+            float _BendPower;
             float _Ambient;
             float4 _GrassWind;
             float _GrassWindTime;
+            float4 _GrassPlayerPos;     // xyz — позиция, w — вкл/выкл
+            float _GrassPlayerRadius;
 
             struct appdata
             {
@@ -162,20 +201,42 @@ Shader "WindTurbinePark/Grass"
                 UNITY_FOG_COORDS(2)
             };
 
+            float stemBend(float t, float p)
+            {
+                return 1.0 - pow(saturate(1.0 - t), p + 1.0);
+            }
+
             v2f vert (appdata v)
             {
                 v2f o;
                 float3 wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
-                float bend = saturate(v.vertex.y);
-                float phase = wpos.x * 0.35 + wpos.z * 0.29 + _GrassWindTime * _SwaySpeed;
-                float wave = (sin(phase) * 0.6 + sin(phase * 2.7 + 1.3) * 0.4) * _GrassWind.z;
-                float push = _SwayAmount * bend * bend * wave;
+                float t = saturate(v.vertex.y);
+                float bend = stemBend(t, _BendPower);
+
+                float phase = wpos.x * 0.42 + wpos.z * 0.37 + _GrassWindTime * _SwaySpeed;
+                float wave = sin(phase) * 0.55 + sin(phase * 2.31 + 1.7) * 0.30
+                           + sin(phase * 0.47 + 0.6) * 0.15;
+                float push = _SwayAmount * bend * wave * _GrassWind.z * _GrassWind.w;
                 wpos.xz += _GrassWind.xy * push;
-                wpos.y -= abs(push) * 0.35;
+                wpos.y -= abs(push) * (0.45 * bend);
+
+                if (_GrassPlayerPos.w > 0.5)
+                {
+                    float2 toTuft = wpos.xz - _GrassPlayerPos.xz;
+                    float dist = length(toTuft);
+                    float r = max(0.35, _GrassPlayerRadius);
+                    if (dist < r)
+                    {
+                        float falloff = 1.0 - saturate(dist / r);
+                        float2 away = dist > 0.001 ? toTuft / dist : float2(0, 1);
+                        wpos.xz += away * falloff * bend * 0.5 * _GrassSwayAmount;
+                        wpos.y -= falloff * bend * 0.22;
+                    }
+                }
 
                 o.pos = UnityWorldToClipPos(wpos);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
-                o.heightFade = bend;
+                o.heightFade = t;
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
@@ -185,8 +246,8 @@ Shader "WindTurbinePark/Grass"
                 fixed4 tex = tex2D(_MainTex, i.uv) * _Color;
                 clip(tex.a - _Cutoff);
 
-                float ndl = saturate(dot(float3(0, 1, 0), _WorldSpaceLightPos0.xyz)) * 0.7 + 0.3;
-                float ao = lerp(0.55, 1.0, i.heightFade);
+                float ndl = saturate(dot(float3(0, 1, 0), _WorldSpaceLightPos0.xyz)) * 0.75 + 0.25;
+                float ao = lerp(0.5, 1.05, i.heightFade);
                 fixed3 rgb = tex.rgb * (_LightColor0.rgb * ndl +
                                         ShadeSH9(float4(0, 1, 0, 1)) * _Ambient) * ao;
                 fixed4 result = fixed4(rgb, 1);

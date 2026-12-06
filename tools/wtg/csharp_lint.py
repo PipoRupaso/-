@@ -164,7 +164,18 @@ def method_bodies(code):
 
 
 def check_use_before_decl(path, code, problems):
-    """Локальная переменная метода, использованная раньше объявления (CS0841)."""
+    """Локальная переменная метода, использованная раньше объявления (CS0841).
+
+    Поля класса (объявлены вне тела метода) не считаются: к ним обращаются
+    из любого места класса, это законно.
+    """
+    lines = code.split("\n")
+    class_fields = {}
+    for no, line in enumerate(lines, 1):
+        m = DECL_RE.match(line)
+        if m and m.group(1) not in KEYWORDS:
+            class_fields.setdefault(m.group(1), no)
+
     for name, first_line, body in method_bodies(code):
         decls = {}
         for idx, line in enumerate(body):
@@ -172,6 +183,9 @@ def check_use_before_decl(path, code, problems):
             if m and m.group(1) not in KEYWORDS:
                 decls.setdefault(m.group(1), idx)
         for var, didx in decls.items():
+            field_line = class_fields.get(var)
+            if field_line is not None and field_line < first_line:
+                continue          # это поле класса, объявленное выше
             pat = re.compile(r"(?<![\w.])" + re.escape(var) + r"\b")
             for idx in range(didx):
                 if pat.search(body[idx]) and not DECL_RE.match(body[idx]):
@@ -199,7 +213,9 @@ def collect_members(files):
                 if nm in KEYWORDS or nm in ("true", "false", "name", "return",
                                             "value", "where", "select",
                                             "transform", "count", "position",
-                                            "rotation", "localPosition"):
+                                            "rotation", "localPosition",
+                                            "Direction", "Speed", "Strength",
+                                            "Vector4", "Vector2", "Vector3"):
                     continue
                 if len(nm) < 5:
                     continue
@@ -207,8 +223,43 @@ def collect_members(files):
     return members
 
 
+def class_scopes(files):
+    """Для каждого (файл, класс) — множество имён, доступных без префикса.
+
+    Учитываем вложенность: члены внешнего класса видны вложенному, а вложенный
+    класс внутри файла не требует префикса при обращении к своим членам.
+    """
+    scopes = {}
+    for path in files:
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        stack = []           # [(имя, отступ)]
+        own = {}
+        for line in code.split("\n"):
+            stripped = line.strip()
+            indent = len(line) - len(line.lstrip())
+            m = re.match(r"(?:public|internal|private|protected)?\s*(?:static\s+)?"
+                         r"(?:partial\s+)?(?:class|struct)\s+(\w+)", stripped)
+            if m:
+                while stack and stack[-1][1] >= indent:
+                    stack.pop()
+                stack.append((m.group(1), indent))
+                own.setdefault(m.group(1), set())
+                continue
+            m2 = re.match(r"(?:public|private|protected|internal|static|const|readonly|\s)+"
+                          r"[\w<>\[\],\.\s]+?\s(\w+)\s*[\(;=]", line)
+            if m2 and stack:
+                own.setdefault(stack[-1][0], set()).add(m2.group(1))
+        for cls, names in own.items():
+            visible = set(names)
+            for other, other_names in own.items():
+                visible |= other_names        # внутри файла — всё в области видимости
+            scopes[(path, cls)] = visible
+    return scopes
+
+
 def check_cross_class(files, problems):
     members = collect_members(files)
+    scopes = class_scopes(files)
     for path in files:
         raw = open(path, encoding="utf-8-sig").read()
         code = strip_code(raw)
@@ -218,8 +269,11 @@ def check_cross_class(files, problems):
                          r"(?:class|struct)\s+(\w+)", line)
             if m:
                 cls = m.group(1)
+            visible = scopes.get((path, cls), set())
             for name, owners in members.items():
                 if name in IGNORE or cls in owners or len(name) < 4:
+                    continue
+                if name in visible:
                     continue
                 if re.match(r"\s*(public|private|protected|internal|//|#|\}|\[)", line):
                     continue

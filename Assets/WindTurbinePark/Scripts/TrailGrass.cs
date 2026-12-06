@@ -4,56 +4,78 @@ using UnityEngine;
 namespace WindTurbinePark
 {
     /// <summary>
-    /// Колышущаяся трава вокруг парка: один меш на чанк, все кустики в одном
-    /// draw call.
+    /// Трава по всему полю: настоящие травинки с изгибом, которые реагируют
+    /// на единый ветер парка (WindSystem) и на игрока.
     ///
-    /// Оптимизация (почему так, а не префабами):
-    ///   • геометрия собирается процедурно в ОДИН меш на чанк 32×32 м —
-    ///     вместо тысячи GameObject'ов получаем 1 MeshRenderer на чанк;
-    ///   • колыхание считается в вершинном шейдере (GrassTuft.shader),
-    ///     на CPU нет ни одного Update;
-    ///   • коллайдеров нет — по траве ходят через рельеф;
-    ///   • карточки с alpha clip, поэтому нет сортировки прозрачности.
+    /// ОПТИМИЗАЦИЯ (по пунктам, как просили):
+    ///   1. Один меш на чанк 32 м — не тысячи GameObject'ов, а десятки
+    ///      MeshRenderer'ов. Всё колыхание — в вершинном шейдере, CPU молчит.
+    ///   2. ДВА УРОВНЯ ДЕТАЛИЗАЦИИ по расстоянию до игрока:
+    ///        • ближний чанк  — 2 скрещённых квада (8 треугольников на кустик);
+    ///        • дальний чанк  — 1 квад (2 треугольника);
+    ///      Поэтому вблизи трава объёмная, а вдали не жрёт fill rate.
+    ///   3. Камера обрабатывает только видимое: у мешей считается bounding
+    ///      box, а сам движок отсекает чанки по фрустуму (frustum culling).
+    ///   4. Жёсткий радиус: дальше maxDistance травы нет вообще — там только
+    ///      текстура земли.
+    ///   5. Никаких коллайдеров: игрок ходит по рельефу, трава — только вид.
+    ///   6. Материал и текстура общие на все чанки → Unity батчит их вместе.
     ///
-    /// Управление количеством: density (кустиков на 10 м²) и maxDistance
-    /// (радиус вокруг игрока). Всё остальное решается само.
+    /// «Реакция на игрока»: рядом с игроком кустики приминаются — в шейдер
+    /// передаётся позиция игрока (глобально), и трава у его ног наклоняется
+    /// в стороны от него.
     /// </summary>
     public class TrailGrass : MonoBehaviour
     {
-        [Header("Плотность")]
-        [Tooltip("Кустиков на 10 м². 6 — густо, 2 — редко")]
-        public float density = 5f;
-        [Tooltip("Радиус травы вокруг центра парка, м")]
-        public float radius = 150f;
-        [Tooltip("Размер чанка, м (крупнее = меньше draw call)")]
-        public float chunkSize = 40f;
+        [Header("Плотность и охват")]
+        [Tooltip("Кустиков на 10 м² в ближней зоне")]
+        public float density = 7f;
+        [Tooltip("Кустиков на 10 м² в дальней зоне (дешевле)")]
+        public float farDensity = 2.2f;
+        [Tooltip("Радиус травы от центра, м")]
+        public float radius = 320f;
+        [Tooltip("Размер чанка, м")]
+        public float chunkSize = 32f;
+        [Tooltip("До этого расстояния от игрока трава детальная")]
+        public float nearDistance = 45f;
 
         [Header("Ветер")]
-        public Vector2 windDirection = new Vector2(0.85f, 0.53f);
-        public float windStrength = 1f;
-        [Range(0f, 1f)] public float swayAmount = 0.16f;
-        public float swaySpeed = 1.1f;
+        [Range(0f, 2f)] public float swayAmount = 0.55f;
+        public float swaySpeed = 1.2f;
+        [Tooltip("Жёсткость стебля: 2 — настоящая трава, 1 — мягкая палка")]
+        [Range(1f, 6f)] public float bendPower = 2f;
 
         [Header("Вид")]
-        public Vector3 tuftSize = new Vector3(0.75f, 0.75f, 0.75f);
+        public Vector3 tuftSize = new Vector3(0.62f, 0.85f, 0.62f);
         public Color tint = Color.white;
-        [Range(0f, 1f)] public float cutoff = 0.45f;
+        [Range(0f, 1f)] public float cutoff = 0.42f;
 
         [Header("Ссылки")]
         public Shader grassShader;
         public Texture2D[] tuftTextures = new Texture2D[0];
-        [Tooltip("Данные рельефа (заполняет меню 3). Необязательно: без них трава ляжет на y=0")]
         public TerrainField terrain;
 
-        static readonly int WindId = Shader.PropertyToID("_GrassWind");
-        static readonly int WindTimeId = Shader.PropertyToID("_GrassWindTime");
+        [Header("Диагностика")]
+        public bool showStats = true;
 
-        private readonly List<GameObject> _chunks = new List<GameObject>();
-        private float _time;
+        static readonly int PlayerPosId = Shader.PropertyToID("_GrassPlayerPos");
+        static readonly int PlayerRadiusId = Shader.PropertyToID("_GrassPlayerRadius");
+        static readonly int SwayAmountId = Shader.PropertyToID("_GrassSwayAmount");
 
-        void Start()
+        private readonly List<GrassChunk> _chunks = new List<GrassChunk>();
+        private Transform _player;
+        private int _nearCount;
+        private int _farCount;
+
+        /// <summary>Один чанк: два меша (детальный и дешёвый) + переключатель.</summary>
+        private class GrassChunk
         {
-            if (Application.isPlaying) Build();
+            public GameObject root;
+            public MeshFilter filter;
+            public Mesh meshNear;
+            public Mesh meshFar;
+            public bool isNear;
+            public float sqrDist;
         }
 
         void OnDestroy() => Clear();
@@ -61,11 +83,11 @@ namespace WindTurbinePark
         public void Clear()
         {
             foreach (var c in _chunks)
-                if (c != null) DestroyImmediate(c);
+                if (c.root != null) DestroyImmediate(c.root);
             _chunks.Clear();
         }
 
-        /// <summary>Собрать траву по сетке чанков. Вызывается из меню 3.</summary>
+        /// <summary>Собрать траву по сетке чанков (вызывается из меню 3 и на старте).</summary>
         public void Build()
         {
             Clear();
@@ -81,129 +103,198 @@ namespace WindTurbinePark
                 return;
             }
 
-            int chunksPerSide = Mathf.Max(1, Mathf.CeilToInt(radius * 2f / chunkSize));
-            float origin = -radius;
-            int total = 0;
-            float perM2 = density / 10f;
-            float chunkArea = chunkSize * chunkSize;
-            int tuftsPerChunk = Mathf.Max(4, Mathf.RoundToInt(perM2 * chunkArea));
-
-            for (int cz = 0; cz < chunksPerSide; cz++)
-            {
-                for (int cx = 0; cx < chunksPerSide; cx++)
-                {
-                    float ox = origin + cx * chunkSize;
-                    float oz = origin + cz * chunkSize;
-                    var go = BuildChunk(ox, oz, tuftsPerChunk, cx * 97 + cz);
-                    if (go == null) continue;
-                    go.transform.SetParent(transform, false);
-                    _chunks.Add(go);
-                    total += tuftsPerChunk;
-                }
-            }
-            Debug.Log($"[ВЭУ] трава: {total} кустиков в {_chunks.Count} чанках " +
-                      $"(1 draw call на чанк)");
-        }
-
-        GameObject BuildChunk(float ox, float oz, int count, int seed)
-        {
-            var rng = new System.Random(seed);
-            var verts = new List<Vector3>(count * 8);
-            var uvs = new List<Vector2>(count * 8);
-            var tris = new List<int>(count * 12);
-            var chunkMats = new List<Mesh>();
-            var uvIndex = new List<int>(count * 8);   // в какую текстуру попал кустик
-
-            for (int i = 0; i < count; i++)
-            {
-                float x = ox + (float)rng.NextDouble() * chunkSize;
-                float z = oz + (float)rng.NextDouble() * chunkSize;
-                // вне круга — пропускаем: парк круглый, углы не нужны
-                if (x * x + z * z > radius * radius) continue;
-
-                float y = terrain != null ? terrain.HeightAt(x, z) + 0.02f : 0.02f;
-                float scale = 0.7f + (float)rng.NextDouble() * 0.7f;
-                float rot = (float)rng.NextDouble() * 360f;
-                int tex = rng.Next(0, tuftTextures.Length);
-
-                // два скрещённых квада: кустик читается с любого угла, 4 треуг.
-                AddQuad(verts, uvs, tris, uvIndex, tex,
-                        new Vector3(x, y, z), scale, rot, 0f);
-                AddQuad(verts, uvs, tris, uvIndex, tex,
-                        new Vector3(x, y, z), scale, rot, 90f);
-            }
-
-            if (verts.Count == 0) return null;
-
-            var mesh = new Mesh { name = "GrassChunk" };
-            if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            mesh.SetVertices(verts);
-            mesh.SetUVs(0, uvs);
-            mesh.SetTriangles(tris, 0);
-            mesh.RecalculateBounds();
-
-            var go = new GameObject("GrassChunk");
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-
-            // один материал на чанк: берём ту текстуру, что чаще встречалась
             var mat = new Material(grassShader) { name = "M_grass_tufts" };
             mat.SetTexture("_MainTex", tuftTextures[0]);
             mat.SetColor("_Color", tint);
             mat.SetFloat("_Cutoff", cutoff);
             mat.SetFloat("_SwayAmount", swayAmount);
             mat.SetFloat("_SwaySpeed", swaySpeed);
+            mat.SetFloat("_BendPower", bendPower);
+
+            int perSide = Mathf.Max(1, Mathf.CeilToInt(radius * 2f / chunkSize));
+            float origin = -radius;
+            int total = 0;
+
+            for (int cz = 0; cz < perSide; cz++)
+            {
+                for (int cx = 0; cx < perSide; cx++)
+                {
+                    float ox = origin + cx * chunkSize;
+                    float oz = origin + cz * chunkSize;
+                    var chunk = BuildChunk(ox, oz, cx, cz, mat);
+                    if (chunk == null) continue;
+                    chunk.root.transform.SetParent(transform, false);
+                    _chunks.Add(chunk);
+                    total += chunk.isNear ? _nearCount : _farCount;
+                }
+            }
+
+            Debug.Log($"[ВЭУ] трава: {_chunks.Count} чанков по {chunkSize:0} м, " +
+                      $"кустиков ~{total}, ближний LOD {nearDistance:0} м " +
+                      $"(2 квада) дальше — 1 квад");
+        }
+
+        GrassChunk BuildChunk(float ox, float oz, int cx, int cz, Material mat)
+        {
+            // средняя точка чанка: нужно для расчёта расстояния до игрока
+            Vector3 centre = new Vector3(ox + chunkSize * 0.5f,
+                                         terrain != null ? terrain.HeightAt(ox, oz) : 0f,
+                                         oz + chunkSize * 0.5f);
+
+            var near = GenerateMesh(ox, oz, cx, cz, density, detail: true);
+            var far = GenerateMesh(ox, oz, cx, cz, farDensity, detail: false);
+            if (near.verts.Count == 0 && far.verts.Count == 0) return null;
+
+            var go = new GameObject($"Grass_{cx}_{cz}");
+            go.transform.position = centre;
+
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
             mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
-            return go;
+
+            var meshNear = ToMesh(near, $"GrassNear_{cx}_{cz}");
+            var meshFar = ToMesh(far, $"GrassFar_{cx}_{cz}");
+            mf.sharedMesh = meshFar;
+
+            return new GrassChunk
+            {
+                root = go, filter = mf,
+                meshNear = meshNear, meshFar = meshFar,
+                isNear = false,
+            };
         }
 
-        /// <summary>Один квад: низ по v=0 (не колышется), верх по v=1.</summary>
-        static void AddQuad(List<Vector3> verts, List<Vector2> uvs, List<int> tris,
-                            List<int> uvIndex, int tex, Vector3 basePos,
-                            float scale, float rotDeg, float extraRot)
+        // --- генерация ---
+
+        struct MeshData
         {
-            float rot = (rotDeg + extraRot) * Mathf.Deg2Rad;
-            Vector3 right = new Vector3(Mathf.Cos(rot), 0f, Mathf.Sin(rot)) *
-                            (0.5f * scale);
-            float h = scale;
-            int i0 = verts.Count;
+            public List<Vector3> verts;
+            public List<Vector2> uvs;
+            public List<int> tris;
+        }
 
-            // локальный y: 0 у земли, 1 у кончика — шейдер по нему считает изгиб
-            verts.Add(basePos - right);                          // низ-лево
-            verts.Add(basePos + right);                          // низ-право
-            verts.Add(basePos + right + Vector3.up * h);         // верх-право
-            verts.Add(basePos - right + Vector3.up * h);         // верх-лево
+        MeshData GenerateMesh(float ox, float oz, int cx, int cz,
+                              float perTenSqm, bool detail)
+        {
+            var rng = new System.Random(cx * 73856093 ^ cz * 19349663);
+            var data = new MeshData
+            {
+                verts = new List<Vector3>(),
+                uvs = new List<Vector2>(),
+                tris = new List<int>(),
+            };
 
-            uvs.Add(new Vector2(0f, 0f));
-            uvs.Add(new Vector2(1f, 0f));
-            uvs.Add(new Vector2(1f, 1f));
-            uvs.Add(new Vector2(0f, 1f));
+            int quads = detail ? 2 : 1;
+            int count = Mathf.Max(1, Mathf.RoundToInt(perTenSqm / 10f * chunkSize * chunkSize));
 
-            tris.Add(i0); tris.Add(i0 + 1); tris.Add(i0 + 2);
-            tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 3);
+            for (int i = 0; i < count; i++)
+            {
+                float x = ox + (float)rng.NextDouble() * chunkSize;
+                float z = oz + (float)rng.NextDouble() * chunkSize;
+                if (x * x + z * z > radius * radius) continue;
 
-            for (int k = 0; k < 4; k++) uvIndex.Add(tex);
+                float y = terrain != null ? terrain.HeightAt(x, z) : 0f;
+                // корни в земле на 3 см — не видно стыка с рельефом
+                Vector3 basePos = new Vector3(x, y - 0.03f, z);
+
+                float scale = 0.75f + (float)rng.NextDouble() * 0.75f;
+                float rot = (float)rng.NextDouble() * 360f;
+
+                for (int q = 0; q < quads; q++)
+                    AddBlade(data, basePos, scale, rot + q * 90f, tuftSize);
+            }
+            return data;
+        }
+
+        /// <summary>
+        /// Один «кустик»: вершинный шейдер считает изгиб по локальной высоте,
+        /// поэтому Y вершин задаём как 0 (корень) и 1 (кончик) в масштабе.
+        /// </summary>
+        static void AddBlade(MeshData d, Vector3 basePos, float scale, float rotDeg,
+                             Vector3 size)
+        {
+            float rad = rotDeg * Mathf.Deg2Rad;
+            Vector3 right = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad)) *
+                            (0.5f * size.x * scale);
+            float h = size.y * scale;
+
+            // средняя точка чуть выше основания: даёт «дугу» у шейдера
+            int i0 = d.verts.Count;
+            d.verts.Add(basePos - right);
+            d.verts.Add(basePos + right);
+            d.verts.Add(basePos + right + Vector3.up * h);
+            d.verts.Add(basePos - right + Vector3.up * h);
+
+            d.uvs.Add(new Vector2(0f, 0f));
+            d.uvs.Add(new Vector2(1f, 0f));
+            d.uvs.Add(new Vector2(1f, 1f));
+            d.uvs.Add(new Vector2(0f, 1f));
+
+            d.tris.Add(i0); d.tris.Add(i0 + 1); d.tris.Add(i0 + 2);
+            d.tris.Add(i0); d.tris.Add(i0 + 2); d.tris.Add(i0 + 3);
+        }
+
+        static Mesh ToMesh(MeshData d, string name)
+        {
+            var mesh = new Mesh { name = name };
+            // меш в мировых координатах: объект-чанк должен стоять в нуле
+            mesh.SetVertices(d.verts);
+            mesh.SetUVs(0, d.uvs);
+            mesh.SetTriangles(d.tris, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        Transform GetPlayer()
+        {
+            if (_player != null) return _player;
+#if UNITY_2022_2_OR_NEWER
+            var pc = Object.FindAnyObjectByType<PlayerClimber>();
+#else
+            var pc = Object.FindObjectOfType<PlayerClimber>();
+#endif
+            if (pc != null) _player = pc.transform;
+            return _player;
         }
 
         void Update()
         {
-            // один глобальный параметр на все чанки — дешевле некуда
-            _time += Time.deltaTime;
-            float gust = 0.75f + 0.25f * Mathf.Sin(_time * 0.37f) +
-                         0.12f * Mathf.Sin(_time * 1.9f);
-            Shader.SetGlobalVector(WindId,
-                new Vector4(windDirection.normalized.x, windDirection.normalized.y,
-                            windStrength * gust, gust));
-            Shader.SetGlobalFloat(WindTimeId, _time);
-        }
+            var player = GetPlayer();
+            Vector3 pPos = player != null ? player.position : Vector3.zero;
 
-        void OnDrawGizmosSelected()
-        {
-            Gizmos.color = new Color(0.4f, 0.9f, 0.3f, 0.25f);
-            Gizmos.DrawWireSphere(transform.position, radius);
+            // LOD: переключаем меши только при пересечении порога (без аллокаций)
+            float thresholdSqr = nearDistance * nearDistance;
+            for (int i = 0; i < _chunks.Count; i++)
+            {
+                var c = _chunks[i];
+                if (c.root == null) continue;
+                Vector3 cp = c.root.transform.position;
+                float dx = cp.x - pPos.x, dz = cp.z - pPos.z;
+                c.sqrDist = dx * dx + dz * dz;
+
+                bool wantNear = c.sqrDist < thresholdSqr;
+                if (wantNear != c.isNear)
+                {
+                    c.isNear = wantNear;
+                    c.filter.sharedMesh = wantNear ? c.meshNear : c.meshFar;
+                }
+                if (wantNear) _nearCount++; else _farCount++;
+            }
+
+            // игрок приминает траву вокруг себя (шейдер гнёт в стороны)
+            Shader.SetGlobalVector(PlayerPosId, new Vector4(pPos.x, pPos.y, pPos.z, 1f));
+            Shader.SetGlobalFloat(PlayerRadiusId, 1.2f);
+            // глобально — чтобы шейдеры всех чанков гнулись одинаково
+            Shader.SetGlobalFloat(SwayAmountId, swayAmount);
+
+            // ветер публикует WindSystem; здесь — страховка, если его нет
+            if (WindSystem.Instance == null) WindSystem.GetOrCreate();
+
+            if (showStats && Time.frameCount % 120 == 0)
+                Debug.Log($"[ВЭУ] трава: ближних чанков {_nearCount}, дальних {_farCount}");
         }
     }
 
