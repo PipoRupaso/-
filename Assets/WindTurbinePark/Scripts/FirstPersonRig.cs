@@ -66,6 +66,10 @@ namespace WindTurbinePark
                 player.view.farClipPlane = 8000f;   // карта 6.4 км + купол неба
                 RetroPost.Ensure(player.view);
             }
+
+            // Камера могла уже существовать в сцене (или её создали до нас) —
+            // отдельно следим, чтобы фильтр был на ней и в этом случае.
+            RetroPost.AttachToAllCameras();
         }
     }
 }

@@ -719,6 +719,9 @@ def check_shaders(problems):
                 declared |= set(re.findall(r"TEXTURE2D\s*\(\s*(\w+)\s*\)", block))
                 declared |= set(re.findall(r"SAMPLER\s*\(\s*(\w+)\s*\)", block))
                 declared |= set(re.findall(r"sampler2D\s+(\w+)\s*[;,]", block))
+                # GPU-инстансинг: StructuredBuffer<float4> _GrassMatrix;
+                declared |= set(re.findall(
+                    r"StructuredBuffer\s*<[^>]*>\s*([_A-Za-z]\w*)\s*;", block))
                 declared |= set(re.findall(r"#define\s+(\w+)", block))
                 # имена из #pragma multi_compile — это ключевые слова вариантов
                 for mc in re.findall(r"#pragma\s+(?:multi_compile|shader_feature)\w*\s+([^\n]+)", block):

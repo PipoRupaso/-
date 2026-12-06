@@ -21,6 +21,7 @@ namespace WindTurbinePark
         public bool showFps = true;
 
         PlayerClimber _player;
+        GrassInstancer _grass;
         GUIStyle _prompt, _small;
         float _fpsAcc;
         int _fpsN;
@@ -92,13 +93,16 @@ namespace WindTurbinePark
             if (showControls)
             {
                 string help = "WASD — идти · Shift — бежать · ПКМ/ЛКМ — мышь · " +
-                              "E — лестница · F4 — ретро-фильтр · Esc — курсор";
+                              "E — лестница · Esc — курсор";
                 GUI.Label(new Rect(14f, Screen.height - 30f, 900f, 24f), help, _small);
             }
             if (showFps)
             {
-                GUI.Label(new Rect(Screen.width - 90f, 10f, 80f, 24f),
-                          $"{_fps:0} fps", _small);
+                // FPS и сколько кустиков травы реально в кадре (после куллинга)
+                var grass = _grass != null ? _grass : (_grass = ParkFind.First<GrassInstancer>());
+                string extra = grass != null ? $" · трава {grass.Stats}" : "";
+                GUI.Label(new Rect(Screen.width - 230f, 10f, 220f, 24f),
+                          $"{_fps:0} fps{extra}", _small);
             }
         }
 

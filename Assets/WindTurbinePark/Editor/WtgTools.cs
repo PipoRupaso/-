@@ -629,6 +629,13 @@ namespace WindTurbinePark.EditorTools
                 go.AddComponent<FirstPersonRig>();
 
             ParkHud.Ensure();
+
+            // ретро-фильтр всегда включён — вешаем его на камеру уже в редакторе,
+            // чтобы эффект был виден сразу и в Game, и в Play
+            var cam = go.GetComponentInChildren<Camera>(true);
+            if (cam != null) RetroPost.Ensure(cam);
+            RetroPost.AttachToAllCameras();
+
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
                 UnityEngine.SceneManagement.SceneManager.GetActiveScene());
         }
@@ -699,7 +706,7 @@ namespace WindTurbinePark.EditorTools
         [MenuItem("Tools/ВЭУ/5б. Пересобрать траву вокруг игрока")]
         public static void RebuildGrass()
         {
-            var grassObj = ParkFind.First<TrailGrass>();
+            var grassObj = ParkFind.First<GrassInstancer>();
             if (grassObj == null)
             {
                 Debug.LogWarning("[ВЭУ] в сцене нет объекта Grass — прогоните пункт 3 или 6");
@@ -708,6 +715,7 @@ namespace WindTurbinePark.EditorTools
             var field = WtgField.Load();
             if (field != null) FillGrass(grassObj, field);
             grassObj.Build();
+            grassObj.RebuildAroundPlayer();
             var player = ParkFind.First<PlayerClimber>();
             Debug.Log(player != null
                 ? $"[ВЭУ] трава пересобрана вокруг игрока {player.transform.position} "
@@ -725,7 +733,7 @@ namespace WindTurbinePark.EditorTools
         /// поэтому тысяч кустиков не превращаются в тысячи объектов.
         /// </summary>
         /// <summary>Передать траве рельеф и выровненные площадки под ВЭУ.</summary>
-        static void FillGrass(TrailGrass grass, WtgField field)
+        static void FillGrass(GrassInstancer grass, WtgField field)
         {
             if (grass == null || field == null) return;
             // рантайм-структура: редакторный WtgField недоступен Assembly-CSharp
@@ -751,29 +759,29 @@ namespace WindTurbinePark.EditorTools
         static void AddGrass(WtgField field)
         {
             var grassGo = new GameObject("Grass");
-            var grass = grassGo.AddComponent<TrailGrass>();
+            var grass = grassGo.AddComponent<GrassInstancer>();
             FillGrass(grass, field);
-            // ОДИН меш на всю видимую траву: 5 ближних ячеек + кольцо дальних.
-            // Плотность считается только вокруг игрока, а не по всей карте.
-            grass.density = 26f;      // рядом с игроком, травинок/м²
-            grass.farDensity = 7f;    // во внешнем кольце
-            // трава в 2.5 раза ниже прошлой (2.48 -> 1.05 м), по колено
-            grass.bladeSize = new Vector3(0.34f, 1.05f, 0.34f);
-            grass.nearDistance = 30f;   // детальная зона
-            grass.viewDistance = 85f;   // дальше травы нет вообще
-            grass.chunkSize = 28f;
-            grass.bendPower = 2f;
-            grass.swayAmount = 0.42f;
-            grass.animRate = 12f;       // 12 обновлений в секунду хватает
-            grass.animSteps = 3;
+
+            // GPU-инстансинг: один вызов отрисовки на всё поле, кустики живут
+            // в буфере видеокарты. Плотность — только вокруг игрока,
+            // за кадром ничего не считается (фрустум-куллинг в C#).
+            grass.density = 12f;        // травинок/м² в ближнем кольце
+            grass.farDensity = 3f;      // во внешнем кольце
+            grass.nearDistance = 26f;
+            grass.viewDistance = 75f;
+            grass.cellSize = 12f;
+            grass.maxInstances = 140000;
+            grass.bladeSize = new Vector3(0.34f, 1.05f, 0.34f);  // по колено
+            grass.sway = 0.18f;
             grass.grassShader = Shader.Find("WindTurbinePark/Grass");
-            grass.tuftTextures = LoadTufts();
-            if (grass.tuftTextures.Length == 0)
+            grass.bladeTextures = LoadTufts();
+            if (grass.bladeTextures.Length == 0)
             {
                 Debug.LogWarning("[ВЭУ] текстуры травы не найдены — трава не собрана");
                 Object.DestroyImmediate(grassGo);
                 return;
             }
+            grass.player = ParkFind.First<PlayerClimber>()?.transform;
             // в редакторе строим сразу, чтобы трава была видна без Play
             grass.Build();
         }
@@ -837,7 +845,7 @@ namespace WindTurbinePark.EditorTools
             sb.AppendLine($"[ВЭУ] путь проекта: {Directory.GetParent(Application.dataPath)?.FullName}");
 
             string[] must = {
-                "Scripts/TrailGrass.cs", "Scripts/WindSystem.cs",
+                "Scripts/GrassInstancer.cs", "Scripts/WindSystem.cs",
                 "Scripts/WindTurbineController.cs", "Scripts/DoorController.cs",
                 "Scripts/PlayerClimber.cs", "Scripts/ParkInput.cs",
                 "Scripts/TurbineParkSpawner.cs", "Scripts/ParkSky.cs",
@@ -869,10 +877,20 @@ namespace WindTurbinePark.EditorTools
 
             int machines = ParkFind.All<WindTurbineController>().Length;
             int winds = ParkFind.All<WindSystem>().Length;
-            int grass = ParkFind.All<TrailGrass>().Length;
+            int grass = ParkFind.All<GrassInstancer>().Length;
             int players = ParkFind.All<PlayerClimber>().Length;
             int skys = ParkFind.All<ParkSky>().Length;
             int days = ParkFind.All<DaylightCycle>().Length;
+            // старая трава (TrailGrass удалён из проекта) — объект-пустышка
+            int legacyGrass = 0;
+            foreach (var root in UnityEngine.SceneManagement.SceneManager
+                         .GetActiveScene().GetRootGameObjects())
+                foreach (var mb in root.GetComponentsInChildren<MonoBehaviour>(true))
+                    if (mb != null && mb.GetType().Name == "TrailGrass") legacyGrass++;
+            if (legacyGrass > 0)
+                sb.AppendLine($"[ВЭУ] ВНИМАНИЕ: {legacyGrass} объект(ов) со старой травой — " +
+                              "прогоните пункт 6 или 5б, трава пересоберётся на GPU");
+
             sb.AppendLine($"[ВЭУ] в сцене: машин {machines}, WindSystem {winds}, " +
                           $"трава {grass}, игрок {players}");
             sb.AppendLine($"[ВЭУ] небо (ParkSky) {skys}, время суток (DaylightCycle) {days}");

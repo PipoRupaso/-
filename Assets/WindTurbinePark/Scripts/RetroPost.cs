@@ -24,7 +24,12 @@ namespace WindTurbinePark
     [DisallowMultipleComponent]
     public class RetroPost : MonoBehaviour
     {
-        [Tooltip("Выключить целиком: камера рисует как есть, без виньетки и зерна")]
+        /// <summary>
+        /// Аварийный обход. По умолчанию FALSE и трогать не нужно:
+        /// фильтр должен быть включён всегда. Оставлено на случай, если на
+        /// конкретной машине пост-обработка рисует пустой кадр.
+        /// </summary>
+        [Tooltip("Аварийно выключить фильтр (по умолчанию выключено = фильтр работает)")]
         public bool bypass = false;
 
         [Header("Сила эффекта")]
@@ -36,7 +41,10 @@ namespace WindTurbinePark
         [Range(0f, 1f)] public float desaturate = 0.14f;
 
         [Header("Поведение")]
-        [Tooltip("Клавиша включения/выключения фильтра")]
+        [Tooltip("Разрешить выключение фильтра клавишей F4. По умолчанию НЕТ: " +
+                 "фильтр включён всегда")]
+        public bool allowToggle = false;
+        [Tooltip("Клавиша переключения (работает только если allowToggle включён)")]
         public KeyCode toggleKey = KeyCode.F4;
         [Tooltip("Фильтр включён на старте")]
         public bool startEnabled = true;
@@ -110,9 +118,15 @@ namespace WindTurbinePark
             rt.offsetMax = Vector2.zero;
         }
 
+        void OnEnable()
+        {
+            // восстановление после перезагрузки сцены: фильтр снова включён
+            if (!allowToggle) _on = true;
+        }
+
         void Update()
         {
-            if (ParkInput.Down(toggleKey))
+            if (allowToggle && ParkInput.Down(toggleKey))
             {
                 _on = !_on;
                 Debug.Log($"[ВЭУ] ретро-фильтр: {(_on ? "включён" : "выключен")}");
@@ -195,6 +209,20 @@ namespace WindTurbinePark
             {
                 if (Application.isPlaying) Destroy(_canvas.gameObject);
                 else DestroyImmediate(_canvas.gameObject);
+            }
+        }
+
+        /// <summary>
+        /// Повесить фильтр на все активные камеры сцены.
+        /// Нужно потому, что камера игрока может быть создана раньше нас, и
+        /// тогда Ensure(cam) из FirstPersonRig до неё не доходит.
+        /// </summary>
+        public static void AttachToAllCameras()
+        {
+            foreach (var cam in ParkFind.All<Camera>())
+            {
+                if (cam == null || !cam.isActiveAndEnabled) continue;
+                Ensure(cam);
             }
         }
 
