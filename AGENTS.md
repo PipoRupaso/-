@@ -404,6 +404,17 @@ git commit -m "краткое описание изменения"
 git push origin <текущая ветка>          # НЕ переключать ветки
 ```
 
+Репозиторий публичный: https://github.com/PipoRupaso/- (ветка по умолчанию `main`).
+Клонировать целиком, со всеми текстурами, моделями и генератором:
+
+```bash
+git clone https://github.com/PipoRupaso/-.git
+```
+
+Готовый архив также лежит в репозитории:
+`https://github.com/PipoRupaso/-/blob/main/docs/WTG-WindTurbinePark-Unity.zip`
+и дублируется релизом `v1.0-nw3`.
+
 Архив `docs/WTG-WindTurbinePark-Unity.zip` (~4,5 МБ) — это то, что отдаётся
 пользователю. Ссылка для скачивания:
 
