@@ -1,25 +1,32 @@
 // Ретро-фильтр «как на старом телевизоре»: по краям кадра картинка мылится
 // и уходит в тень (виньетка), поверх — мелкое зерно, чуть сдвинутые каналы.
 //
-// Работает БЕЗ пакетов постобработки (URP Volume / Post Processing Stack):
-// CameraFilter.cs рисует полноэкранный треугольник этим материалом поверх
-// камеры. Ничего в проекте настраивать не нужно.
+// Шейдер используется ДВУМЯ путями:
+//   • URP  — RetroPost.cs делает Canvas в режиме Screen Space Overlay и рисует
+//            этот шейдер RawImage'ем поверх кадра (OnRenderImage в URP не
+//            вызывается вообще, поэтому старый вариант не работал);
+//   • Built-in — тот же RetroPost.cs дополнительно реализует OnRenderImage,
+//            и шейдер кладётся на камеру через Graphics.Blit.
+// Оба пути используют одни и те же свойства, поэтому ползунки общие.
 Shader "WindTurbinePark/RetroPost"
 {
     Properties
     {
-        _MainTex ("Кадр", 2D) = "white" {}
+        [PerRendererData] _MainTex ("Кадр", 2D) = "white" {}
         _Vignette ("Виньетка", Range(0,1)) = 0.55
         _Blur ("Размытие по краям", Range(0,1)) = 0.55
         _Grain ("Зерно", Range(0,1)) = 0.09
         _Aberration ("Сдвиг каналов", Range(0,0.01)) = 0.0022
         _Scanline ("Полосы развёртки", Range(0,1)) = 0.10
         _Desat ("Выцветание", Range(0,1)) = 0.14
+        _Tiling ("Растянуть текстуру по экрану (1 — да)", Float) = 1
     }
 
     SubShader
     {
+        Tags { "Queue"="Overlay" "RenderType"="Opaque" }
         Cull Off ZWrite Off ZTest Always
+        Blend Off
 
         Pass
         {
@@ -36,6 +43,7 @@ Shader "WindTurbinePark/RetroPost"
             float _Aberration;
             float _Scanline;
             float _Desat;
+            float _Tiling;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -84,7 +92,7 @@ Shader "WindTurbinePark/RetroPost"
 
                 // --- полосы развёртки и зерно
                 float scan = 1.0 - _Scanline * 0.5
-                           * (0.5 + 0.5 * sin(uv.y * _MainTex_TexelSize.w * 1.6));
+                           * (0.5 + 0.5 * sin(uv.y * _ScreenParams.y * 1.6));
                 col.rgb *= scan;
                 float n = hash(uv * _ScreenParams.xy + _Time.y * 57.0) - 0.5;
                 col.rgb += n * _Grain;

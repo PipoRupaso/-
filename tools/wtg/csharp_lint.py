@@ -610,6 +610,37 @@ def check_keyword_fields(files, problems):
                     f"строка {no}: поле «{m.group(1)}» — ключевое слово C#"))
 
 
+def check_duplicate_attributes(files, problems):
+    """CS0579: два одинаковых атрибута подряд на одном объявлении.
+
+    Так реально случилось: при переписывании TrailGrass.cs осталось два
+    `[ExecuteAlways]` подряд, и Unity отказалась компилировать ВЕСЬ проект —
+    исчезло меню Tools, а выглядело это как «ничего не установилось».
+    Ошибка стоит одного взгляда, но ищется глазами плохо.
+    """
+    for path in files:
+        lines = open(path, encoding="utf-8-sig").read().split("\n")
+        prev = None
+        for no, line in enumerate(lines, 1):
+            t = line.strip()
+            if not t.startswith("["):
+                if t and not t.startswith("//"):
+                    prev = None
+                continue
+            if t == prev:
+                problems.append((path, f"строка {no}: атрибут {t} повторён "
+                                       f"подряд — это CS0579 (дубликат)"))
+            prev = t
+
+        # ещё один способ наступить: [MenuItem("A/B")] с одинаковым путём
+        menus = re.findall(r'\[MenuItem\("([^"]+)"', open(
+            path, encoding="utf-8-sig").read())
+        for name in set(menus):
+            if menus.count(name) > 1:
+                problems.append((path, f"пункт меню «{name}» объявлен "
+                                       f"{menus.count(name)} раза"))
+
+
 def check_shaders(problems):
     """Каждая переменная ветки .shader должна быть объявлена в ЭТОЙ же ветке.
 
@@ -680,6 +711,7 @@ def main():
         check_use_before_decl(path, code, problems)
     check_cross_class(files, problems)
     check_keyword_fields(files, problems)
+    check_duplicate_attributes(files, problems)
     check_runtime_uses_editor_types(files, problems)
     check_all_member_access(files, problems)
     check_shaders(problems)

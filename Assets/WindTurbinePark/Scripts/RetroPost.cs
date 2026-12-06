@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace WindTurbinePark
 {
@@ -6,25 +7,24 @@ namespace WindTurbinePark
     /// Ретро-фильтр поверх кадра: виньетка, «мыло» по краям, зерно, полосы
     /// развёртки и лёгкий сдвиг каналов.
     ///
-    /// Зачем свой компонент, а не Volume/Post Processing Stack: у новичка в
-    /// проекте этих пакетов нет, и любая попытка их использовать заканчивалась
-    /// «розовым экраном» и ошибками. Здесь всё на встроенном механизме
-    /// OnRenderImage: он работает и в Built-in, и в URP (в URP — если включён
-    /// пост-процессинг камеры; если нет — просто не будет эффекта).
+    /// ПОЧЕМУ ТАК. В URP (а твой проект — URP Empty) метод OnRenderImage НЕ
+    /// ВЫЗЫВАЕТСЯ вообще: в Scriptable Render Pipeline его нет. Именно поэтому
+    /// прошлая версия «просто не давала эффекта». Сейчас работают два пути, и
+    /// компонент сам выбирает нужный:
     ///
-    /// Управление: инспектор (ползунки силы эффекта) или клавиша F4 в игре —
-    /// включить/выключить фильтр.
+    ///   • URP — создаётся Canvas (Screen Space Overlay) и RawImage на весь
+    ///     экран; камера рендерит в RenderTexture, а RawImage показывает её
+    ///     через наш шейдер. Это штатный способ, без пакетов постобработки и
+    ///     без правки URP Asset.
+    ///   • Built-in — классический OnRenderImage + Graphics.Blit.
+    ///
+    /// Управление: инспектор (ползунки силы эффекта) или клавиша F4 в игре.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     [DisallowMultipleComponent]
     public class RetroPost : MonoBehaviour
     {
-        /// <summary>
-        /// Отключить пост-обработку одним щелчком: OnRenderImage станет
-        /// прозрачным проходом. Удобно, если на слабой видеокарте в URP
-        /// рамка оказывается пустой — тогда игра просто идёт без фильтра.
-        /// </summary>
-        [Tooltip("Выключить: камера рисует как есть, без виньетки и зерна")]
+        [Tooltip("Выключить целиком: камера рисует как есть, без виньетки и зерна")]
         public bool bypass = false;
 
         [Header("Сила эффекта")]
@@ -41,13 +41,24 @@ namespace WindTurbinePark
         [Tooltip("Фильтр включён на старте")]
         public bool startEnabled = true;
 
+        const string ShaderName = "WindTurbinePark/RetroPost";
+
         Material _mat;
         bool _on;
 
+        // путь для URP
+        Camera _cam;
+        RenderTexture _rt;
+        Canvas _canvas;
+        RawImage _image;
+        bool _urp;
+        int _lastW, _lastH;
+
         void Awake()
         {
+            _cam = GetComponent<Camera>();
             _on = startEnabled;
-            var sh = Shader.Find("WindTurbinePark/RetroPost");
+            var sh = Shader.Find(ShaderName);
             if (sh == null || !sh.isSupported)
             {
                 Debug.LogWarning("[ВЭУ] шейдер ретро-фильтра не найден — " +
@@ -56,6 +67,49 @@ namespace WindTurbinePark
                 return;
             }
             _mat = new Material(sh) { name = "M_retro_post", hideFlags = HideFlags.DontSave };
+            _mat.SetFloat("_Tiling", 1f);
+
+            // URP определяем по типу камеры в графе кадра: если активен
+            // UniversalAdditionalCameraData — это URP.
+            _urp = FindUrpType() != null;
+            if (_urp) BuildOverlay();
+        }
+
+        /// <summary>
+        /// Ищем тип UniversalAdditionalCameraData по имени, без жёсткой ссылки
+        /// на пакет URP: так проект собирается и в Built-in, где типа нет.
+        /// </summary>
+        static System.Type FindUrpType()
+        {
+            foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var t = asm.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData");
+                if (t != null) return t;
+            }
+            return null;
+        }
+
+        void BuildOverlay()
+        {
+            var go = new GameObject("RetroOverlay",
+                                    typeof(Canvas), typeof(UnityEngine.UI.RawImage));
+            go.transform.SetParent(transform, false);
+            go.layer = 5;                       // UI
+
+            _canvas = go.GetComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = 32000;       // выше любого нашего HUD
+            _canvas.vertexColorAlwaysGammaSpace = false;
+
+            _image = go.GetComponent<RawImage>();
+            _image.material = _mat;
+            _image.raycastTarget = false;
+
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
         }
 
         void Update()
@@ -65,27 +119,85 @@ namespace WindTurbinePark
                 _on = !_on;
                 Debug.Log($"[ВЭУ] ретро-фильтр: {(_on ? "включён" : "выключен")}");
             }
+            if (_urp) UpdateTarget();
+            PushParams();
         }
 
-        void OnDisable()
+        void PushParams()
         {
-            if (_mat != null) DestroyImmediate(_mat);
-        }
-
-        void OnRenderImage(RenderTexture src, RenderTexture dst)
-        {
-            if (_mat == null || !_on || bypass)
-            {
-                Graphics.Blit(src, dst);
-                return;
-            }
+            if (_mat == null) return;
             _mat.SetFloat("_Vignette", vignette);
             _mat.SetFloat("_Blur", edgeBlur);
             _mat.SetFloat("_Grain", grain);
             _mat.SetFloat("_Aberration", aberration);
             _mat.SetFloat("_Scanline", scanlines);
             _mat.SetFloat("_Desat", desaturate);
+        }
+
+        /// <summary>URP: камера рисует в RenderTexture, RawImage показывает её.</summary>
+        void UpdateTarget()
+        {
+            if (_cam == null || _image == null) return;
+
+            bool active = _on && !bypass;
+            _image.enabled = active;
+            _cam.targetTexture = active ? EnsureRT() : null;
+
+            if (active && _rt != null) _image.texture = _rt;
+        }
+
+        RenderTexture EnsureRT()
+        {
+            int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
+            if (_rt != null && _lastW == w && _lastH == h) return _rt;
+
+            ReleaseRT();
+            var fmt = _cam.allowHDR ? RenderTextureFormat.DefaultHDR : RenderTextureFormat.Default;
+            _rt = new RenderTexture(w, h, 24, fmt) { name = "RetroFrame" };
+            _rt.Create();
+            _lastW = w; _lastH = h;
+            return _rt;
+        }
+
+        void ReleaseRT()
+        {
+            if (_rt == null) return;
+            _rt.Release();
+            if (Application.isPlaying) Destroy(_rt); else DestroyImmediate(_rt);
+            _rt = null;
+        }
+
+        // --- путь Built-in -------------------------------------------------
+        void OnRenderImage(RenderTexture src, RenderTexture dst)
+        {
+            if (_urp || _mat == null || !_on || bypass)
+            {
+                Graphics.Blit(src, dst);
+                return;
+            }
+            PushParams();
             Graphics.Blit(src, dst, _mat);
+        }
+
+        void OnDisable()
+        {
+            if (_cam != null) _cam.targetTexture = null;
+            if (_canvas != null) _canvas.enabled = false;
+        }
+
+        void OnDestroy()
+        {
+            if (_cam != null) _cam.targetTexture = null;
+            ReleaseRT();
+            if (_mat != null)
+            {
+                if (Application.isPlaying) Destroy(_mat); else DestroyImmediate(_mat);
+            }
+            if (_canvas != null)
+            {
+                if (Application.isPlaying) Destroy(_canvas.gameObject);
+                else DestroyImmediate(_canvas.gameObject);
+            }
         }
 
         /// <summary>Повесить фильтр на камеру, если его там ещё нет.</summary>
