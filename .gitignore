@@ -1,0 +1,21 @@
+# Unity
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]serSettings/
+*.csproj
+*.sln
+*.unityproj
+*.pidb
+*.booproj
+*.userprefs
+
+# генератор и превью
+__pycache__/
+*.pyc
+web/node_modules/
+web/.cache/
+.DS_Store

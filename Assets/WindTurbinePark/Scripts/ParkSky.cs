@@ -1,0 +1,249 @@
+using UnityEngine;
+
+namespace WindTurbinePark
+{
+    /// <summary>
+    /// Небо и облака. Работает БЕЗ внешних пакетов и без смены пайплайна:
+    /// рисует купол неба мешем и «прокручивает» по нему сгенерированную
+    /// процедурную текстуру облаков.
+    ///
+    /// Почему так, а не Skybox-материал: у проекта нет картинки неба, а
+    /// генерировать 6 граней куба на лету дорого. Купол из ~600 треугольников
+    /// даёт тот же вид, но полностью управляется из кода: цвет неба, закат,
+    /// ночь и скорость ветра облаков меняются из DaylightCycle.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public class ParkSky : MonoBehaviour
+    {
+        [Header("Облака")]
+        [Tooltip("Плотность облаков: 0 — чистое небо, 1 — сплошная пелена")]
+        [Range(0f, 1f)] public float coverage = 0.45f;
+        [Tooltip("Масштаб облаков: меньше — крупнее клочья, больше — мельче и плотнее")]
+        [Range(0.02f, 0.5f)] public float cloudScale = 0.075f;
+        [Tooltip("Скорость движения облаков (относительно ветра)")]
+        public float cloudSpeed = 1f;
+        [Tooltip("Размер купола, м (должен быть больше карты)")]
+        public float radius = 9000f;
+        [Tooltip("Куда смотрит купол (в градусах): 0 — ровно над -Z")]
+        [Range(0f, 360f)] public float yaw = 0f;
+
+        [Header("Сменная погода")]
+        [Tooltip("Погода меняется сама: ясно → облака → пасмурно → снова ясно")]
+        public bool changeWeather = true;
+        [Tooltip("Минимальная и максимальная плотность за цикл")]
+        [Range(0f, 1f)] public float weatherMin = 0.12f;
+        [Range(0f, 1f)] public float weatherMax = 0.86f;
+        [Tooltip("Период смены погоды, секунды (60 = минута на полный цикл)")]
+        public float weatherPeriod = 180f;
+
+        [Header("Цвета (обновляет DaylightCycle)")]
+        public Color zenith = new Color(0.20f, 0.42f, 0.78f);
+        public Color horizon = new Color(0.68f, 0.79f, 0.90f);
+        public Color cloudLit = new Color(0.97f, 0.97f, 0.99f);
+        public Color cloudShade = new Color(0.62f, 0.66f, 0.74f);
+
+        const int TexSize = 256;
+        static readonly int ZenithId = Shader.PropertyToID("_SkyZenith");
+        static readonly int HorizonId = Shader.PropertyToID("_SkyHorizon");
+        static readonly int CloudLitId = Shader.PropertyToID("_CloudLit");
+        static readonly int CloudShadeId = Shader.PropertyToID("_CloudShade");
+        static readonly int CloudTexId = Shader.PropertyToID("_CloudTex");
+        static readonly int CloudOffsetId = Shader.PropertyToID("_CloudOffset");
+        static readonly int CoverageId = Shader.PropertyToID("_CloudCoverage");
+        static readonly int ScaleId = Shader.PropertyToID("_CloudScale");
+
+        Texture2D _clouds;
+        Material _mat;
+        float _t;
+
+        void Awake()
+        {
+            BuildDome();
+            _clouds = MakeCloudTexture();
+            var sh = Shader.Find("WindTurbinePark/Sky");
+            if (sh == null || !sh.isSupported)
+            {
+                Debug.LogWarning("[ВЭУ] шейдер неба не найден — останется стандартный фон камеры");
+                return;
+            }
+            _mat = new Material(sh) { name = "M_park_sky" };
+            _mat.SetTexture(CloudTexId, _clouds);
+            var mr = GetComponent<MeshRenderer>();
+            if (mr != null) mr.sharedMaterial = _mat;
+        }
+
+        void BuildDome()
+        {
+            // полусфера: 24 сектора × 8 колец = 384 треугольника
+            const int seg = 24, rings = 8;
+            var verts = new System.Collections.Generic.List<Vector3>();
+            var uvs = new System.Collections.Generic.List<Vector2>();
+            var tris = new System.Collections.Generic.List<int>();
+
+            for (int r = 0; r <= rings; r++)
+            {
+                // от зенита (90°) к горизонту (0°), но горизонт опускаем ниже
+                // нуля, чтобы купол закрывал и «низ» за краем карты
+                float v = (float)r / rings;
+                float phi = Mathf.Lerp(88f, -12f, v) * Mathf.Deg2Rad;
+                for (int s = 0; s <= seg; s++)
+                {
+                    float th = (float)s / seg * Mathf.PI * 2f;
+                    float x = Mathf.Cos(phi) * Mathf.Cos(th);
+                    float z = Mathf.Cos(phi) * Mathf.Sin(th);
+                    float y = Mathf.Sin(phi);
+                    verts.Add(new Vector3(x, y, z) * radius);
+                    uvs.Add(new Vector2((float)s / seg, v));
+                }
+            }
+            int row = seg + 1;
+            for (int r = 0; r < rings; r++)
+            {
+                for (int s = 0; s < seg; s++)
+                {
+                    int i0 = r * row + s;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + row;
+                    int i3 = i2 + 1;
+                    tris.Add(i0); tris.Add(i2); tris.Add(i1);
+                    tris.Add(i1); tris.Add(i2); tris.Add(i3);
+                }
+            }
+
+            var mesh = new Mesh { name = "SkyDome" };
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            // границы огромные — купол не должен отсекаться фрустумом
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * radius * 3f);
+
+            var mf = GetComponent<MeshFilter>();
+            if (mf == null) mf = gameObject.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = GetComponent<MeshRenderer>();
+            if (mr == null) mr = gameObject.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        }
+
+        /// <summary>
+        /// Бесшовная (по X) текстура облаков: сумма нескольких «клякс» разного
+        /// размера + синусочный шум. Генерируется один раз на старте (~10 мс).
+        /// </summary>
+        static Texture2D MakeCloudTexture()
+        {
+            var tex = new Texture2D(TexSize, TexSize, TextureFormat.RGBA32, true)
+            {
+                name = "T_clouds",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear,
+            };
+            var px = new Color32[TexSize * TexSize];
+            // сумма нескольких октав «значения-шума» — облака плотные в центре
+            // клочьев и расплывчатые по краям
+            float[] oct = { 1.0f, 0.5f, 0.26f, 0.13f };
+            int[] cellN = { 5, 9, 17, 33 };
+            var rng = new System.Random(77713);
+            var grids = new float[cellN.Length][];
+            for (int o = 0; o < cellN.Length; o++)
+            {
+                var g = new float[cellN[o] * cellN[o]];
+                for (int i = 0; i < g.Length; i++) g[i] = (float)rng.NextDouble();
+                grids[o] = g;
+            }
+
+            for (int y = 0; y < TexSize; y++)
+            {
+                for (int x = 0; x < TexSize; x++)
+                {
+                    float u = (float)x / TexSize;
+                    float v = (float)y / TexSize;
+                    float a = 0f;
+                    for (int o = 0; o < cellN.Length; o++)
+                    {
+                        int cn = cellN[o];
+                        float gx = u * cn, gy = v * cn;
+                        int i0 = (int)gx, j0 = (int)gy;
+                        float tx = gx - i0, ty = gy - j0;
+                        // сглаживание (smoothstep) — без углов
+                        tx = tx * tx * (3f - 2f * tx);
+                        ty = ty * ty * (3f - 2f * ty);
+                        int i1 = (i0 + 1) % cn, j1 = (j0 + 1) % cn;
+                        float v00 = grids[o][j0 * cn + i0];
+                        float v10 = grids[o][j0 * cn + i1];
+                        float v01 = grids[o][j1 * cn + i0];
+                        float v11 = grids[o][j1 * cn + i1];
+                        float top = Mathf.Lerp(v00, v10, tx);
+                        float bot = Mathf.Lerp(v01, v11, tx);
+                        a += Mathf.Lerp(top, bot, ty) * oct[o];
+                    }
+                    a /= 1.89f;   // сумма октав
+                    a = Mathf.Clamp01((a - 0.35f) * 1.9f);   // контраст
+                    byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(a * 255f), 0, 255);
+                    px[y * TexSize + x] = new Color32(b, b, b, 255);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(true);
+            return tex;
+        }
+
+        float _weatherT;
+
+        void Update()
+        {
+            if (_mat == null) return;
+
+            // --- сменная погода: плотность плавно «дышит» между ясным и
+            // пасмурным. Две несинхронные волны — картина не повторяется.
+            if (changeWeather)
+            {
+                _weatherT += Time.deltaTime;
+                float w = Mathf.Sin(_weatherT / Mathf.Max(30f, weatherPeriod) * 6.2831f)
+                        + 0.45f * Mathf.Sin(_weatherT * 0.0211f + 1.3f);
+                w = Mathf.Clamp01(0.5f + w * 0.45f);
+                coverage = Mathf.Lerp(weatherMin, weatherMax, w);
+            }
+
+            // облака идут ТУДА, КУДА ДУЕТ ВЕТЕР (тот же WindSystem, что
+            // вращает роторы). Направление берём как вектор XZ.
+            var wind = WindSystem.Instance;
+            Vector2 dir = wind != null
+                ? new Vector2(wind.Direction.x, wind.Direction.z)
+                : new Vector2(1f, 0.25f);
+            float speed = cloudSpeed * 0.02f
+                        * (wind != null ? Mathf.Clamp(wind.Speed, 0.4f, 3f) : 1f);
+            _t += Time.deltaTime * speed;
+
+            // купол всегда вокруг камеры: иначе на карте 6.4 км его видно
+            // только из центра
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                var p = cam.transform.position;
+                p.y = 0f;
+                transform.position = p;
+            }
+
+            _mat.SetVector(CloudOffsetId, new Vector4(-dir.x * _t, -dir.y * _t, 0f, 0f));
+            _mat.SetFloat(CoverageId, coverage);
+            _mat.SetFloat(ScaleId, cloudScale);
+            _mat.SetColor(ZenithId, zenith);
+            _mat.SetColor(HorizonId, horizon);
+            _mat.SetColor(CloudLitId, cloudLit);
+            _mat.SetColor(CloudShadeId, cloudShade);
+        }
+
+        /// <summary>Создать небо в сцене, если его ещё нет.</summary>
+        public static ParkSky Ensure()
+        {
+            var existing = ParkFind.First<ParkSky>();
+            if (existing != null) return existing;
+            var go = new GameObject("Sky");
+            go.transform.position = Vector3.zero;
+            return go.AddComponent<ParkSky>();
+        }
+    }
+}

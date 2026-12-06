@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Парк ВЭУ на карте поля — интерактивный осмотр</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #10131a;
+    font-family: ui-monospace, "SF Mono", Consolas, monospace; color: #d8dde3; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+
+  .panel { position: fixed; background: rgba(12,16,22,.82); border: 1px solid #2b3542;
+    border-radius: 6px; padding: 10px 12px; font-size: 12px; line-height: 1.5;
+    backdrop-filter: blur(4px); pointer-events: auto; }
+  #hud { left: 14px; top: 14px; max-width: 290px; }
+  #hud h1 { margin: 0 0 6px; font-size: 13px; letter-spacing: .08em;
+    text-transform: uppercase; color: #9fd0a8; font-weight: 600; }
+  #hud .k { color: #7f8b99; }
+  #hud .row { display: flex; justify-content: space-between; gap: 10px; }
+  #hud .val { color: #e7ecf2; }
+  #ladder { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
+    padding: 8px 14px; border-radius: 4px; background: rgba(20,28,24,.9);
+    border: 1px solid #3c5a44; color: #b8e6c2; font-size: 12px; display: none; }
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px;
+    margin: -2px 0 0 -2px; background: #cfd8e0; opacity: .7; border-radius: 50%; }
+  #variants { right: 14px; top: 14px; display: flex; flex-direction: column; gap: 4px;
+    padding: 8px; }
+  #variants button { all: unset; cursor: pointer; padding: 4px 8px; border-radius: 3px;
+    font-size: 11px; color: #b9c3cf; border: 1px solid transparent; }
+  #variants button:hover { background: #1c2530; }
+  #variants button.on { background: #22342a; color: #c9f0d2; border-color: #3c5a44; }
+  #variants .head { font-size: 10px; letter-spacing: .1em; color: #66727f;
+    text-transform: uppercase; padding: 2px 4px 6px; }
+  #hint { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+    font-size: 11px; color: #8e9aa7; letter-spacing: .04em; text-align: center; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center;
+    background: #0e1116; color: #93a0ae; font-size: 13px; z-index: 10;
+    transition: opacity .4s; }
+  #loading .bar { width: 220px; height: 3px; background: #1c2530; margin-top: 12px;
+    border-radius: 2px; overflow: hidden; }
+  #loading .fill { height: 100%; width: 0%; background: #6fae7e; transition: width .2s; }
+  #map-wrap { right: 14px; bottom: 60px; padding: 6px; display: none; }
+  #map-wrap.on { display: block; }
+  #map-wrap .head { padding: 4px 2px 0; font-size: 10px; letter-spacing: .1em;
+    text-transform: uppercase; color: #66727f; }
+  #minimap { display: block; image-rendering: pixelated; border-radius: 3px; }
+  #toast { position: fixed; left: 50%; top: 74px; transform: translateX(-50%);
+    padding: 7px 14px; border-radius: 4px; background: rgba(20,28,24,.9);
+    border: 1px solid #3c5a44; color: #b8e6c2; font-size: 12px; opacity: 0;
+    transition: opacity .25s; pointer-events: none; }
+  #toast.on { opacity: 1; }
+  #climb-meter { position: fixed; right: 24px; top: 50%; height: 220px; width: 6px;
+    transform: translateY(-50%); background: #1a2129; border-radius: 3px;
+    display: none; overflow: hidden; }
+  #climb-meter i { position: absolute; bottom: 0; left: 0; right: 0;
+    background: linear-gradient(#8fd6a0, #4f8a5e); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud" class="panel">
+  <h1>ВЭУ · поле 640 м</h1>
+  <div class="row"><span class="k">машина</span><span class="val" id="hud-name">—</span></div>
+  <div class="row"><span class="k">высота</span><span class="val" id="hud-height">—</span></div>
+  <div class="row"><span class="k">ротор</span><span class="val" id="hud-rotor">—</span></div>
+  <div class="row"><span class="k">износ</span><span class="val" id="hud-wear">—</span></div>
+  <div class="row"><span class="k">полигоны</span><span class="val" id="hud-tris">—</span></div>
+  <div class="row"><span class="k">режим</span><span class="val" id="hud-mode">ходьба</span></div>
+  <div class="row"><span class="k">высота глаз</span><span class="val" id="hud-alt">—</span></div>
+  <div class="row"><span class="k">fps</span><span class="val" id="hud-fps">—</span></div>
+</div>
+
+<div id="variants" class="panel">
+  <div class="head">машины парка · 1..8</div>
+</div>
+
+<div id="map-wrap" class="panel">
+  <canvas id="minimap" width="220" height="220"></canvas>
+  <div class="head">карта поля 640 м</div>
+</div>
+
+<div id="crosshair"></div>
+<div id="ladder">E — взобраться</div>
+<div id="climb-meter"><i></i></div>
+<div id="toast"></div>
+<div id="hint">WASD — идти · Shift — бег · ПКМ — обзор · E — лазать · 1..8 — к машине · M — карта · F — свободный полёт · R — сброс</div>
+
+<div id="loading"><div>
+  <div>загрузка моделей…</div>
+  <div class="bar"><div class="fill" id="load-fill"></div></div>
+</div></div>
+
+<script src="dist/preview.js"></script>
+</body>
+</html>
