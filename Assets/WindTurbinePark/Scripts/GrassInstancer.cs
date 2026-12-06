@@ -62,8 +62,6 @@ namespace WindTurbinePark
         // --- GPU-буферы ---------------------------------------------------
         GraphicsBuffer _instanceBuffer;      // 2 float4 на кустик
         GraphicsBuffer _argsBuffer;          // аргументы для старого API
-        GraphicsBuffer _commandBuffer;       // аргументы для RenderMeshIndirect (Unity 6)
-        GraphicsBuffer.IndirectDrawIndexedArgs[] _cmdBuf;
         Material _material;
         Mesh _bladeMesh;
         readonly uint[] _args = new uint[5];
@@ -77,7 +75,8 @@ namespace WindTurbinePark
         readonly List<Vector4> _cellBounds = new List<Vector4>();  // x, z, радиус, —
         readonly List<Vector2Int> _cellRange = new List<Vector2Int>(); // начало, количество
         readonly List<Vector4> _upload = new List<Vector4>();
-        readonly List<Plane> _planes = new List<Plane>(6);
+        readonly Plane[] _planes = new Plane[6];
+        int _planeCount;
         Vector2Int _cell = new Vector2Int(int.MinValue, int.MinValue);
         bool _built;
 
@@ -244,18 +243,19 @@ namespace WindTurbinePark
 
         void UpdatePlanes()
         {
-            _planes.Clear();
+            _planeCount = 0;
             if (_cam == null) return;
             var m = _cam.projectionMatrix * _cam.worldToCameraMatrix;
+            // Unity 6 принимает Span<Plane>, поэтому работаем с массивом
+            // (было List<Plane> → ошибка CS1503 «cannot convert List to Span»).
             GeometryUtility.CalculateFrustumPlanes(m, _planes);
-            // Плоскости считаны для камеры, дальность травы ограничиваем сами
-            _planes.Add(new Plane(Vector3.up, -Mathf.Max(0f, _cam.farClipPlane)));
+            _planeCount = 6;
         }
 
         bool InView(Vector3 p, float r)
         {
-            if (_planes.Count == 0) return true;
-            for (int i = 0; i < _planes.Count; i++)
+            if (_planeCount == 0) return true;
+            for (int i = 0; i < _planeCount; i++)
                 if (_planes[i].GetDistanceToPoint(p) < -r) return false;
             return true;
         }
@@ -377,30 +377,19 @@ namespace WindTurbinePark
                 new Vector4(nearDistance, viewDistance, viewDistance, 12f));
 
             var bounds = new Bounds(focus, Vector3.one * viewDistance * 2f);
-#if UNITY_6000_0_OR_NEWER
-            // Unity 6: DrawMeshInstancedIndirect объявлен устаревшим — используем
-            // RenderMeshIndirect (то же самое, но поддерживаемый API).
-            var rp = new RenderParams(_material)
-            {
-                worldBounds = bounds,
-                camera = _cam,
-                shadowCastingMode = ShadowCastingMode.Off,
-                receiveShadows = false,
-                lightProbeUsage = LightProbeUsage.Off,
-            };
-            _cmdBuf[0].indexCountPerInstance = _args[0];
-            _cmdBuf[0].instanceCount = (uint)n;
-            _cmdBuf[0].startIndex = _args[2];
-            _cmdBuf[0].startInstance = 0;
-            _cmdBuf[0].baseVertexIndex = 0;
-            _commandBuffer.SetData(_cmdBuf);
-            Graphics.RenderMeshIndirect(rp, _bladeMesh, _commandBuffer, 1);
-#else
+
+            // ПОЧЕМУ НЕ RenderMeshIndirect: в Unity 6 он помечен как замена, но
+            // требует отдельного #include "UnityIndirect.cginc" в шейдере и,
+            // главное, СМЕЩАЕТ отрисовку на bounds.center — трава уехала бы от
+            // игрока ровно на его позицию. DrawMeshInstancedIndirect работает
+            // с мировыми координатами напрямую, поэтому используем его,
+            // а предупреждение об устаревании гасим здесь (оно не про ошибку).
+#pragma warning disable CS0618
             Graphics.DrawMeshInstancedIndirect(
                 _bladeMesh, 0, _material, bounds,
                 _argsBuffer, 0, null, ShadowCastingMode.Off, false, 0,
                 _cam != null ? _cam : null);
-#endif
+#pragma warning restore CS0618
         }
 
         void EnsureBuffers(int capacity)
@@ -415,11 +404,6 @@ namespace WindTurbinePark
             _instanceBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, cap * 2,
                                                 sizeof(float) * 4);
             _argsBuffer = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments, 1, 5 * sizeof(uint));
-#if UNITY_6000_0_OR_NEWER
-            _commandBuffer = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments, 1,
-                                               GraphicsBuffer.IndirectDrawIndexedArgs.size);
-            _cmdBuf = new GraphicsBuffer.IndirectDrawIndexedArgs[1];
-#endif
 
             // аргументы: вершин на кустик, кустиков, первый вершин, первый кустик
             _args[0] = _bladeMesh != null ? (uint)_bladeMesh.GetIndexCount(0) : 12u;   // 12 индексов
@@ -436,7 +420,6 @@ namespace WindTurbinePark
         {
             if (_instanceBuffer != null) { _instanceBuffer.Release(); _instanceBuffer = null; }
             if (_argsBuffer != null) { _argsBuffer.Release(); _argsBuffer = null; }
-            if (_commandBuffer != null) { _commandBuffer.Release(); _commandBuffer = null; }
             _builtCap = -1;
         }
 

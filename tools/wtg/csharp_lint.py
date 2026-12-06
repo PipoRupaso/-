@@ -650,6 +650,40 @@ def check_keyword_fields(files, problems):
                     f"строка {no}: поле «{m.group(1)}» — ключевое слово C#"))
 
 
+# Сигнатуры Unity, на которых легко промахнуться: имя метода -> что он ждёт
+SIGNATURES = {
+    # Unity 6: CalculateFrustumPlanes принимает Span<Plane>, а не List<Plane>
+    "CalculateFrustumPlanes": ("Plane[]", "Span<Plane>",
+        "передать массив Plane[] (Unity 6 принимает Span<Plane>, List не годится)"),
+}
+
+
+def check_unity_signatures(files, problems):
+    """CS1503: передали List туда, где Unity ждёт Span/массив.
+
+    Реальный случай: GeometryUtility.CalculateFrustumPlanes(m, _planes),
+    где _planes был List<Plane> — Unity 6 ответила
+    «cannot convert from List<Plane> to Span<Plane>». Линтер этого не видел.
+    """
+    for path in files:
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        # карта: переменная -> объявленный тип (List<Plane> _planes)
+        types = {}
+        for m in re.finditer(r"\b(?:List|HashSet)<\s*([A-Z]\w*)\s*>\s+(\w+)\s*[;=]", code):
+            types[m.group(2)] = "List"
+        for name, (want, what, hint) in SIGNATURES.items():
+            for m in re.finditer(re.escape(name) + r"\s*\(", code):
+                end = code.find(")", m.end())
+                if end < 0:
+                    continue
+                args = code[m.end():end]
+                for var, kind in types.items():
+                    if kind == "List" and re.search(r"\b" + re.escape(var) + r"\b", args):
+                        line = code[:m.start()].count("\n") + 1
+                        problems.append((path,
+                            f"строка {line}: {name}(… {var}) — {hint}"))
+
+
 def check_missing_types(files, problems):
     """CS0246: используется тип, которого нет ни в проекте, ни в Unity.
 
@@ -813,6 +847,7 @@ def main():
     check_keyword_fields(files, problems)
     check_duplicate_attributes(files, problems)
     check_missing_types(files, problems)
+    check_unity_signatures(files, problems)
     check_runtime_uses_editor_types(files, problems)
     check_all_member_access(files, problems)
     check_shaders(problems)

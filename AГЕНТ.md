@@ -148,6 +148,7 @@ git add -A && git commit -m "..." && git push origin <текущая ветка>
 | Трава не видна в Edit Mode | ранний `return` по `!Application.isPlaying` | убрать |
 | Травинки висят в воздухе | вершинный сдвиг в шейдере | анимация в C# |
 | Коллайдеры пустые | `MeshCollider.sharedMesh` нечитаем | `isReadable = true` |
+| `CS1503: cannot convert List<Plane> to Span<Plane>` | в Unity 6 `GeometryUtility.CalculateFrustumPlanes` берёт `Plane[]`; линтер ловит это правилом `check_unity_signatures` |
 | `error CS0246: type could not be found` | тип жил в удалённом файле (так пропал `TerrainField` вместе с `TrailGrass.cs`) — вынести тип в свой файл, линтер теперь ловит это правилом `check_missing_types` |
 | «Мега лаги», трава ездит | меш-чанки на CPU + пересчёт вершин каждый кадр | GPU-инстансинг (`GrassInstancer`) |
 | Трава видна за спиной/по бокам | не было фрустум-куллинга | плоскости камеры, проверка ячеек |
