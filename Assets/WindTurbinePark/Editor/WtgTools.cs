@@ -24,7 +24,6 @@ namespace WindTurbinePark.EditorTools
         /// пункта «Обновить меню» заставляет перечитать скрипты.
         /// </summary>
         [MenuItem("Tools/ВЭУ/Обновить меню (если не видно пунктов)", priority = 100)]
-        [MenuItem("ВЭУ/Обновить меню (если не видно пунктов)", priority = 100)]
         public static void RefreshMenus()
         {
             AssetDatabase.Refresh(ImportAssetOptions.ForceUpdate);
@@ -73,7 +72,6 @@ namespace WindTurbinePark.EditorTools
         /// Linear — так текстуры выглядят как в превью.
         /// </summary>
         [MenuItem("Tools/ВЭУ/0. Подготовить проект")]
-        [MenuItem("ВЭУ/0. Подготовить проект", priority = 0)]
         public static void PrepareProject()
         {
             bool changed = false;
@@ -122,7 +120,6 @@ namespace WindTurbinePark.EditorTools
 
         /// <summary>Создать материалы по каталогу манифеста со ссылками на текстуры.</summary>
         [MenuItem("Tools/ВЭУ/1. Настроить текстуры и материалы")]
-        [MenuItem("ВЭУ/1. Настроить текстуры и материалы", priority = 1)]
         public static void BuildMaterials()
         {
             ApplyTextureSettings();
@@ -163,7 +160,6 @@ namespace WindTurbinePark.EditorTools
         }
 
         [MenuItem("Tools/ВЭУ/2. Собрать префабы с контроллерами")]
-        [MenuItem("ВЭУ/2. Собрать префабы с контроллерами", priority = 2)]
         public static void BuildPrefabs()
         {
             var manifest = WtgManifest.Load();
@@ -263,7 +259,7 @@ namespace WindTurbinePark.EditorTools
         }
 
         /// <summary>Простой материал на шейдере проекта — если M_* ещё не собраны.</summary>
-        static Material MaterialForTexture(string texName)
+        public static Material MaterialForTexture(string texName)
         {
             var shader = Shader.Find("WindTurbinePark/RetroPS1") ?? Shader.Find("Standard");
             var mat = new Material(shader) { name = "M_" + texName };
@@ -290,7 +286,6 @@ namespace WindTurbinePark.EditorTools
         /// Без этого Play показывает пустое поле: камера сцены смотрит в никуда.
         /// </summary>
         [MenuItem("Tools/ВЭУ/4. Поставить игрока в сцену")]
-        [MenuItem("ВЭУ/4. Поставить игрока в сцену", priority = 4)]
         public static void CreatePlayer()
         {
             var field = WtgField.Load();
@@ -354,7 +349,6 @@ namespace WindTurbinePark.EditorTools
         /// прогоняли до пересборки field.json.
         /// </summary>
         [MenuItem("Tools/ВЭУ/5. Поправить сцену (посадить машины на рельеф)")]
-        [MenuItem("ВЭУ/5. Поправить сцену (посадить машины на рельеф)", priority = 5)]
         public static void FixScenePlacement()
         {
             var field = WtgField.Load();
@@ -394,7 +388,6 @@ namespace WindTurbinePark.EditorTools
         }
 
         [MenuItem("Tools/ВЭУ/3. Выставить сцену с парком")]
-        [MenuItem("ВЭУ/3. Выставить сцену с парком", priority = 3)]
         public static void BuildParkScene()
         {
             var manifest = WtgManifest.Load();
@@ -523,15 +516,16 @@ namespace WindTurbinePark.EditorTools
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
 
-            Directory.CreateDirectory(Root + "/Meshes");
+            Directory.CreateDirectory(WtgAssetPostprocessor.Root + "/Meshes");
             mesh.name = "FieldMesh";
-            AssetDatabase.CreateAsset(mesh, Root + "/Meshes/FieldMesh.asset");
+            AssetDatabase.CreateAsset(mesh, WtgAssetPostprocessor.Root + "/Meshes/FieldMesh.asset");
 
             var go = new GameObject("Field");
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/M_field_grass.mat")
-                     ?? MaterialForTexture("field_grass");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(
+                          WtgAssetPostprocessor.MaterialDir + "/M_field_grass.mat")
+                     ?? WtgAssetPostprocessor.MaterialForTexture("field_grass");
             if (mat != null) mr.sharedMaterial = mat;
             var mc = go.AddComponent<MeshCollider>();
             mc.sharedMesh = mesh;
@@ -583,15 +577,16 @@ namespace WindTurbinePark.EditorTools
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
 
-            Directory.CreateDirectory(Root + "/Meshes");
+            Directory.CreateDirectory(WtgAssetPostprocessor.Root + "/Meshes");
             mesh.name = "RoadMesh";
-            AssetDatabase.CreateAsset(mesh, Root + "/Meshes/RoadMesh.asset");
+            AssetDatabase.CreateAsset(mesh, WtgAssetPostprocessor.Root + "/Meshes/RoadMesh.asset");
 
             var go = new GameObject("Roads");
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/M_field_track.mat")
-                     ?? MaterialForTexture("field_track");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(
+                          WtgAssetPostprocessor.MaterialDir + "/M_field_track.mat")
+                     ?? WtgAssetPostprocessor.MaterialForTexture("field_track");
             if (mat != null) mr.sharedMaterial = mat;
             return go;
         }
@@ -651,7 +646,7 @@ namespace WindTurbinePark.EditorTools
 
         public static WtgField Load()
         {
-            string path = Root + "/field.json";
+            string path = WtgAssetPostprocessor.Root + "/field.json";
             if (!System.IO.File.Exists(path))
             {
                 Debug.LogWarning("[ВЭУ] не найден field.json — запустите python3 tools/wtg/field.py");
