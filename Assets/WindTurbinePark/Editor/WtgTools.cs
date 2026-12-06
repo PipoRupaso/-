@@ -58,6 +58,7 @@ namespace WindTurbinePark.EditorTools
         /// Linear — так текстуры выглядят как в превью.
         /// </summary>
         [MenuItem("Tools/ВЭУ/0. Подготовить проект")]
+        [MenuItem("ВЭУ/0. Подготовить проект", priority = 0)]
         public static void PrepareProject()
         {
             bool changed = false;
@@ -106,6 +107,7 @@ namespace WindTurbinePark.EditorTools
 
         /// <summary>Создать материалы по каталогу манифеста со ссылками на текстуры.</summary>
         [MenuItem("Tools/ВЭУ/1. Настроить текстуры и материалы")]
+        [MenuItem("ВЭУ/1. Настроить текстуры и материалы", priority = 1)]
         public static void BuildMaterials()
         {
             ApplyTextureSettings();
@@ -146,6 +148,7 @@ namespace WindTurbinePark.EditorTools
         }
 
         [MenuItem("Tools/ВЭУ/2. Собрать префабы с контроллерами")]
+        [MenuItem("ВЭУ/2. Собрать префабы с контроллерами", priority = 2)]
         public static void BuildPrefabs()
         {
             var manifest = WtgManifest.Load();
@@ -272,6 +275,7 @@ namespace WindTurbinePark.EditorTools
         /// Без этого Play показывает пустое поле: камера сцены смотрит в никуда.
         /// </summary>
         [MenuItem("Tools/ВЭУ/4. Поставить игрока в сцену")]
+        [MenuItem("ВЭУ/4. Поставить игрока в сцену", priority = 4)]
         public static void CreatePlayer()
         {
             var field = WtgField.Load();
@@ -335,6 +339,7 @@ namespace WindTurbinePark.EditorTools
         /// прогоняли до пересборки field.json.
         /// </summary>
         [MenuItem("Tools/ВЭУ/5. Поправить сцену (посадить машины на рельеф)")]
+        [MenuItem("ВЭУ/5. Поправить сцену (посадить машины на рельеф)", priority = 5)]
         public static void FixScenePlacement()
         {
             var field = WtgField.Load();
@@ -363,6 +368,8 @@ namespace WindTurbinePark.EditorTools
             Debug.Log($"[ВЭУ] машин посажено на рельеф: {fixedCount}");
         }
 
+        [MenuItem("Tools/ВЭУ/3. Выставить сцену с парком")]
+        [MenuItem("ВЭУ/3. Выставить сцену с парком", priority = 3)]
         public static void BuildParkScene()
         {
             var manifest = WtgManifest.Load();
