@@ -188,6 +188,8 @@ Shader "WindTurbinePark/Grass"
             float _GrassWindTime;
             float4 _GrassPlayerPos;     // xyz — позиция, w — вкл/выкл
             float _GrassPlayerRadius;
+            // глобальная сила «приминания» из TrailGrass.cs
+            float _GrassSwayAmount;
 
             struct appdata
             {

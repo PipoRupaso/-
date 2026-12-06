@@ -110,9 +110,14 @@ namespace WindTurbinePark
         {
             Clear();
             if (grassShader == null) grassShader = Shader.Find("WindTurbinePark/Grass");
-            if (grassShader == null)
+            if (grassShader == null || !grassShader.isSupported)
             {
-                Debug.LogWarning("[ВЭУ] шейдер WindTurbinePark/Grass не найден — трава не собрана");
+                // шейдер не скомпилировался (ошибка в .shader) — трава не критична:
+                // говорим об этом один раз и продолжаем, не ломая сборку сцены
+                Debug.LogWarning("[ВЭУ] шейдер травы «WindTurbinePark/Grass» " +
+                    "не скомпилировался — трава не собрана, остальное работает.\n" +
+                    "Посмотрите в Console первую красную строку с «Shader error»: " +
+                    "в ней указан номер строки в Shaders/GrassTuft.shader.");
                 return;
             }
             if (tuftTextures == null || tuftTextures.Length == 0)

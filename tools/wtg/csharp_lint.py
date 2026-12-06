@@ -18,6 +18,7 @@ csharp_lint.py — грубый, но полезный статический к
 from __future__ import annotations
 
 import os
+import glob
 import re
 import sys
 
@@ -482,6 +483,67 @@ def check_keyword_fields(files, problems):
                     f"строка {no}: поле «{m.group(1)}» — ключевое слово C#"))
 
 
+def check_shaders(problems):
+    """Каждая переменная ветки .shader должна быть объявлена в ЭТОЙ же ветке.
+
+    Именно такая ошибка была в GrassTuft.shader: `_GrassSwayAmount`
+    использовался в ветке Built-in, а объявлен только в URP — Unity писала
+    «undeclared identifier» и шейдер не компилировался.
+    """
+    builtin_names = {
+        "_MainTex_ST", "_WorldSpaceLightPos0", "_LightColor0", "_Time",
+        "_WorldSpaceCameraPos", "_ProjectionParams", "_ScreenParams",
+        "_ScaledScreenParams", "_ZBufferParams", "_ScreenSize", "_SinTime",
+        "_CosTime", "_LightPosition0", "_LightColor", "_GrassWind",
+        "_GrassWindTime", "_MainTex", "_Color", "_Cutoff", "_Glossiness",
+        "_Metallic", "_BaseMap", "_BaseColor", "_ScreenSpaceCameraPos",
+    }
+    for path in sorted(glob.glob(os.path.join(REPO, "Assets", "**", "*.shader"),
+                                  recursive=True)):
+        src = open(path, encoding="utf-8-sig").read()
+        src_nc = re.sub(r"//[^\n]*", "", src)
+        # объявленные имена: float4 x; half3 y; sampler2D z; TEXTURE2D(w);
+        for open_tag, close_tag in (("HLSLPROGRAM", "ENDHLSL"),
+                                    ("CGPROGRAM", "ENDCG")):
+            pos = 0
+            while True:
+                a = src_nc.find(open_tag, pos)
+                if a < 0:
+                    break
+                b = src_nc.find(close_tag, a)
+                if b < 0:
+                    break
+                pos = b + len(close_tag)
+                block = src_nc[a:b]
+                declared = set(re.findall(
+                    r"\b(?:float[234]?|half[234]?|fixed[234]?|int|uint|bool|"
+                    r"min16float[234]?)\s+([_A-Za-z]\w*)\s*[;,=]", block))
+                declared |= set(re.findall(r"TEXTURE2D\s*\(\s*(\w+)\s*\)", block))
+                declared |= set(re.findall(r"SAMPLER\s*\(\s*(\w+)\s*\)", block))
+                declared |= set(re.findall(r"sampler2D\s+(\w+)\s*[;,]", block))
+                declared |= set(re.findall(r"#define\s+(\w+)", block))
+                # имена из #pragma multi_compile — это ключевые слова вариантов
+                for mc in re.findall(r"#pragma\s+(?:multi_compile|shader_feature)\w*\s+([^\n]+)", block):
+                    declared |= set(w for w in mc.split() if w != "_")
+                # функции и параметры функций этой ветки — не переменные
+                local = set(re.findall(r"\b(?:float[234]?|half[234]?|fixed[234]?|"
+                                       r"float[234]x[234])\s+(\w+)\s*[,)]", block))
+                local |= set(re.findall(r"\b(\w+)\s*=[^;]*;", block))
+                params = set(re.findall(r"\w+\s+(\w+)\s*(?=[,)])", block))
+                for name in sorted(set(re.findall(r"\b_[A-Za-z_]\w*\b", block))):
+                    if name in declared or name in builtin_names:
+                        continue
+                    if name in local or name in params:
+                        continue
+                    if re.search(r"^\s*" + re.escape(name) + r"\s*\(", block, re.M):
+                        continue
+                    if name in ("_MainTex_ST",):
+                        continue
+                    problems.append((path,
+                        f"ветка {open_tag}: «{name}» используется, но не объявлена "
+                        f"в этой ветке — шейдер не скомпилируется"))
+
+
 def main():
     files = read_files()
     problems = []
@@ -493,6 +555,7 @@ def main():
     check_keyword_fields(files, problems)
     check_runtime_uses_editor_types(files, problems)
     check_typed_member_access(files, problems)
+    check_shaders(problems)
 
     rel = [p.replace(REPO + os.sep, "") for p in files]
     print(f"csharp_lint: файлов {len(files)}")
