@@ -21,7 +21,8 @@
 Assets/WindTurbinePark/
   Models/WTG_01..08.dae        8 моделей (Collada, Y-up, метры)
   Textures/*.png               ретро-текстуры, 64/128/256 px, Point-фильтр
-  Shaders/RetroPS1.shader      шейдер с «дрожащими» вершинами и туманом
+  Shaders/RetroPS1.shader      шейдер с «дрожащими» вершинами; один файл
+                               на Built-in RP и URP (два SubShader)
   Scripts/                     рантайм: вращение, лазание, двери, ветер
   Editor/WtgTools.cs           импорт: материалы, префабы, коллайдеры, сцена
   wtg_manifest.json            габариты, узлы анимации, точки лазания, износ
