@@ -93,9 +93,9 @@ namespace WindTurbinePark
             return null;
         }
 
-        public void SetWind(float factor)
+        public void SetWind(float value)
         {
-            windFactor = Mathf.Clamp(factor, 0f, 1.5f);
+            windFactor = Mathf.Clamp(value, 0f, 1.5f);
         }
 
         private void Update()

@@ -1,0 +1,261 @@
+"""
+csharp_lint.py — грубый, но полезный статический контроль C# без компилятора.
+
+В песочнице нет mcs/csc/dotnet, а Unity-ошибки ловятся только у пользователя —
+по одной за круг. Этот скрипт ловит самые частые из них заранее:
+
+  1. использование локальной переменной РАНЬШЕ её объявления (CS0841/CS0103) —
+     именно так сломался baseOffset в WtgTools.cs;
+  2. вызов метода/поля чужого класса без префикса (CS0103) — как было с
+     MaterialForTexture в WtgTerrainBuilder;
+  3. обращение к имени, которого нет ни в одном классе проекта (CS0103);
+  4. имена полей, совпадающие с ключевыми словами C# (CS1519, как base);
+  5. баланс скобок и директив #if/#endif.
+
+Запуск: python3 tools/wtg/csharp_lint.py
+Код возврата 1, если что-то найдено.
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+SCAN_DIRS = [os.path.join(REPO, "Assets")]
+
+KEYWORDS = set("""abstract as base bool break byte case catch char checked class const
+continue decimal default delegate do double else enum event explicit extern false
+finally fixed float for foreach goto if implicit in int interface internal is lock
+long namespace new null object operator out override params private protected public
+readonly ref return sbyte sealed short sizeof stackalloc static string struct switch
+this throw true try typeof uint ulong unchecked unsafe ushort using virtual void
+volatile while""".split())
+
+# имена, которые точно не наши (Unity/BCL), чтобы не сыпать ложными тревогами
+IGNORE = set("""Debug AssetDatabase Directory File Mathf Vector2 Vector3 Quaternion Object
+EditorUtility Selection Shader Material Mesh GameObject Transform Light LightType
+LightShadows RenderSettings Application EditorSceneManager Scene SceneManager
+PrefabUtility AssetImporter TextureImporter Texture2D EditorApplication Path
+JsonUtility Color Space PlayerSettings SerializedObject Camera CharacterController
+Bounds Random Time EditorGUILayout Undo GUI MenuItem Debug.Log DirectoryInfo MeshFilter
+MeshRenderer MeshCollider MeshCollider Component System Convert Environment Guid
+DateTime Dictionary HashSet StringBuilder List Array Enumerable Regex String
+ImportAssetOptions FindObjectsInactive FindObjectsSortMode StaticEditorFlags
+TextureImporterType TextureImporterCompression TextureWrapMode FilterMode ModelImporter
+Serialization UnityEngine UnityEditor Collada LadderController Climb Zone Site
+Turbine Runtime Ladder MaterialInfo Bbox Pipeline RenderPipelineAsset Folder
+Exception StringComparison Encoding Object DirectoryInfo IEnumerable IEnumerator
+Collider Physics RaycastHit Rigidbody Animator AnimatorController Input KeyCode
+Cursor CursorLockMode CameraClearFlags RenderTexture ShaderVariantCollection
+WaitForSeconds Coroutine MonoBehaviour ScriptableObject EditorWindow Progress
+Math Max Min Abs Round Sqrt Floor Ceil Sin Cos Clamp Lerp SmoothStep MoveTowards
+Repeat PingPong AngleAxis Euler LookRotation Dot Cross Distance Normalize
+Approximately Sign Clamp01 InverseLerp PerlinNoise Nameable""".split())
+
+
+def read_files():
+    out = []
+    for d in SCAN_DIRS:
+        for root, dirs, files in os.walk(d):
+            dirs[:] = [x for x in dirs if x not in ("__pycache__", ".git")]
+            for f in files:
+                if f.endswith(".cs"):
+                    out.append(os.path.join(root, f))
+    return sorted(out)
+
+
+def strip_code(src):
+    """Убрать строки и комментарии, заменив их пробелами (сохранив переводы строк)."""
+    res = []
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        if c == "\n":
+            res.append("\n"); i += 1; continue
+        if c == "/" and i + 1 < n and src[i + 1] == "/":
+            while i < n and src[i] != "\n":
+                res.append(" "); i += 1
+            continue
+        if c == "/" and i + 1 < n and src[i + 1] == "*":
+            while i < n and not (src[i] == "*" and i + 1 < n and src[i + 1] == "/"):
+                res.append("\n" if src[i] == "\n" else " "); i += 1
+            res.append("  "); i += 2
+            continue
+        if c == '"':
+            # verbatim @"..." и обычная строка
+            res.append(" "); i += 1
+            while i < n:
+                if src[i] == "\\" and i + 1 < n:
+                    res.append("  "); i += 2; continue
+                if src[i] == '"':
+                    res.append(" "); i += 1; break
+                res.append("\n" if src[i] == "\n" else " "); i += 1
+            continue
+        if c == "'":
+            res.append(" "); i += 1
+            while i < n and src[i] != "'":
+                res.append(" "); i += 1
+            res.append(" "); i += 1
+            continue
+        res.append(c); i += 1
+    return "".join(res)
+
+
+def check_balance(path, code, problems):
+    braces = parens = 0
+    for ch in code:
+        if ch == "{": braces += 1
+        elif ch == "}": braces -= 1
+        elif ch == "(": parens += 1
+        elif ch == ")": parens -= 1
+        if braces < 0 or parens < 0:
+            problems.append((path, "несбалансированные скобки"))
+            return
+    if braces or parens:
+        problems.append((path, f"баланс скобок: {{}}={braces} ()={parens}"))
+    depth = 0
+    for line in code.split("\n"):
+        t = line.strip()
+        if t.startswith("#if"): depth += 1
+        elif t.startswith("#endif"): depth -= 1
+    if depth:
+        problems.append((path, f"незакрытые #if: {depth}"))
+
+
+DECL_RE = re.compile(
+    r"^\s*(?:const\s+|static\s+|readonly\s+)*"
+    r"(?:var|int|float|double|bool|string|char|byte|short|long|uint|ulong|"
+    r"Vector2|Vector3|Quaternion|Color|Material|Mesh|GameObject|Transform|Camera|"
+    r"Light|List<[^>]+>|Dictionary<[^>]+>|IEnumerable<[^>]+>|[\w\.]+\[\]|[\w\.]+)\s+"
+    r"([a-zA-Z_]\w*)\s*[=;,)]")
+
+
+def method_bodies(code):
+    """Тела методов файла: список (имя, первая_строка, [строки тела])."""
+    lines = code.split("\n")
+    out = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if re.match(r"^\s{4,8}(?:public|private|protected|internal|static)[\w\s<>\[\],\.]*\(",
+                    line) and "(" in line:
+            # ищем открывающую скобку тела
+            j = i
+            while j < len(lines) and "{" not in lines[j]:
+                if ";" in lines[j]:
+                    break
+                j += 1
+            if j < len(lines) and "{" in lines[j]:
+                start = j
+                depth = 0
+                k = j
+                while k < len(lines):
+                    depth += lines[k].count("{") - lines[k].count("}")
+                    if depth <= 0 and k >= start:
+                        break
+                    k += 1
+                out.append((line.strip()[:60], start + 1, lines[start + 1:k]))
+                i = k + 1
+                continue
+        i += 1
+    return out
+
+
+def check_use_before_decl(path, code, problems):
+    """Локальная переменная метода, использованная раньше объявления (CS0841)."""
+    for name, first_line, body in method_bodies(code):
+        decls = {}
+        for idx, line in enumerate(body):
+            m = DECL_RE.match(line)
+            if m and m.group(1) not in KEYWORDS:
+                decls.setdefault(m.group(1), idx)
+        for var, didx in decls.items():
+            pat = re.compile(r"(?<![\w.])" + re.escape(var) + r"\b")
+            for idx in range(didx):
+                if pat.search(body[idx]) and not DECL_RE.match(body[idx]):
+                    problems.append((path,
+                        f"«{var}» использован раньше объявления "
+                        f"(строки {first_line + idx} и {first_line + didx}) в {name}"))
+                    break
+
+
+def collect_members(files):
+    """Публичные/приватные члены по классам: имя -> {классы}."""
+    members = {}
+    for path in files:
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        cls = None
+        for line in code.split("\n"):
+            m = re.match(r"\s*(?:public|internal)?\s*(?:static\s+)?(?:partial\s+)?"
+                         r"(?:class|struct)\s+(\w+)", line)
+            if m:
+                cls = m.group(1)
+            m2 = re.match(r"\s*(?:public|private|protected|internal|static|const|readonly|\s)+"
+                          r"[\w<>\[\],\.\s]+?\s(\w+)\s*[\(;=]", line)
+            if m2 and cls:
+                nm = m2.group(1)
+                if nm in KEYWORDS or nm in ("true", "false", "name", "return",
+                                            "value", "where", "select"):
+                    continue
+                if len(nm) < 5:
+                    continue
+                members.setdefault(nm, set()).add(cls)
+    return members
+
+
+def check_cross_class(files, problems):
+    members = collect_members(files)
+    for path in files:
+        raw = open(path, encoding="utf-8-sig").read()
+        code = strip_code(raw)
+        cls = None
+        for no, line in enumerate(code.split("\n"), 1):
+            m = re.match(r"\s*(?:public|internal)?\s*(?:static\s+)?(?:partial\s+)?"
+                         r"(?:class|struct)\s+(\w+)", line)
+            if m:
+                cls = m.group(1)
+            for name, owners in members.items():
+                if name in IGNORE or cls in owners or len(name) < 4:
+                    continue
+                if re.match(r"\s*(public|private|protected|internal|//|#|\}|\[)", line):
+                    continue
+                if re.search(r"(?<![\w.])" + re.escape(name) + r"\b", line):
+                    problems.append((path,
+                        f"строка {no}: {name} из {sorted(owners)} без префикса класса"))
+
+
+def check_keyword_fields(files, problems):
+    for path in files:
+        for no, line in enumerate(open(path, encoding="utf-8-sig"), 1):
+            m = re.match(r"\s*(?:public|private|protected|internal)\s+"
+                         r"[\w<>\[\]\.]+\s+(\w+)\s*[;=]", line)
+            if m and m.group(1) in KEYWORDS:
+                problems.append((path,
+                    f"строка {no}: поле «{m.group(1)}» — ключевое слово C#"))
+
+
+def main():
+    files = read_files()
+    problems = []
+    for path in files:
+        code = strip_code(open(path, encoding="utf-8-sig").read())
+        check_balance(path, code, problems)
+        check_use_before_decl(path, code, problems)
+    check_cross_class(files, problems)
+    check_keyword_fields(files, problems)
+
+    rel = [p.replace(REPO + os.sep, "") for p in files]
+    print(f"csharp_lint: файлов {len(files)}")
+    if not problems:
+        print("  проблем не найдено")
+        return 0
+    for path, msg in problems:
+        print(f"  {path.replace(REPO + os.sep, '')}: {msg}")
+    print(f"  всего: {len(problems)}")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

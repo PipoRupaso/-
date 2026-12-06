@@ -238,6 +238,11 @@ namespace WindTurbinePark.EditorTools
                     }
                 }
 
+                // Уровень земли модели — её локальный y = 0: фундамент
+                // намеренно заглублён до -1.4 м. Поэтому сдвигать модель по Y
+                // НЕЛЬЗЯ (иначе газон и плита повиснут в воздухе).
+                // Заглубление бетона лечится выравниванием рельефа под
+                // площадкой — см. FlattenAroundSites() в WtgTerrainBuilder.
                 // зоны лазания по лестницам
                 var ladderRoot = new GameObject("ClimbZones");
                 ladderRoot.transform.SetParent(go.transform, false);
@@ -247,29 +252,15 @@ namespace WindTurbinePark.EditorTools
                     var zoneGo = new GameObject($"LadderZone_{li++}");
                     zoneGo.transform.SetParent(ladderRoot.transform, false);
                     var zone = zoneGo.AddComponent<LadderClimbZone>();
-                    // basePoint задан в координатах модели — сдвигаем вместе с ней
+                    // basePoint уже в координатах модели, где y=0 — земля
                     zone.basePoint = new Vector3(l.basePoint[0],
-                                                 l.basePoint[1] - baseOffset,
+                                                 l.basePoint[1],
                                                  l.basePoint[2]);
                     zone.faceDir = new Vector3(l.face[0], l.face[1], l.face[2]);
                     zone.climbHeight = l.height;
                     zone.width = l.width + 0.15f;
                     zone.climbSpeed = 1.9f;
                     zone.BuildCollider();
-                }
-
-                // Модель стоит «подошвой» на y = baseOffsetY (около -1.4 м).
-                // Если этого не учесть, машина уходит в землю на эту величину.
-                float baseOffset = t.runtime.baseOffsetY;
-                // страховка: если JSON не отдал поле (0), берём bbox модели
-                if (Mathf.Abs(baseOffset) < 0.001f)
-                    baseOffset = Mathf.Min(0f, t.bbox.min[1]);
-                Debug.Log($"[ВЭУ] {t.name}: сдвиг по Y = {-baseOffset:0.00} м " +
-                          $"(низ модели был на {baseOffset:0.00})");
-                if (Mathf.Abs(baseOffset) > 0.001f)
-                {
-                    foreach (var tr in go.GetComponentsInChildren<Transform>(true))
-                        tr.localPosition -= new Vector3(0f, baseOffset, 0f);
                 }
 
                 // точка появления игрока/камеры у подножия
@@ -612,6 +603,11 @@ namespace WindTurbinePark.EditorTools
             float half = f.size * 0.5f;
             float step = f.spacing > 0 ? f.spacing : f.size / (n - 1);
 
+            // Высоты с поправкой на площадки: вокруг каждой машины рельеф
+            // выравнивается в круг радиусом PAD_FLAT, иначе фундамент одной
+            // стороной торчит из травы, а другой — проваливается.
+            float[] hgt = FlattenAroundSites(f, unit, step, half, n);
+
             var verts = new Vector3[n * n];
             var uvs = new Vector2[n * n];
             for (int iz = 0; iz < n; iz++)
@@ -621,7 +617,7 @@ namespace WindTurbinePark.EditorTools
                     int i = iz * n + ix;
                     float x = -half + ix * step;
                     float z = -half + iz * step;
-                    verts[i] = new Vector3(x, f.heights[i] * unit, z);
+                    verts[i] = new Vector3(x, hgt[i], z);
                     uvs[i] = new Vector2(x / 8f, z / 8f);   // тайл травы 8 м
                 }
             }
@@ -728,7 +724,70 @@ namespace WindTurbinePark.EditorTools
         }
 
         /// <summary>Билинейная высота рельефа в метрах.</summary>
+        /// <summary>Радиус ровной площадки вокруг машины, м (плита + откос).</summary>
+        public const float PAD_FLAT = 9.5f;
+        /// <summary>Ширина плавного перехода от площадки к рельефу, м.</summary>
+        public const float PAD_BLEND = 9f;
+
+        /// <summary>
+        /// Высоты поля с выровненными площадками под ВЭУ.
+        /// Площадка = ровный круг, уровень берётся из field.json (метка сайта),
+        /// затем плавный «откос» к природному рельефу. Плита модели ляжет
+        /// вплотную к земле, а не утонет и не повиснет.
+        /// </summary>
+        public static float[] FlattenAroundSites(WtgField f, float unit,
+                                                 float step, float half, int n)
+        {
+            var h = new float[f.heights.Length];
+            for (int i = 0; i < h.Length; i++) h[i] = f.heights[i] * unit;
+            if (f.sites == null || f.sites.Count == 0) return h;
+
+            float outer = PAD_FLAT + PAD_BLEND;
+            for (int iz = 0; iz < n; iz++)
+            {
+                float z = -half + iz * step;
+                for (int ix = 0; ix < n; ix++)
+                {
+                    float x = -half + ix * step;
+                    int vidx = iz * n + ix;
+                    foreach (var site in f.sites)
+                    {
+                        float d = Mathf.Sqrt((x - site.x) * (x - site.x) +
+                                             (z - site.z) * (z - site.z));
+                        if (d > outer) continue;
+                        // 1 внутри площадки, 0 на внешней границе откоса
+                        float w = d <= PAD_FLAT ? 1f
+                                : 1f - Mathf.SmoothStep(0f, 1f, (d - PAD_FLAT) / PAD_BLEND);
+                        h[vidx] = Mathf.Lerp(h[vidx], site.y, w);
+                    }
+                }
+            }
+            return h;
+        }
+
+        /// <summary>
+        /// Высота рельефа в точке — с учётом выровненных площадок под ВЭУ
+        /// (та же формула, что в FlattenAroundSites). Используется для
+        /// постановки игрока и «посадки» машин.
+        /// </summary>
         public static float HeightAt(WtgField f, float x, float z, float unit)
+        {
+            float baseH = RawHeightAt(f, x, z, unit);
+            if (f.sites == null) return baseH;
+            float outer = PAD_FLAT + PAD_BLEND;
+            foreach (var site in f.sites)
+            {
+                float d = Mathf.Sqrt((x - site.x) * (x - site.x) +
+                                     (z - site.z) * (z - site.z));
+                if (d > outer) continue;
+                float w = d <= PAD_FLAT ? 1f
+                        : 1f - Mathf.SmoothStep(0f, 1f, (d - PAD_FLAT) / PAD_BLEND);
+                baseH = Mathf.Lerp(baseH, site.y, w);
+            }
+            return baseH;
+        }
+
+        static float RawHeightAt(WtgField f, float x, float z, float unit)
         {
             int n = f.grid;
             float half = f.size * 0.5f;
