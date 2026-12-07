@@ -263,7 +263,7 @@ def door(node: Node, mat_leaf: str, mat_frame: str, center, size, normal=(0, 0, 
     это совпадало, а вот центр проёма оказывался сдвинут на пол-ширины
     вправо от оси башни — отсюда «дверь смещена вправо».
     """
-    from geom import m_translate, m_mul
+    from geom import m_translate, m_mul, m_rot_y
     w, h = size
     n = vnorm(normal)
     up = (0.0, 1.0, 0.0)
@@ -272,17 +272,16 @@ def door(node: Node, mat_leaf: str, mat_frame: str, center, size, normal=(0, 0, 
     # ось створки в мировых координатах: вдоль проёма
     side = right if abs(right[1]) < 0.9 else (1.0, 0.0, 0.0)
 
+    # Профили и створка ориентированы ПО ПЛОСКОСТИ грани, а не по осям мира.
+    rot = m_rot_y(math.atan2(n[0], n[2]))
     fp = node.part(name + "_frame", mat_frame)
     t = 0.08
     # боковые стойки рамы
     for s_sign in (-1, 1):
         c = vadd(center, vmul(side, s_sign * (w * 0.5 + t * 0.5)))
-        box(fp, c, (t if abs(side[0]) > 0.5 else 0.1, h + t * 2,
-                    t if abs(side[2]) > 0.5 else 0.1))
-    box(fp, vadd(center, (0, h * 0.5 + t * 0.5, 0)),
-        (w + t * 2, t, 0.1) if abs(side[0]) > 0.5 else (0.1, t, w + t * 2))
-    box(fp, vadd(center, (0, -h * 0.5, 0)),
-        (w + t * 2, 0.06, 0.14) if abs(side[0]) > 0.5 else (0.14, 0.06, w + t * 2))
+        box(fp, c, (t, h + t * 2, 0.1), rot=rot)
+    box(fp, vadd(center, (0, h * 0.5 + t * 0.5, 0)), (w + t * 2, t, 0.1), rot=rot)
+    box(fp, vadd(center, (0, -h * 0.5, 0)), (w + t * 2, 0.06, 0.14), rot=rot)
 
     # узел-шарнир: середина створки (у края проёма), в плоскости двери
     hinge_side = -1.0 if hinge_left else 1.0
@@ -295,10 +294,7 @@ def door(node: Node, mat_leaf: str, mat_frame: str, center, size, normal=(0, 0, 
     # створка стоит в ПРОЁМЕ: от шарнира до середины проёма (-hinge_side*w/2)
     leaf_c = vmul(side, -hinge_side * w * 0.5)
     lp = dn.part(name + "_leaf", mat_leaf)
-    if abs(side[0]) > 0.5:
-        box(lp, leaf_c, (w, h, 0.05))
-    else:
-        box(lp, leaf_c, (0.05, h, w))
+    box(lp, leaf_c, (w, h, 0.05), rot=rot)
 
     # ручка — у противоположного края створки
     if handle:
@@ -421,7 +417,9 @@ def annular_deck(node: Node, mat_deck: str, y: float, r_in: float, r_out: float,
         C = (math.cos(a1) * r_out, y, math.sin(a1) * r_out)
         D = (math.cos(a1) * r_in, y, math.sin(a1) * r_in)
         u = (r_out - r_in)
-        p.add_quad(A, B, C, D, (0, 0), (u, 0), (u, r_out * (a1 - a0)), (0, r_out * (a1 - a0)))
+        # Порядок вершин даёт нормаль ВВЕРХ: по настилу можно ходить,
+        # а односторонний MeshCollider ловит падение сверху.
+        p.add_quad(D, C, B, A, (0, r_out * (a1 - a0)), (u, r_out * (a1 - a0)), (u, 0), (0, 0))
         # борт
         A2 = (A[0], y - thickness, A[2])
         B2 = (B[0], y - thickness, B[2])

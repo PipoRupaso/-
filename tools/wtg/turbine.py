@@ -414,7 +414,9 @@ def build_tower(node: Node, v: Variant):
     p_lo = (0.0, y_lo, side * (prof_radius(y_lo) + off))
     p_hi = (0.0, y_hi, side * (prof_radius(y_hi) + off))
     axis = vnorm(tuple(p_hi[i] - p_lo[i] for i in range(3)))
-    kit.ladder(node, "galv", p_lo, y_hi - y_lo, facing=facing, axis=axis,
+    # height — длина наклонной тетивы, не её вертикальная проекция.
+    ladder_length = math.sqrt(sum((p_hi[i] - p_lo[i]) ** 2 for i in range(3)))
+    kit.ladder(node, "galv", p_lo, ladder_length, facing=facing, axis=axis,
                width=0.46, rung_step=0.30, cage=v.cage,
                cage_from=min(3.0, max(1.8, H * 0.12)), name="tower_ladder")
     # тумбы-отбойники и настил у подножия лестницы
@@ -449,12 +451,15 @@ def build_tower(node: Node, v: Variant):
     rr_t = prof_radius(y_top)
     # настил делаем СТУПЕНЬКОЙ: два кольца, чтобы по площадке можно было
     # ходить и не проваливаться между гранями (коллайдер — общий меш)
-    kit.annular_deck(node, "grate", y_top, rr_t + 0.04, rr_t + 1.10,
-                     segments=14, name="platform_top")
-    kit.annular_deck(node, "grate", y_top, rr_t + 1.10, rr_t + 1.80,
-                     segments=14, name="platform_top_outer")
-    kit.annular_railing(node, rails_mat, y_top + 0.02, rr_t + 1.70, segments=14,
-                        height=1.05, gap=gap, name="platform_rail_top")
+    # Прорезь только во внутреннем кольце: снаружи остаётся непрерывный обход.
+    # Внешний радиус больше половины длины гондолы, чтобы пройти за её торцами.
+    outer_r = max(rr_t + 2.4, v.nacelle_len * 0.5 + 1.45)
+    kit.annular_deck(node, "grate", y_top, rr_t + 0.04, rr_t + 0.82,
+                     segments=24, r_gap=gap, name="platform_top")
+    kit.annular_deck(node, "grate", y_top, rr_t + 0.82, outer_r,
+                     segments=24, name="platform_top_outer")
+    kit.annular_railing(node, rails_mat, y_top + 0.02, outer_r - 0.08, segments=24,
+                        height=1.05, name="platform_rail_top")
     tb = node.part("platform_braces_top", "galv")
     for k in range(6):
         a = math.pi * 0.25 + k * math.pi / 3
@@ -465,10 +470,12 @@ def build_tower(node: Node, v: Variant):
     for i in range(v.platforms):
         fy = H * (0.26 + 0.22 * i)
         rr = r0 + (r1 - r0) * (fy / H) ** 0.92
-        kit.annular_deck(node, "grate", fy, rr + 0.04, rr + 1.05,
-                         segments=12, name=f"platform_{i}")
-        kit.annular_railing(node, rails_mat, fy + 0.02, rr + 1.0, segments=12,
-                            height=1.05, gap=gap, name=f"platform_rail_{i}")
+        kit.annular_deck(node, "grate", fy, rr + 0.04, rr + 0.82,
+                         segments=24, r_gap=gap, name=f"platform_{i}_inner")
+        kit.annular_deck(node, "grate", fy, rr + 0.82, rr + 1.65,
+                         segments=24, name=f"platform_{i}_outer")
+        kit.annular_railing(node, rails_mat, fy + 0.02, rr + 1.57, segments=24,
+                            height=1.05, name=f"platform_rail_{i}")
         # раскосы
         bp = node.part(f"platform_braces_{i}", "galv")
         for k in range(4):
@@ -604,9 +611,9 @@ def build_base(node: Node, v: Variant):
         door_ang = -door_ang
     faces = 18
     # расстояние до плоскости грани (апофема), иначе створка утопает
-    rr = r0 * math.cos(math.pi / faces) + 0.03
+    rr = r0 * math.cos(math.pi / faces) + 0.16
     door_c = (math.cos(door_ang) * rr, 1.30, math.sin(door_ang) * rr)
-    kit.door(node, "paint_acc", "galv", door_c, (0.82, 1.55),
+    kit.door(node, "steel_dark", "galv", door_c, (0.82, 1.55),
              normal=(math.cos(door_ang), 0.0, math.sin(door_ang)),
              name="tower_door", sign_mat="sign_info")
 

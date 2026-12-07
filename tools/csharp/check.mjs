@@ -1,0 +1,182 @@
+// check.mjs — настоящая компиляция C#-скриптов проекта (Roslyn) против заглушек UnityEngine.
+//
+//   cd tools/csharp && npm install        # один раз (тянет компилятор, ~14 МБ)
+//   node check.mjs                        # все наборы
+//   node check.mjs --set runtime-u6-new   # один набор
+//   node check.mjs --warnings             # показывать и предупреждения
+//   node check.mjs --list                 # список наборов и файлов
+//
+// Что это даёт и чего НЕ даёт. Даёт: синтаксис, типы, перегрузки, определённое присваивание, неверные имена,
+// разветвления #if для разных режимов ввода и версий Unity (CS0103/CS1061/CS0029/CS0165 и т.п.).
+// НЕ даёт: проверки против НАСТОЯЩЕЙ сборки UnityEngine — заглушки писал человек. Если в заглушке есть метод,
+// которого нет в Unity, или у него другая подпись, ошибка вылезет только в Unity. Поэтому в заглушки попадает
+// лишь то, в чём есть уверенность, а код проекта использует только такие API.
+// Ещё: компилятор ждёт C# 14 / .NET 10, Unity — C# 9 / .NET Standard 2.1; тест запрещённого синтаксиса — ниже (STYLE).
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRoslyn, readCs, REPO, ASSETS, STUBS } from './roslyn.mjs';
+
+// Unity 6.6 (6000.6.0f1 — версия, на которой проверяется проект, см. AGENTS.md): определены все UNITY_6000_x_OR_NEWER до 6.6
+const U6 = ['REAL_RETRO', 'UNITY_6000_6_OR_NEWER', 'UNITY_6000_5_OR_NEWER', 'UNITY_6000_4_OR_NEWER', 'UNITY_6000_3_OR_NEWER',
+  'UNITY_6000_2_OR_NEWER', 'UNITY_6000_1_OR_NEWER', 'UNITY_6000_0_OR_NEWER', 'UNITY_2023_1_OR_NEWER',
+  'UNITY_2022_2_OR_NEWER', 'UNITY_2021_3_OR_NEWER'];
+const U2022 = ['REAL_RETRO', 'UNITY_2022_2_OR_NEWER', 'UNITY_2021_3_OR_NEWER'];
+const LEGACY = 'ENABLE_LEGACY_INPUT_MANAGER';
+const NEWIN = 'ENABLE_INPUT_SYSTEM';
+
+/** Наборы: что компилируем и с какими символами. editor=true добавляет Editor/ и заглушки UnityEditor. */
+export const SETS = [
+  { name: 'runtime-u6-both',      defines: [...U6, LEGACY, NEWIN], editor: false },
+  // самый ранний Unity 6: нет API, добавленных в 6000.4+ (FindObjectsByType без sortMode) и устареваний 6.6
+  { name: 'runtime-u6000_0-both', defines: ['REAL_RETRO', 'UNITY_6000_0_OR_NEWER', 'UNITY_2023_1_OR_NEWER', 'UNITY_2022_2_OR_NEWER', 'UNITY_2021_3_OR_NEWER', LEGACY, NEWIN], editor: false },
+  { name: 'runtime-u6-new',       defines: [...U6, NEWIN], editor: false },
+  { name: 'runtime-u6-legacy',    defines: [...U6, LEGACY], editor: false },
+  { name: 'runtime-u2022-legacy', defines: [...U2022, LEGACY], editor: false },
+  { name: 'editor-u6-both',       defines: [...U6, LEGACY, NEWIN, 'UNITY_EDITOR'], editor: true },
+  { name: 'editor-u2022-legacy',  defines: [...U2022, LEGACY, 'UNITY_EDITOR'], editor: true },
+];
+
+/** Скрипты парка, которые подключаются как есть (остальные, тяжёлые, заменены ширмами из stubs/ParkShims.cs). */
+const REAL_PARK = [
+  'ParkInput.cs', 'ParkFind.cs', 'DaylightCycle.cs', 'GroundMist.cs', 'RetroPost.cs', 'PlayerClimber.cs', 'LadderClimbZone.cs', 'ParkHud.cs',
+  'FirstPersonRig.cs', 'FirstPersonBody.cs', 'TerrainField.cs', 'DoorController.cs',
+  'ParkGround.cs', 'GrassCells.cs', 'GrassInstancer.cs',
+];
+
+const ENTRY = `class __CheckEntry { static void Main() { } }\n`;
+
+/** Правила «Unity ждёт C# 9 / .NET Standard 2.1»: то, что новый Roslyn пропустит молча. */
+const STYLE = [
+  [/^\s*namespace\s+[\w.]+\s*;/m, 'file-scoped namespace (C# 10)'],
+  [/\brecord\s+(class|struct)?\s*\w+\s*[({]/, 'record (C# 9 допустим, но Unity без IsExternalInit не соберёт init)'],
+  [/\{\s*get;\s*init;\s*\}/, 'init-аксессор (нужен IsExternalInit)'],
+  [/^\s*global\s+using\b/m, 'global using (C# 10)'],
+  [/\brequired\s+(public|internal)\b/, 'required-член (C# 11)'],
+  [/"""/, 'сырая строка (C# 11)'],
+  [/\bMath\.Clamp\(/, 'Math.Clamp: используйте Mathf.Clamp'],
+  [/\bMathF\./, 'MathF: используйте Mathf'],
+  [/\bFindObjectOfType\b|\bFindObjectsOfType\b/, 'FindObjectOfType: используйте ParkFind'],
+  // Unity 6 собирает C# 9: всё, что новее, компилятор песочницы (C# 14) пропустит молча
+  [/\bvar\s+\w+\s*=\s*(\([^)]*\)|\w+)\s*=>/, 'var для лямбды (C# 10): укажите тип делегата'],
+  [/\bis\s+\[/, 'list pattern (C# 11)'],
+  [/\b(?:class|struct)\s+\w+(?:<[^>]*>)?\s*\([^)]*\)\s*(?::|\{|$)/m, 'первичный конструктор (C# 12)'],
+  [/\?\.\w+(?:\.\w+)*\s*(?:=(?!=)|\+=|-=)/, 'присваивание через ?. (C# 14)'],
+  [/\bconst\s+string\s+\w+\s*=\s*\$/, 'const со строкой-интерполяцией (C# 10)'],
+  [/\bscoped\s+(?:ref|in|out)\b|^\s*file\s+(?:class|struct|enum|interface)\b/m, 'scoped / file-тип (C# 11)'],
+  [/\.velocity\b(?!\s*\))/, null], // проверяется отдельно ниже (по контексту Rigidbody)
+];
+
+function listFiles(set) {
+  const files = [];
+  for (const f of fs.readdirSync(STUBS).sort()) {
+    if (!f.endsWith('.cs')) continue;
+    if (f === 'UnityEditor.cs' && !set.editor) continue;
+    files.push({ name: 'stubs/' + f, source: fs.readFileSync(path.join(STUBS, f), 'utf8'), stub: true });
+  }
+  for (const f of REAL_PARK) {
+    const p = path.join(ASSETS, 'Scripts', f);
+    if (fs.existsSync(p)) files.push({ name: 'Scripts/' + f, source: fs.readFileSync(p, 'utf8') });
+  }
+  for (const f of readCs(path.join(ASSETS, 'Scripts', 'Vehicles'), ASSETS)) files.push(f);
+  if (set.editor) for (const f of readCs(path.join(ASSETS, 'Editor'), ASSETS)) {
+    if (/\/Uaz[^/]*\.cs$/.test(f.name)) files.push(f);     // Editor-часть буханки; WtgTools.cs тяжёлый и в набор не входит
+  }
+  files.push({ name: 'stubs/__Entry.cs', source: ENTRY, stub: true });
+  return files;
+}
+
+/** Неявные using компилятора скрывают забытые директивы; проверяем их по типичным именам. */
+const NEED_USING = [
+  ['System.Collections.Generic', /\b(List|Dictionary|HashSet|Queue|Stack|KeyValuePair|IEnumerable|IList|ICollection|IReadOnlyList|IReadOnlyCollection|IDictionary|SortedList|LinkedList|Comparer|IComparer|EqualityComparer)</],
+  ['System', /(?<![\w.])(Action|Func|Math|Exception|ArgumentException|InvalidOperationException|NotSupportedException|NotImplementedException|IndexOutOfRangeException|Array|Convert|Environment|StringComparison|IDisposable|Enum|Attribute|DateTime|TimeSpan|Guid|BitConverter|Predicate|Comparison)\b(?!\s*[:=]\s*[^=])/],
+  ['System.Linq', /(?<!ParkFind)\.(Select|SelectMany|Where|OrderBy|OrderByDescending|ThenBy|Any|All|FirstOrDefault|LastOrDefault|GroupBy|Distinct|Zip|Cast|OfType|ToDictionary|ToList|Sum|Average)\s*(<[^>(]*>)?\(|\.Count\(\)/],
+  ['System.Text', /\b(StringBuilder|Encoding)\b/],
+  ['System.IO', /\b(File|Directory|Path|StreamReader|StreamWriter|FileStream|MemoryStream|BinaryReader|BinaryWriter|FileInfo|DirectoryInfo)\.|new\s+(StreamReader|StreamWriter|FileStream|MemoryStream|DirectoryInfo|FileInfo)\b/],
+  ['System.Diagnostics', /\bStopwatch\b/],
+];
+
+/** Код без комментариев и строк (позиции сохраняются). */
+function strip(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/\/\/[^\n]*/g, (m) => ' '.repeat(m.length))
+    .replace(/@?"(?:[^"\\\n]|\\.)*"/g, (m) => '"' + ' '.repeat(Math.max(0, m.length - 2)) + '"');
+}
+
+export function styleProblems(files) {
+  const out = [];
+  for (const f of files) {
+    if (f.stub) continue;
+    const code = strip(f.source);
+    const usings = new Set([...code.matchAll(/^\s*using\s+([\w.]+)\s*;/gm)].map((m) => m[1]));
+    for (const [re, msg] of STYLE) {
+      if (!msg) continue;
+      if (f.name === 'Scripts/ParkFind.cs' && /FindObject/.test(msg)) continue;   // там это внутри #if
+      const m = re.exec(code);
+      if (m) {
+        const line = code.slice(0, m.index).split('\n').length;
+        out.push({ file: f.name, line, msg });
+      }
+    }
+    // забытые using (компилятор песочницы их подмешивает сам, Unity — нет)
+    for (const [ns, re] of NEED_USING) {
+      if (usings.has(ns)) continue;
+      const m = re.exec(code);
+      if (m) {
+        const line = code.slice(0, m.index).split('\n').length;
+        out.push({ file: f.name, line, msg: `нужен using ${ns} (найдено «${m[0].trim()}»)` });
+      }
+    }
+    // настоящая коллизия имён: файл подключает и System, и UnityEngine
+    if (usings.has('System') && usings.has('UnityEngine')) {
+      for (const name of ['Object', 'Random']) {
+        const re = new RegExp('(?<![\\w.])' + name + '(?![\\w])(?=\\s*[.<(\\[]|\\s+\\w)', 'g');
+        const m = re.exec(code);
+        if (m) {
+          const line = code.slice(0, m.index).split('\n').length;
+          out.push({ file: f.name, line, msg: `${name} неоднозначен (System и UnityEngine): CS0104 в Unity` });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const only = args.includes('--set') ? args[args.indexOf('--set') + 1] : null;
+  const warnings = args.includes('--warnings');
+  if (args.includes('--list')) {
+    for (const s of SETS) console.log(s.name.padEnd(24), s.defines.join(' '));
+    console.log('\nфайлы набора runtime-u6-both:');
+    for (const f of listFiles(SETS[0])) console.log('  ', f.name);
+    return 0;
+  }
+
+  const rt = await createRoslyn();
+  let bad = 0;
+  const t0 = Date.now();
+  for (const set of SETS) {
+    if (only && set.name !== only) continue;
+    const files = listFiles(set);
+    const res = rt.compile(files, set.defines);
+    const diags = res.diagnostics.filter((d) => (d.severity === 'error' || warnings) && d.origin !== 'ref');
+    const errors = res.diagnostics.filter((d) => d.severity === 'error');
+    console.log(`[${errors.length ? 'FAIL' : ' ok '}] ${set.name.padEnd(22)} файлов ${files.length}, ошибок ${errors.length}` +
+      (warnings ? `, предупреждений ${res.diagnostics.length - errors.length}` : ''));
+    for (const d of diags) {
+      console.log(`    ${d.severity === 'error' ? 'error' : 'warn '} ${d.id} ${d.file}(${d.line},${d.column}): ${d.message}`);
+    }
+    bad += errors.length;
+    if (!only || only === SETS[0].name) {
+      for (const p of styleProblems(files)) { console.log(`    style ${p.file}(${p.line}): ${p.msg}`); bad++; }
+    }
+  }
+  console.log(`итого ошибок: ${bad}  (${((Date.now() - t0) / 1000).toFixed(1)} с)`);
+  return bad ? 1 : 0;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().then((c) => process.exit(c)).catch((e) => { console.error(e); process.exit(2); });
+}

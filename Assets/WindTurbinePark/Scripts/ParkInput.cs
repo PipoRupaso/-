@@ -139,6 +139,25 @@ namespace WindTurbinePark
             }
         }
 
+        /// <summary>Колесо мыши за кадр: -1, 0 или +1 (в обоих режимах ввода).</summary>
+        public static float Scroll
+        {
+            get
+            {
+#if ENABLE_LEGACY_INPUT_MANAGER
+                if (!NewOnly) return Mathf.Clamp(Read(() => Input.mouseScrollDelta.y), -1f, 1f);
+#endif
+#if ENABLE_INPUT_SYSTEM
+                if (Mouse.current != null)
+                {
+                    float y = Mouse.current.scroll.ReadValue().y;
+                    return Mathf.Abs(y) < 0.01f ? 0f : Mathf.Sign(y);
+                }
+#endif
+                return 0f;
+            }
+        }
+
         public static bool MouseDown(int button)
         {
 #if ENABLE_LEGACY_INPUT_MANAGER
@@ -197,7 +216,15 @@ namespace WindTurbinePark
                 case KeyCode.E: return k.eKey.isPressed;
                 case KeyCode.Q: return k.qKey.isPressed;
                 case KeyCode.F: return k.fKey.isPressed;
+                case KeyCode.C: return k.cKey.isPressed;
+                case KeyCode.V: return k.vKey.isPressed;
+                case KeyCode.R: return k.rKey.isPressed;
+                case KeyCode.H: return k.hKey.isPressed;
+                case KeyCode.L: return k.lKey.isPressed;
+                case KeyCode.X: return k.xKey.isPressed;
                 case KeyCode.Space: return k.spaceKey.isPressed;
+                case KeyCode.LeftControl: return k.leftCtrlKey.isPressed;
+                case KeyCode.RightControl: return k.rightCtrlKey.isPressed;
                 case KeyCode.LeftShift: return k.leftShiftKey.isPressed;
                 case KeyCode.RightShift: return k.rightShiftKey.isPressed;
                 case KeyCode.Escape: return k.escapeKey.isPressed;
@@ -224,6 +251,11 @@ namespace WindTurbinePark
             if (k == null) return false;
             switch (key)
             {
+                case KeyCode.Alpha1: return k.digit1Key.wasPressedThisFrame;
+                case KeyCode.Alpha2: return k.digit2Key.wasPressedThisFrame;
+                case KeyCode.Alpha3: return k.digit3Key.wasPressedThisFrame;
+                case KeyCode.Alpha4: return k.digit4Key.wasPressedThisFrame;
+                case KeyCode.Alpha5: return k.digit5Key.wasPressedThisFrame;
                 case KeyCode.W: return k.wKey.wasPressedThisFrame;
                 case KeyCode.A: return k.aKey.wasPressedThisFrame;
                 case KeyCode.S: return k.sKey.wasPressedThisFrame;
@@ -231,6 +263,12 @@ namespace WindTurbinePark
                 case KeyCode.E: return k.eKey.wasPressedThisFrame;
                 case KeyCode.Q: return k.qKey.wasPressedThisFrame;
                 case KeyCode.F: return k.fKey.wasPressedThisFrame;
+                case KeyCode.C: return k.cKey.wasPressedThisFrame;
+                case KeyCode.V: return k.vKey.wasPressedThisFrame;
+                case KeyCode.R: return k.rKey.wasPressedThisFrame;
+                case KeyCode.H: return k.hKey.wasPressedThisFrame;
+                case KeyCode.L: return k.lKey.wasPressedThisFrame;
+                case KeyCode.X: return k.xKey.wasPressedThisFrame;
                 case KeyCode.Space: return k.spaceKey.wasPressedThisFrame;
                 case KeyCode.Escape: return k.escapeKey.wasPressedThisFrame;
                 case KeyCode.UpArrow: return k.upArrowKey.wasPressedThisFrame;

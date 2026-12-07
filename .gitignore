@@ -13,9 +13,15 @@
 *.booproj
 *.userprefs
 
+# Локальные полные архивы исходников, окружения и кеши
+deliverables/
+.venv/
+
 # генератор и превью
 __pycache__/
 *.pyc
 web/node_modules/
 web/.cache/
+tools/csharp/node_modules/
+tools/uaz/viewer/node_modules/
 .DS_Store

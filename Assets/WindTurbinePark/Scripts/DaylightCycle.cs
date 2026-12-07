@@ -58,7 +58,10 @@ namespace WindTurbinePark
         public bool driveSky = true;
 
         ParkSky _sky;
+        GroundMist _mist;
         float _hour;
+        // -1: автоматическое утро, 0: выключено, 1: включено клавишей 5.
+        int _fogOverride = -1;
 
         /// <summary>Текущий час 0..24 (для HUD и отладки).</summary>
         public float Hour => _hour;
@@ -73,18 +76,40 @@ namespace WindTurbinePark
             if (sun == null) sun = FindParkSun();
             if (alwaysSunset) _hour = sunsetHour;
             else if (!followSystemClock) _hour = manualHour;
+            ParkFind.ConfigureMetalGlints(ParkFind.All<Renderer>());
             _sky = driveSky ? ParkSky.Ensure() : null;
+            if (Application.isPlaying && driveFog)
+            {
+                _mist = GetComponent<GroundMist>();
+                if (_mist == null) _mist = gameObject.AddComponent<GroundMist>();
+            }
             if (driveSky && _sky != null) _sky.coverage = 0.45f;
             Apply(force: true);
         }
 
         void Update()
         {
+            if (ParkInput.Down(KeyCode.Alpha1)) SetTimePreset(7.5f);
+            else if (ParkInput.Down(KeyCode.Alpha2)) SetTimePreset(12f);
+            else if (ParkInput.Down(KeyCode.Alpha3)) SetTimePreset(18.6f);
+            else if (ParkInput.Down(KeyCode.Alpha4)) SetTimePreset(0f);
+            if (ParkInput.Down(KeyCode.Alpha5)) _fogOverride = _fogOverride == 1 ? 0 : 1;
             // «Вечный закат»: солнце стоит низко над горизонтом, картинка
             // тёплая и контрастная. Никакой ночи — так просили.
             if (alwaysSunset && Mathf.Abs(_hour - sunsetHour) > 0.01f)
                 _hour = sunsetHour;
             Apply(force: false);
+        }
+
+        /// <summary>Зафиксировать выбранное время, независимо от системных часов.</summary>
+        public void SetTimePreset(float hour)
+        {
+            alwaysSunset = false;
+            followSystemClock = false;
+            manualTimeScale = 0f;
+            manualHour = Mathf.Repeat(hour, 24f);
+            _hour = manualHour;
+            Apply(force: true);
         }
 
         /// <summary>Кнопка в инспекторе: взять реальное время прямо сейчас.</summary>
@@ -160,13 +185,13 @@ namespace WindTurbinePark
 
             // ---- туман и фон ------------------------------------------------
             float dn = alwaysSunset ? 0.75f
-                                    : Mathf.Clamp01(Mathf.InverseLerp(5f, 19f, h));
+                : Mathf.Clamp01(Mathf.Sin(Mathf.Clamp01(Mathf.InverseLerp(5f, 19.5f, h)) * Mathf.PI) * 1.3f);
             Color fogDay = new Color(0.66f, 0.71f, 0.72f);
             Color fogNight = new Color(0.05f, 0.07f, 0.12f);
             Color fogDusk = new Color(0.86f, 0.58f, 0.42f);
             Color fogCol = Color.Lerp(fogNight, fogDay, dn);
             float dusk = alwaysSunset ? 0.85f
-                : 1f - Mathf.Abs(Mathf.Clamp01((h - 5f) / 14f) * 2f - 1f);
+                : Mathf.Clamp01(1f - Mathf.Min(Mathf.Abs(h - 6.5f), Mathf.Abs(h - 18.5f)) / 2.5f);
             fogCol = Color.Lerp(fogCol, fogDusk, dusk * 0.55f);
 
             if (driveFog)
@@ -176,8 +201,11 @@ namespace WindTurbinePark
                 RenderSettings.fogColor = force ? fogCol
                     : Color.Lerp(RenderSettings.fogColor, fogCol, 0.08f);
                 // на большой карте дальность тумана тоже большая
-                RenderSettings.fogStartDistance = Mathf.Lerp(600f, 1800f, dn);
-                RenderSettings.fogEndDistance = Mathf.Lerp(2600f, 7000f, dn);
+                float morningFog = _fogOverride >= 0 ? _fogOverride :
+                    (alwaysSunset ? 0f : Mathf.Clamp01(1f - Mathf.Abs(h - 7.5f) / 2f));
+                if (_mist != null) _mist.strength = morningFog;
+                RenderSettings.fogStartDistance = Mathf.Lerp(Mathf.Lerp(600f, 1800f, dn), 35f, morningFog);
+                RenderSettings.fogEndDistance = Mathf.Lerp(Mathf.Lerp(2600f, 7000f, dn), 250f, morningFog);
             }
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
@@ -192,9 +220,11 @@ namespace WindTurbinePark
             // ---- небо и облака ---------------------------------------------
             if (_sky != null)
             {
-                Color zen = Color.Lerp(new Color(0.02f, 0.04f, 0.10f),
+                _sky.night = 1f - dn;
+                if (sun != null) _sky.sunDirection = -sun.transform.forward;
+                Color zen = Color.Lerp(new Color(0.001f, 0.002f, 0.004f),
                                        new Color(0.20f, 0.42f, 0.78f), dn);
-                Color hor = Color.Lerp(new Color(0.08f, 0.11f, 0.20f),
+                Color hor = Color.Lerp(new Color(0.004f, 0.006f, 0.012f),
                                        new Color(0.68f, 0.79f, 0.90f), dn);
                 hor = Color.Lerp(hor, new Color(0.95f, 0.62f, 0.42f), dusk * 0.5f);
                 _sky.zenith = force ? zen : Color.Lerp(_sky.zenith, zen, 0.08f);
@@ -210,9 +240,9 @@ namespace WindTurbinePark
                 }
                 else
                 {
-                    _sky.cloudLit = Color.Lerp(new Color(0.20f, 0.24f, 0.34f),
+                    _sky.cloudLit = Color.Lerp(new Color(0.008f, 0.01f, 0.018f),
                                                new Color(0.97f, 0.97f, 0.99f), dn);
-                    _sky.cloudShade = Color.Lerp(new Color(0.10f, 0.12f, 0.19f),
+                    _sky.cloudShade = Color.Lerp(new Color(0.003f, 0.004f, 0.008f),
                                                  new Color(0.62f, 0.66f, 0.74f), dn);
                 }
             }

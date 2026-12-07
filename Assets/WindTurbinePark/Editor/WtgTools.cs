@@ -77,7 +77,7 @@ namespace WindTurbinePark.EditorTools
             {
                 ti.alphaSource = TextureImporterAlphaSource.FromInput;
                 ti.alphaIsTransparency = true;
-                ti.maxTextureSize = 128;
+                ti.maxTextureSize = 256; // атласы цветов 256×128, не сжимать до половины
                 ti.wrapMode = TextureWrapMode.Clamp;
             }
         }
@@ -169,6 +169,7 @@ namespace WindTurbinePark.EditorTools
                 var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
                 if (tex != null && mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
                 if (mat.HasProperty("_Snap")) mat.SetFloat("_Snap", 180f);
+                if (mat.HasProperty("_Ambient")) mat.SetFloat("_Ambient", 0.20f);
                 if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", kv.Value.metallic);
                 if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", kv.Value.smoothness);
                 EditorUtility.SetDirty(mat);
@@ -209,10 +210,20 @@ namespace WindTurbinePark.EditorTools
                     {
                         var src = r.sharedMaterials[i];
                         if (src == null) continue;
-                        var m = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialDir}/M_{src.name}.mat");
+                        // У каждого экземпляра свой номер: импортёр иногда переименовывает материал.
+                        string importedName = src.name;
+                        // Извлечённые в проект материалы имеют префикс M_, а Unity
+                        // может дописать Instance; оба варианта сопоставляем с каталогом.
+                        if (importedName.StartsWith("M_", System.StringComparison.OrdinalIgnoreCase))
+                            importedName = importedName.Substring(2);
+                        if (importedName.EndsWith(" (Instance)", System.StringComparison.Ordinal))
+                            importedName = importedName.Substring(0, importedName.Length - " (Instance)".Length);
+                        string materialName = importedName.StartsWith("number", System.StringComparison.OrdinalIgnoreCase)
+                            ? $"number_{t.id}" : importedName;
+                        var m = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialDir}/M_{materialName}.mat");
                         // если материал почему-то не собрался — делаем его на месте,
                         // иначе модель останется серой/розовой
-                        if (m == null) m = FallbackMaterial(src.name);
+                        if (m == null) m = FallbackMaterial(materialName);
                         mats[i] = m != null ? m : src;
                     }
                     r.sharedMaterials = mats;
@@ -1076,6 +1087,10 @@ namespace WindTurbinePark.EditorTools
                 sb.AppendLine("[ВЭУ] ПОДСКАЗКА: нет объекта «Daylight» — небо и время " +
                               "суток не управляются. Выполните пункт 3 (или 6).");
 
+            sb.AppendLine($"[ВЭУ] буханка: в сцене {ParkFind.All<UazVehicle>().Length}, " +
+                          $"модель {(File.Exists(UazBuilder.ModelPath) ? "есть" : "НЕТ")}, " +
+                          $"префаб {(File.Exists(UazBuilder.PrefabPath) ? "есть" : "НЕТ — Tools → ВЭУ → 8")}");
+
             var srp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
             sb.AppendLine($"[ВЭУ] пайплайн: {(srp == null ? "Built-in" : srp.GetType().Name)}");
             sb.AppendLine($"[ВЭУ] цветовое пространство: {PlayerSettings.colorSpace}");
@@ -1214,6 +1229,9 @@ namespace WindTurbinePark.EditorTools
             // иначе трава вырастает в центре карты, а вы стоите у площадки 01
             CreatePlayer();
 
+            // Буханка рядом с игроком: ездит на WASD, садиться по F (если модель уже импортирована)
+            UazBuilder.PlaceInSceneIfPossible();
+
             // Колышущаяся трава: один меш на чанк, детальный LOD — по подходу
             AddGrass(field);
 
@@ -1252,7 +1270,7 @@ namespace WindTurbinePark.EditorTools
             Debug.Log("[ВЭУ] сцена парка создана · небо с облаками и время суток " +
                       "по вашим часам — крутите в инспекторе объекта «Daylight» " +
                       "ползунок Manual Hour\n" +
-                      "Play → WASD, Shift, ЛКМ — обзор, E — лестница");
+                      "Play → WASD, Shift, ЛКМ — обзор, E — лестница, F — сесть в буханку");
         }
 
         /// <summary>Первое направленное солнце в сцене (его крутит DaylightCycle).</summary>

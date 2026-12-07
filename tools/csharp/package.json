@@ -1,0 +1,13 @@
+{
+  "name": "wtg-csharp-check",
+  "private": true,
+  "type": "module",
+  "description": "Настоящий компилятор C# (Roslyn 5, WebAssembly) для песочницы без Unity: проверка скриптов против заглушек UnityEngine и прогон физики машины без редактора.",
+  "scripts": {
+    "check": "node check.mjs",
+    "sim": "node sim.mjs"
+  },
+  "dependencies": {
+    "@code-playpad/csharp-toolchain": "0.1.0"
+  }
+}

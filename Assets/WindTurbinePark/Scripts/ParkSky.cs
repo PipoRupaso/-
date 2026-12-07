@@ -37,6 +37,8 @@ namespace WindTurbinePark
         public float weatherPeriod = 180f;
 
         [Header("Цвета (обновляет DaylightCycle)")]
+        [Range(0f, 1f)] public float night;
+        public Vector3 sunDirection = Vector3.up;
         public Color zenith = new Color(0.20f, 0.42f, 0.78f);
         public Color horizon = new Color(0.68f, 0.79f, 0.90f);
         public Color cloudLit = new Color(0.97f, 0.97f, 0.99f);
@@ -229,6 +231,8 @@ namespace WindTurbinePark
 
             _mat.SetVector(CloudOffsetId, new Vector4(-dir.x * _t, -dir.y * _t, 0f, 0f));
             _mat.SetFloat(CoverageId, coverage);
+            _mat.SetFloat("_Night", night);
+            _mat.SetVector("_SunDir", new Vector4(sunDirection.x, sunDirection.y, sunDirection.z, 0f));
             _mat.SetFloat(ScaleId, cloudScale);
             _mat.SetColor(ZenithId, zenith);
             _mat.SetColor(HorizonId, horizon);

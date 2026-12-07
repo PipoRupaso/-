@@ -111,56 +111,53 @@ def make_blade(seed: int, height: float = 0.94, curve: float = 0.16) -> Image.Im
     return img
 
 
-def make_flower(seed: int, petal, centre, petals: int = 9,
-                head: float = 0.80) -> Image.Image:
-    """Цветок: тонкий стебель + розетка лепестков у верха карточки.
-
-    Карточка та же 64×128, что у травинки, поэтому цветок рисуется тем же
-    мешем и тем же шейдером — меняется только слот текстуры (вариант 4…7).
-    """
+def make_flower(seed: int, kind: int) -> Image.Image:
+    """Одна карточка полевого цветка, четыре детерминированные вариации каждого вида."""
     rng = random.Random(seed)
     W, H = 64, 128
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    base_y = H - 1
-    top_y = int(H * (1.0 - head))
-    x0 = W * 0.5 + rng.uniform(-3.0, 3.0)
-    bend = rng.choice((-1, 1)) * rng.uniform(2.0, 6.0)
-    # стебель: тонкий, зеленее травы — цветок должен читаться на её фоне
-    steps = 22
-    prev = None
-    for i in range(steps + 1):
-        t = i / steps
-        y = base_y - (base_y - top_y) * t
-        x = x0 + bend * (t ** 1.7)
-        w = 1.7 - 0.7 * t
-        col = (int(52 + 34 * t), int(78 + 46 * t), int(34 + 20 * t), 255)
-        if prev is not None:
-            px, py, pw = prev
-            d.polygon([(px - pw, py), (px + pw, py), (x + w, y), (x - w, y)], fill=col)
-        prev = (x, y, w)
-    # пара листиков у корня
-    for side in (-1, 1):
-        ly = base_y - (base_y - top_y) * rng.uniform(0.35, 0.5)
-        lx = x0 + side * rng.uniform(4, 8)
-        d.polygon([(x0, ly + 3), (lx, ly - 4), (x0 + side * 4, ly + 6)],
-                  fill=(44, 70, 30, 255))
-    # розетка лепестков
-    cx = x0 + bend
-    cy = top_y + rng.uniform(1.0, 3.0)
-    r_out = rng.uniform(7.0, 9.5)
-    for i in range(petals):
-        a = math.pi * 2 * i / petals + rng.uniform(-0.12, 0.12)
-        # лепестки разнесены по радиусу: иначе розетка сливается в круглый комок
-        px = cx + math.cos(a) * r_out * 0.74
-        py = cy + math.sin(a) * r_out * 0.72
-        rr = r_out * rng.uniform(0.34, 0.42)
-        shade = rng.uniform(0.88, 1.06)
-        c = tuple(max(0, min(255, int(ch * shade))) for ch in petal) + (255,)
-        d.ellipse([px - rr, py - rr, px + rr, py + rr], fill=c)
-    # серединка поверх лепестков
-    cr = rng.uniform(2.6, 3.4)
-    d.ellipse([cx - cr, cy - cr, cx + cr, cy + cr], fill=centre + (255,))
+    x0 = 32 + rng.randint(-3, 3)
+    cx = x0 + rng.randint(-6, 6)
+    cy = rng.randint(19, 30)
+    d.line([(x0, 127), (x0 + (cx-x0)*0.35, 78), (cx, cy)], fill=(63, 96, 43, 255), width=3)
+    d.line([(x0, 127), (cx, cy)], fill=(105, 133, 60, 255), width=1)
+    for side, y in [(-1, 86), (1, 69), (-1, 55)]:
+        x = x0 + (cx-x0)*(127-y)/(127-cy)
+        tip = (x + side*rng.randint(10, 16), y-rng.randint(10, 17))
+        d.polygon([(x,y+5), tip, (x+side*6,y-3)], fill=(58,100,43,255))
+        d.line([(x,y+2), tip], fill=(104,140,62,255), width=1)
+    if kind == 3:  # клевер: множество отдельных трубчатых цветков
+        for j in range(75):
+            a = rng.uniform(0, 2*math.pi)
+            r = math.sqrt(rng.random()) * 9
+            x, y = cx + math.cos(a)*r, cy + math.sin(a)*r*0.8
+            col = rng.choice([(193,102,137,255),(223,137,165,255),(239,170,184,255),(178,90,124,255)])
+            d.line([(x,y+2),(x+rng.uniform(-1,1),y-2)], fill=col, width=2)
+    else:
+        petals = (15, 11, 7)[kind]
+        palette = [(232,231,211), (72,118,190), (230,191,43)]
+        for i in range(petals):
+            a = 2*math.pi*i/petals + rng.uniform(-0.08,0.08)
+            length = rng.uniform(8, 11) if kind != 2 else rng.uniform(7, 9)
+            r0 = 3 if kind != 2 else 2.5
+            # узкие вытянутые лепестки, с более тёмным основанием
+            dx,dy = math.cos(a),math.sin(a)*0.75
+            px,py = -math.sin(a), math.cos(a)*0.75
+            w = (2.0 if kind == 0 else 2.5 if kind == 1 else 3.3)
+            shade = rng.uniform(0.87, 1.08)
+            col = tuple(min(255,int(c*shade)) for c in palette[kind])+(255,)
+            points=[(cx+dx*r0+px*w*0.5,cy+dy*r0+py*w*0.5),
+                    (cx+dx*length+px*w*0.65,cy+dy*length+py*w*0.65),
+                    (cx+dx*(length+1),cy+dy*(length+1)),
+                    (cx+dx*length-px*w*0.65,cy+dy*length-py*w*0.65),
+                    (cx+dx*r0-px*w*0.5,cy+dy*r0-py*w*0.5)]
+            d.polygon(points, fill=col)
+        center = [(210,157,38,255),(38,66,127,255),(176,124,27,255)][kind]
+        d.ellipse((cx-3,cy-2,cx+3,cy+2),fill=center)
+        for j in range(9):
+            dx,dy=rng.randint(-2,2),rng.randint(-1,1)
+            d.point((cx+dx,cy+dy),fill=(240,201,77,255) if kind != 1 else (116,150,205,255))
     return img
 
 
@@ -173,19 +170,23 @@ def main():
         path = os.path.join(TEX, f"tuft_{i}.png")
         img.save(path)
         made.append(os.path.basename(path))
-    # 4…7 — цветы: ромашка, василёк, лютик, клевер
-    flowers = (
-        ((250, 248, 238), (240, 196, 60), 11),   # ромашка
-        ((120, 150, 226), (206, 214, 240), 8),   # василёк
-        ((246, 214, 74),  (240, 150, 46), 7),    # лютик
-        ((232, 146, 178), (250, 232, 238), 9),   # клевер
-    )
-    for i, (petal, centre, petals) in enumerate(flowers):
-        img = make_flower(seed=8100 + i * 53, petal=petal, centre=centre,
-                          petals=petals, head=0.74 + 0.05 * i)
+    # Каждый из четырёх слотов — атлас четырёх разных силуэтов одного вида.
+    for i in range(4):
+        atlas = Image.new("RGBA", (256, 128), (0, 0, 0, 0))
+        for variant in range(4):
+            atlas.paste(make_flower(8100 + i * 197 + variant * 53, i), (variant * 64, 0))
         path = os.path.join(TEX, f"tuft_{4 + i}.png")
-        img.save(path)
+        atlas.save(path)
         made.append(os.path.basename(path))
+    effects = os.path.join(REPO, "Assets", "WindTurbinePark", "Resources", "GrassEffects")
+    os.makedirs(effects, exist_ok=True)
+    make_blade(seed=4200).save(os.path.join(effects, "tuft_fx_blade.png"))
+    make_flower(seed=8100, kind=0).save(os.path.join(effects, "tuft_fx_flower.png"))
+    dirt = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(dirt)
+    draw.ellipse((3, 3, 28, 28), fill=(157, 121, 81, 255))
+    draw.ellipse((6, 5, 19, 17), fill=(190, 155, 108, 255))
+    dirt.save(os.path.join(effects, "tuft_fx_dirt.png"))
     print(f"grass_tex: {len(made)} карточек (4 травинки + 4 цветка) -> "
           f"{', '.join(made)}")
 
