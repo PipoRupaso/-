@@ -272,7 +272,7 @@ namespace WindTurbinePark
             return Mathf.RoundToInt(_p.cellSize * _p.cellSize * Density(code));
         }
 
-        /// <summary>Код кольца ячейки: младшие два бита — плотность (60/16/5/1), значение 4 — «дальний ярус» (крупнее, рисуется только вдали).</summary>
+        /// <summary>Код кольца ячейки: 0..3 — плотность 60/16/5/1. Растения не удаляются при смене LOD.</summary>
         int CodeOf(float dist)
         {
             // Позиции и внешний вид первых кандидатов общие для всех LOD.
@@ -568,7 +568,7 @@ namespace WindTurbinePark
                 buf[n * 2 + 1] = new Vector4(
                     Hash(cx, cz, i, 4) * Mathf.PI * 2f,
                     Hash(cx, cz, i, 5) * 6.283f,
-                    i / (_p.cellSize * _p.cellSize),
+                    0f, // всё поле использует основной ярус; номер кандидата не является LOD
                     width);
                 n++;
             }

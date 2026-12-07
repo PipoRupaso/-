@@ -142,21 +142,27 @@ Shader "WindTurbinePark/RetroPS1"
                 float4 shadowCoord = TransformWorldToShadowCoord(
                     ApplyShadowBias(i.worldPos, i.nrm, mainLight.direction));
                 mainLight = GetMainLight(shadowCoord);
-                float ndl = saturate(dot(n, mainLight.direction)) * mainLight.shadowAttenuation;
-                // ambient: SH + постоянная добавка, иначе небо с одной
-                // направленной лампой даёт почти чёрные бока башни
-                float3 amb = SampleSH(n) * _Ambient + unity_AmbientSky.rgb * 0.25;
-                amb = max(amb, unity_AmbientEquator.rgb * 0.18);
+                // Мягкий Ламберт вместо жёсткого бинарного света. Тень
+                // гасит прямой свет, но оставляет читаемый объём предмета.
+                float wrapped = saturate((dot(n, mainLight.direction) + 0.10) / 1.10);
+                float ndl = wrapped * lerp(0.30, 1.0, mainLight.shadowAttenuation);
+                // Полусферическое ambient: небо сверху, земля снизу. Никакой
+                // постоянной «заливки» — ночью объекты действительно темнеют.
+                float3 amb = SampleSH(n) * (_Ambient * 1.15f)
+                           + SampleSH(float3(0, 1, 0)) * 0.10f;
+                amb *= lerp(0.68f, 1.0f, saturate(n.y * 0.5f + 0.5f));
 
                 tex.rgb = distantMeadow(tex.rgb, i.worldPos);
-                float3 diffuse = tex.rgb * (ndl * mainLight.color + amb + _Ambient * 0.35);
+                float3 diffuse = tex.rgb * (ndl * mainLight.color + amb);
                 #if defined(_ADDITIONAL_LIGHTS)
                 uint lightCount = GetAdditionalLightsCount();
                 for (uint li = 0u; li < lightCount; ++li)
                 {
-                    Light extra = GetAdditionalLight(li, i.worldPos, half4(1, 1, 1, 1));
+                    // Координаты теней дополнительного источника нельзя
+                    // подменять единицей: это давало чёрные/сломанные пятна.
+                    Light extra = GetAdditionalLight(li, i.worldPos);
                     diffuse += tex.rgb * extra.color * extra.distanceAttenuation
-                             * extra.shadowAttenuation * saturate(dot(n, extra.direction));
+                             * saturate(dot(n, extra.direction));
                 }
                 #endif
                 diffuse += tex.rgb * (VehicleLamp(i.worldPos, n, _ParkLamp0)
@@ -167,9 +173,15 @@ Shader "WindTurbinePark/RetroPS1"
                 float3 h = normalize(mainLight.direction + viewDir);
                 float spec = pow(saturate(dot(n, h)), _SpecPower) * _SpecIntensity;
                 float glint = pow(saturate(dot(n, h)), 48.0) * _MetalBloom * 1.25 * ndl;
-                diffuse += (spec + glint) * mainLight.color;
+                diffuse += (spec + glint) * mainLight.color * mainLight.shadowAttenuation;
+                // Очень слабый контровой свет связывает силуэт с небом, не
+                // заменяя нормальные тени и не создавая металлический блум.
+                float rim = pow(1.0 - saturate(dot(n, viewDir)), 3.0);
+                diffuse += amb * rim * 0.08f;
 
                 half4 o = half4(diffuse, tex.a);
+                // Мягкое тональное сжатие вместо выбеливания всей сцены.
+                o.rgb = o.rgb / (1.0 + o.rgb * 0.10);
                 o.rgb = MixFog(o.rgb, i.fogCoord);
                 return o;
             }
@@ -324,10 +336,13 @@ Shader "WindTurbinePark/RetroPS1"
                 float3 n = normalize(i.nrm);
                 float3 l = normalize(_WorldSpaceLightPos0.xyz);
                 UNITY_LIGHT_ATTENUATION(shadowAtten, i, i.worldPos)
-                float ndl = saturate(dot(n, l)) * shadowAtten;
-                float3 amb = ShadeSH9(float4(n, 1.0)) * _Ambient;
+                float ndl = saturate((dot(n, l) + 0.10) / 1.10)
+                          * lerp(0.30, 1.0, shadowAtten);
+                float3 amb = ShadeSH9(float4(n, 1.0)) * (_Ambient * 1.15)
+                           + ShadeSH9(float4(0, 1, 0, 1)) * 0.10;
+                amb *= lerp(0.68, 1.0, saturate(n.y * 0.5 + 0.5));
                 tex.rgb = distantMeadow(tex.rgb, i.worldPos);
-                float3 diffuse = tex.rgb * (ndl * _LightColor0.rgb + amb + _Ambient * 0.35)
+                float3 diffuse = tex.rgb * (ndl * _LightColor0.rgb + amb)
                                + tex.rgb * (VehicleLamp(i.worldPos, n, _ParkLamp0)
                                           + VehicleLamp(i.worldPos, n, _ParkLamp1))
                                + _EmissionColor.rgb;
@@ -336,9 +351,12 @@ Shader "WindTurbinePark/RetroPS1"
                 float3 h = normalize(l + viewDir);
                 float spec = pow(saturate(dot(n, h)), _SpecPower) * _SpecIntensity;
                 float glint = pow(saturate(dot(n, h)), 48.0) * _MetalBloom * 1.25 * ndl;
-                diffuse += (spec + glint) * _LightColor0.rgb;
+                diffuse += (spec + glint) * _LightColor0.rgb * shadowAtten;
+                float rim = pow(1.0 - saturate(dot(n, viewDir)), 3.0);
+                diffuse += amb * rim * 0.08;
 
                 half4 o = half4(diffuse, tex.a);
+                o.rgb = o.rgb / (1.0 + o.rgb * 0.10);
                 UNITY_APPLY_FOG(i.fogCoord, o);
                 return o;
             }

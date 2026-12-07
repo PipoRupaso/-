@@ -65,13 +65,13 @@ namespace WindTurbinePark
 
         [Header("Вид")]
         [Tooltip("Размер травинки: x — ширина, y — высота, z — доп. ширина")]
-        public Vector3 bladeSize = new Vector3(0.34f, 1.05f, 0.34f);
+        public Vector3 bladeSize = new Vector3(0.50f, 0.78f, 0.50f);
         [Tooltip("Разброс высоты: 0.42 = травинки от 0.58x до 1.42x средней высоты")]
         [Range(0f, 0.9f)] public float heightVariation = 0.42f;
         [Tooltip("Разброс ширины (то же самое, но для толщины)")]
         [Range(0f, 0.9f)] public float widthVariation = 0.40f;
         public Color tint = Color.white;
-        [Range(0f, 1f)] public float cutoff = 0.42f;
+        [Range(0f, 1f)] public float cutoff = 0.38f;
         [Range(0f, 1f)] public float sway = 0.18f;
         [Tooltip("Насколько трава приминается под игроком")]
         public float playerRadius = 1.4f;
@@ -246,6 +246,7 @@ namespace WindTurbinePark
         // ---------------------------------------------------------------
         public void Build()
         {
+            MigrateLegacyLook();
             ResolveRefs();
             if (grassShader == null || !grassShader.isSupported)
             {
@@ -262,6 +263,7 @@ namespace WindTurbinePark
             if (_material == null)
             {
                 _material = new Material(grassShader) { name = "M_grass_instanced" };
+                _material.enableInstancing = true;
                 // слоты 1–4: травинки, 5–8: цветы. Шейдер выбирает слот по
                 // варианту из буфера инстансов (m1.w), поэтому всё в одном
                 // вызове отрисовки.
@@ -286,6 +288,17 @@ namespace WindTurbinePark
             if (_heightFn == null) _heightFn = HeightAt;
             _cells.Clear();
             _built = true;
+        }
+
+        void MigrateLegacyLook()
+        {
+            // В сцене значения сериализованы и новые defaults к ней не
+            // применяются. Только точный старый набор считаем устаревшим.
+            if (Mathf.Abs(bladeSize.x - 0.34f) < 0.001f &&
+                Mathf.Abs(bladeSize.y - 1.05f) < 0.001f &&
+                Mathf.Abs(bladeSize.z - 0.34f) < 0.001f)
+                bladeSize = new Vector3(0.50f, 0.78f, 0.50f);
+            if (Mathf.Abs(cutoff - 0.42f) < 0.001f) cutoff = 0.38f;
         }
 
         static string SlotName(int index)
@@ -600,6 +613,15 @@ namespace WindTurbinePark
         public void RebuildAroundPlayer()
         {
             _cells.Clear();
+        }
+
+        void OnGUI()
+        {
+            if (!showStats || !Application.isPlaying || !ParkInput.Held(KeyCode.F3)) return;
+            GUI.depth = 200;
+            GUI.Label(new Rect(12f, 120f, 520f, 44f),
+                $"[ВЭУ] трава F3: GPU {Stats:N0}, ячеек {_cells.CachedCells}, очередь {_cells.Pending}\n" +
+                $"шейдер={(grassShader != null && grassShader.isSupported ? "OK" : "НЕ ПОДДЕРЖИВАЕТСЯ")}");
         }
 
         void OnDrawGizmosSelected()

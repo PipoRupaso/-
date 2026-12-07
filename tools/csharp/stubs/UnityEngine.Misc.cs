@@ -4,11 +4,12 @@ using System.Collections.Generic;
 
 namespace UnityEngine
 {
-    public enum CameraClearFlags { Nothing = 4 }
+    public enum CameraClearFlags { Skybox = 1, SolidColor = 2, Depth = 3, Nothing = 4 }
     public class Canvas : Behaviour { }
     public class Camera : Behaviour
     {
         public CameraClearFlags clearFlags;
+        public Color backgroundColor = Color.black;
         public bool useOcclusionCulling;
         public float fieldOfView = 60f;
         public float nearClipPlane = 0.3f;
@@ -86,9 +87,11 @@ namespace UnityEngine
     public class Texture2D : Texture
     {
         public Texture2D(int width, int height) { }
+        public Texture2D(int width, int height, TextureFormat textureFormat, bool mipChain) { }
         public Texture2D(int width, int height, TextureFormat textureFormat, bool mipChain, bool linear) { }
         public void SetPixels32(Color32[] colors) { }
         public void Apply(bool updateMipmaps, bool makeNoLongerReadable) { }
+        public void Apply(bool updateMipmaps) { }
         public static Texture2D whiteTexture { get; } = new Texture2D(1, 1);
         public void SetPixel(int x, int y, Color color) { }
         public void Apply() { }
@@ -97,6 +100,7 @@ namespace UnityEngine
     public class Material : Object
     {
         public Shader shader;
+        public bool enableInstancing;
         public Color color = Color.white;
         public Texture mainTexture;
         public Material(Shader shader) { this.shader = shader; }
@@ -109,6 +113,7 @@ namespace UnityEngine
         public void SetFloat(int nameID, float value) { }
         public float GetFloat(string name) => 0f;
         public void SetTexture(string name, Texture value) { }
+        public void SetTexture(int id, Texture value) { }
         public void SetVector(string name, Vector4 value) { }
         public void SetVector(int nameID, Vector4 value) { }
         public void SetBuffer(string name, GraphicsBuffer value) { }
@@ -143,6 +148,9 @@ namespace UnityEngine
         public Material sharedMaterial;
         public Material[] sharedMaterials = new Material[0];
         public UnityEngine.Rendering.ShadowCastingMode shadowCastingMode;
+        public bool receiveShadows;
+        public UnityEngine.Rendering.LightProbeUsage lightProbeUsage;
+        public UnityEngine.Rendering.ReflectionProbeUsage reflectionProbeUsage;
         public Bounds bounds => new Bounds(transform.position, Vector3.one);
         public void GetPropertyBlock(MaterialPropertyBlock properties) { }
         public void GetPropertyBlock(MaterialPropertyBlock properties, int materialIndex) { }

@@ -51,4 +51,5 @@ namespace UnityEngine
 namespace UnityEngine.Rendering
 {
     public enum LightProbeUsage { Off = 0, BlendProbes = 1, UseProxyVolume = 2, CustomProvided = 4 }
+    public enum ReflectionProbeUsage { Off = 0, BlendProbes = 1, BlendProbesAndSkybox = 2, Simple = 3 }
 }

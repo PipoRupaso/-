@@ -42,7 +42,9 @@ namespace WindTurbinePark
                 {
                     var camGo = new GameObject("View");
                     camGo.transform.SetParent(transform, false);
-                    camGo.transform.localPosition = new Vector3(0f, eyeHeight * 0.92f, 0f);
+                    // Глазы строго на заданной высоте: при 0.92×eyeHeight
+                    // взгляд был слишком низким, и тело перекрывало обзор.
+                    camGo.transform.localPosition = new Vector3(0f, eyeHeight, 0f);
                     var cam = camGo.AddComponent<Camera>();
                     cam.tag = "MainCamera";
                     cam.nearClipPlane = 0.05f;
@@ -57,6 +59,10 @@ namespace WindTurbinePark
             else
             {
                 player.view.fieldOfView = fieldOfView;
+                // Исправляем уже собранную сцену: старая камера была на
+                // 0.92×eyeHeight и из-за этого тело перекрывало обзор.
+                if (player.view.transform.parent == transform)
+                    player.view.transform.localPosition = new Vector3(0f, eyeHeight, 0f);
             }
 
             if (Application.isPlaying && GetComponent<FirstPersonBody>() == null)
@@ -66,7 +72,11 @@ namespace WindTurbinePark
             if (player.view != null)
             {
                 player.view.nearClipPlane = 0.05f;
-                player.view.farClipPlane = 8000f;   // карта 6.4 км + купол неба
+                player.view.farClipPlane = 12000f;  // карта 6.4 км + небесный купол с запасом
+                // Если купол не успел построиться или отсечётся, за ним должен
+                // оставаться чёрный фон, а не светлый default-skybox URP.
+                player.view.clearFlags = CameraClearFlags.SolidColor;
+                player.view.backgroundColor = Color.black;
                 RetroPost.Ensure(player.view);
             }
 

@@ -194,9 +194,9 @@ namespace WindTurbinePark
 
                 // тени тоже делаем мягкими и длинными, как на закате
                 sun.shadows = LightShadows.Soft;
-                sun.shadowNormalBias = 0.025f;
-                sun.shadowBias = 0.00005f;
-                sun.shadowStrength = 0.62f;
+                sun.shadowNormalBias = 0.02f;
+                sun.shadowBias = 0.00004f;
+                sun.shadowStrength = 0.78f;
             }
 
             // ---- туман и фон ------------------------------------------------
@@ -273,10 +273,18 @@ namespace WindTurbinePark
             var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
             if (rp == null) return;
             var type = rp.GetType();
-            SetMember(type, rp, "shadowNormalBias", 0.035f);
-            SetMember(type, rp, "shadowBias", 0.0001f);
-            SetMember(type, rp, "shadowDistance", 180f);
+            SetMember(type, rp, "shadowNormalBias", 0.025f);
+            SetMember(type, rp, "shadowBias", 0.00006f);
+            // В URP Asset shadowDistance и cascadeCount — int, не float.
+            SetMember(type, rp, "shadowDistance", 220);
+            SetMember(type, rp, "shadowCascadeCount", 4);
             SetMember(type, rp, "mainLightShadowmapResolution", 2048);
+            var soft = type.GetProperty("softShadowQuality");
+            if (soft != null && soft.CanWrite && soft.PropertyType.IsEnum)
+            {
+                try { soft.SetValue(rp, Enum.ToObject(soft.PropertyType, 2)); } // High
+                catch (System.Exception) { /* old URP */ }
+            }
         }
 
         static void SetMember(System.Type type, object target, string name, float value)

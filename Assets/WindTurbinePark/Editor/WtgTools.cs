@@ -972,7 +972,7 @@ namespace WindTurbinePark.EditorTools
             grass.cellSize = 12f;
             grass.maxInstances = 165000;
             grass.maxDraw = 70000;      // бюджет отрисовки: ближний план важнее
-            grass.bladeSize = new Vector3(0.34f, 1.05f, 0.34f);  // по колено
+            grass.bladeSize = new Vector3(0.50f, 0.78f, 0.50f);  // естественная трава по колено
             grass.heightVariation = 0.42f;   // травинки разной высоты
             grass.widthVariation = 0.40f;
             grass.sway = 0.18f;

@@ -26,12 +26,12 @@ Shader "WindTurbinePark/Grass"
         _MainTex7 ("Flower 3", 2D) = "white" {}
         _MainTex8 ("Flower 4", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
-        _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.42
-        _Ambient ("Ambient Boost", Range(0,1)) = 0.55
+        _Cutoff ("Alpha Cutoff", Range(0,1)) = 0.38
+        _Ambient ("Ambient Boost", Range(0,1)) = 0.42
         _Sway ("Сила качания", Range(0,1)) = 0.18
         _ColorLow ("Низ травинки", Color) = (0.16, 0.28, 0.09, 1)
         _ColorHigh ("Верх травинки", Color) = (0.55, 0.78, 0.28, 1)
-        _TipGlow ("Просвет на кончике", Range(0,2)) = 0.55
+        _TipGlow ("Просвет на кончике", Range(0,2)) = 0.32
     }
 
     // ================= URP =================
@@ -52,6 +52,10 @@ Shader "WindTurbinePark/Grass"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 4.5
+            #pragma multi_compile_fog
+            #pragma multi_compile_instances
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _SHADOWS_SOFT
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
@@ -148,22 +152,10 @@ Shader "WindTurbinePark/Grass"
                 float ring = m1.z;                      // 0 ближний, 1 дальний
                 float width = m1.w;
 
-                // ---- ЯРУС. Трава делится на две ступени детализации:
-                //   ring = 0 — крупные ближние кустики,
-                //   ring = 1 — мелкая трава дальних колец.
-                // Вдали кустик меньше пикселя, но GPU всё равно гоняет его
-                // вершины и выборки текстуры — именно это и «пролагивало».
-                // Дальний ярус вблизи не рисуем, ближний вдали — тоже.
+                // Дистанция нужна только для мягкого края поля. Плотность
+                // и состав ячеек выбирает GrassCells на CPU; здесь кустик
+                // не удаляется и не усыхает от номера кандидата.
                 float distCam0 = distance(origin, _WorldSpaceCameraPos);
-                float lodDistance = distance(origin.xz, _PlayerPos.xz);
-                float transition = 2.0;
-                float targetDensity = lerp(_GrassLodDensities.x, _GrassLodDensities.y,
-                    smoothstep(_GrassLodDistances.x - transition, _GrassLodDistances.x + transition, lodDistance));
-                targetDensity = lerp(targetDensity, _GrassLodDensities.z,
-                    smoothstep(_GrassLodDistances.y - transition, _GrassLodDistances.y + transition, lodDistance));
-                targetDensity = lerp(targetDensity, _GrassLodDensities.w,
-                    smoothstep(_GrassLodDistances.z - transition, _GrassLodDistances.z + transition, lodDistance));
-                float lodFade = saturate((targetDensity - ring) * 0.75);
 
                 // Растительность остаётся под игроком и машиной; деформация ниже.
 
@@ -218,12 +210,9 @@ Shader "WindTurbinePark/Grass"
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                // LOD меняет размер, а не существование растения. Раньше
-                // lodFade=0 опускал кустик целиком под землю — получались
-                // «лысые» пятна под игроком и машиной.
-                float lodScale = 0.38 + 0.62 * lodFade;
-                p.y *= lodScale;
-                p.xz *= 0.55 + 0.45 * lodFade;
+                // Плотность выбирает GrassCells на CPU. Здесь кустик НЕ
+                // уменьшается и не исчезает при смене кольца — иначе поля
+                // мигали при каждом шаге игрока.
                 float sink = (1.0 - fade) * height * 0.35;
 
                 float3 world = origin + p + wind + bend + float3(0, -sink, 0);
@@ -271,28 +260,30 @@ Shader "WindTurbinePark/Grass"
 
                 float h = i.heightFade;              // 0 у корня, 1 у кончика
 
-                // --- два оттенка: у земли тёмный и холодный, к кончику светлее
+                // --- два оттенка: у земли тёмный и холодный, к кончику светлее.
+                // Текстура уже зелёная: не множим её на второй тёмно-зелёный
+                // цвет целиком, иначе трава становилась почти чёрной.
                 half3 baseCol = lerp(_ColorLow.rgb, _ColorHigh.rgb, smoothstep(0.0, 1.0, h));
-                // вдали кустики меньше пикселя: без сгущения цвета ковёр
-                // «растворяется» и поле выглядит лысым
-                float dense = saturate(1.0 - i.distCam / 90.0);
-                baseCol = lerp(baseCol * 1.12, baseCol, dense);
-                half3 albedo = tex.rgb * (isFlower ? _Color.rgb : baseCol);
+                half3 albedo = tex.rgb * _Color.rgb
+                             * (isFlower ? half3(1, 1, 1) : lerp(half3(1, 1, 1), baseCol * 1.55, 0.72));
 
                 // --- объём: нормаль «в стороны», поэтому свет лепит кустик
-                float3 up = float3(0.35, 0.9, 0.35);   // чуть скошенная нормаль
-                Light mainLight = GetMainLight();
-                float ndl = saturate(dot(up, mainLight.direction)) * 0.65 + 0.35;
+                float3 up = normalize(float3(0.35, 0.9, 0.35));
+                float4 shadowCoord = TransformWorldToShadowCoord(i.worldPos);
+                Light mainLight = GetMainLight(shadowCoord);
+                float ndl = saturate(dot(up, mainLight.direction)) * 0.72 + 0.28;
+                ndl *= lerp(0.38, 1.0, mainLight.shadowAttenuation);
 
                 // --- просвет на кончике (как у настоящей травы на солнце)
-                float rim = pow(h, 2.2) * _TipGlow;
-                float3 amb = SampleSH(float3(0, 1, 0)) * _Ambient;
+                float rim = pow(h, 2.2) * min(_TipGlow, 0.32);
+                float3 amb = SampleSH(float3(0, 1, 0)) * _Ambient
+                           + SampleSH(-float3(0, 1, 0)) * 0.10;
 
                 // тёмное основание даёт глубину сплошному ковру травы
-                float ao = lerp(0.32, 1.0, smoothstep(0.0, 0.85, h));
+                float ao = lerp(0.48, 1.0, smoothstep(0.0, 0.85, h));
 
                 half3 rgb = albedo * (mainLight.color * ndl + amb) * ao
-                          + albedo * mainLight.color * rim;
+                          + albedo * mainLight.color * rim * mainLight.shadowAttenuation;
 
                 // При выключенных фарах вообще не считаем два конуса для каждого пикселя травы.
                 if (_GrassLamp0.w > 0.001)
@@ -326,6 +317,8 @@ Shader "WindTurbinePark/Grass"
             #pragma fragment frag
             #pragma target 4.5
             #pragma multi_compile_fog
+            #pragma multi_compile_instances
+            #pragma multi_compile_shadows
             #include "UnityCG.cginc"
             #include "Lighting.cginc"
 
@@ -379,6 +372,7 @@ Shader "WindTurbinePark/Grass"
                 float ring : TEXCOORD5;
                 float3 worldPos : TEXCOORD6;
                 UNITY_FOG_COORDS(3)
+                UNITY_SHADOW_COORDS(7)
             };
 
             // Для indirect-травы — собственная пара мягких конусов фар, без теней.
@@ -416,17 +410,7 @@ Shader "WindTurbinePark/Grass"
                 float ring = m1.z;
                 float width = m1.w;
 
-                // ярус (см. URP-ветку): 0 — крупный ближний, 1 — мелкий дальний
                 float distCam0 = distance(origin, _WorldSpaceCameraPos);
-                float lodDistance = distance(origin.xz, _PlayerPos.xz);
-                float transition = 2.0;
-                float targetDensity = lerp(_GrassLodDensities.x, _GrassLodDensities.y,
-                    smoothstep(_GrassLodDistances.x - transition, _GrassLodDistances.x + transition, lodDistance));
-                targetDensity = lerp(targetDensity, _GrassLodDensities.z,
-                    smoothstep(_GrassLodDistances.y - transition, _GrassLodDistances.y + transition, lodDistance));
-                targetDensity = lerp(targetDensity, _GrassLodDensities.w,
-                    smoothstep(_GrassLodDistances.z - transition, _GrassLodDistances.z + transition, lodDistance));
-                float lodFade = saturate((targetDensity - ring) * 0.75);
 
                 // Растительность остаётся под игроком и машиной; деформация ниже.
 
@@ -477,12 +461,9 @@ Shader "WindTurbinePark/Grass"
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                // LOD меняет размер, а не существование растения. Раньше
-                // lodFade=0 опускал кустик целиком под землю — получались
-                // «лысые» пятна под игроком и машиной.
-                float lodScale = 0.38 + 0.62 * lodFade;
-                p.y *= lodScale;
-                p.xz *= 0.55 + 0.45 * lodFade;
+                // Плотность выбирает GrassCells на CPU. Здесь кустик НЕ
+                // уменьшается и не исчезает при смене кольца — иначе поля
+                // мигали при каждом шаге игрока.
                 float sink = (1.0 - fade) * height * 0.35;
 
                 float3 world = origin + p + wind + bend + float3(0, -sink, 0);
@@ -495,6 +476,7 @@ Shader "WindTurbinePark/Grass"
                 o.ring = ring;
                 o.worldPos = world;
                 UNITY_TRANSFER_FOG(o, o.pos);
+                UNITY_TRANSFER_SHADOW(o, o.pos);
                 return o;
             }
 
@@ -524,18 +506,19 @@ Shader "WindTurbinePark/Grass"
                 float h = i.heightFade;
                 fixed3 baseCol = lerp(_ColorLow.rgb, _ColorHigh.rgb,
                                       smoothstep(0.0, 1.0, h));
-                float dense = saturate(1.0 - i.distCam / 90.0);
-                baseCol = lerp(baseCol * 1.12, baseCol, dense);
-                fixed3 albedo = tex.rgb * (isFlower ? _Color.rgb : baseCol);
+                fixed3 albedo = tex.rgb * (isFlower ? fixed3(1, 1, 1)
+                                                   : lerp(fixed3(1, 1, 1), baseCol * 1.55, 0.72));
 
-                float3 up = float3(0.35, 0.9, 0.35);
-                float ndl = saturate(dot(up, _WorldSpaceLightPos0.xyz)) * 0.65 + 0.35;
-                float rim = pow(h, 2.2) * _TipGlow;
-                float ao = lerp(0.32, 1.0, smoothstep(0.0, 0.85, h));
+                float3 up = normalize(float3(0.35, 0.9, 0.35));
+                UNITY_LIGHT_ATTENUATION(shadowAtten, i, i.worldPos)
+                float ndl = saturate(dot(up, _WorldSpaceLightPos0.xyz)) * 0.72 + 0.28;
+                ndl *= lerp(0.38, 1.0, shadowAtten);
+                float rim = pow(h, 2.2) * min(_TipGlow, 0.32);
+                float ao = lerp(0.48, 1.0, smoothstep(0.0, 0.85, h));
 
                 fixed3 rgb = albedo * (_LightColor0.rgb * ndl +
                                        ShadeSH9(float4(0, 1, 0, 1)) * _Ambient) * ao
-                           + albedo * _LightColor0.rgb * rim;
+                           + albedo * _LightColor0.rgb * rim * shadowAtten;
                 // При выключенных фарах вообще не считаем два конуса для каждого пикселя травы.
                 if (_GrassLamp0.w > 0.001)
                     rgb += albedo * (GrassHeadlight(i.worldPos, _GrassLamp0) + GrassHeadlight(i.worldPos, _GrassLamp1)) * ao;

@@ -29,7 +29,7 @@ namespace UazSim
             p.closeDensity = 60f; p.density = 16f; p.midDensity = 5f; p.farDensity = 1f;
             p.closeDistance = 10f; p.nearDistance = 30f; p.midDistance = 60f; p.viewDistance = 110f;
             p.cellSize = 12f; p.maxInstances = 165000;
-            p.bladeSize = new Vector3(0.34f, 1.05f, 0.34f);
+            p.bladeSize = new Vector3(0.50f, 0.78f, 0.50f);
             p.heightVariation = 0.42f; p.widthVariation = 0.40f;
             p.hasFlowers = true; p.flowerShare = 0.075f; p.flowerHeight = 1.35f;
             p.cutRoads = cut;
@@ -81,7 +81,7 @@ namespace UazSim
                 int hCm = Mathf.RoundToInt(height * 100f);
                 float heightPacked = hCm * 8 + variant;
                 data.Add(new Vector4(x, GH(x, z) - 0.03f, z, heightPacked));
-                data.Add(new Vector4(GrassCells.Hash(cx, cz, i, 4) * Mathf.PI * 2f, GrassCells.Hash(cx, cz, i, 5) * 6.283f, i / area, width));
+                data.Add(new Vector4(GrassCells.Hash(cx, cz, i, 4) * Mathf.PI * 2f, GrassCells.Hash(cx, cz, i, 5) * 6.283f, 0f, width));
             }
             return data;
         }
@@ -120,6 +120,31 @@ namespace UazSim
         }
 
         // ------------------------------------------------------------------ сценарии
+        static void GrassLayout()
+        {
+            Say("== трава: раскладка GPU-буфера и видимый размер");
+            GrassParams p = GParams(false);
+            GrassCells g = NewCells(p);
+            g.Tick(new Vector3(0f, 0f, 0f), -1f, int.MaxValue);
+            int badRing = 0, badHeight = 0, badWidth = 0, checkedTufts = 0;
+            foreach (var c in g.Order)
+            {
+                for (int k = 0; k < c.count; k++)
+                {
+                    Vector4 m0 = c.data[k * 2], m1 = c.data[k * 2 + 1];
+                    float height = Mathf.Floor(m0.w / 8f) * 0.01f;
+                    if (Mathf.Abs(m1.z) > 0.0001f) badRing++;
+                    if (height < 0.20f || height > 2f) badHeight++;
+                    if (m1.w < 0.30f) badWidth++;
+                    checkedTufts++;
+                }
+            }
+            Check(checkedTufts > 100000, "проверен полный близкий объём травы (" + checkedTufts + ")");
+            Check(badRing == 0, "все кустики основного яруса: номер кандидата не уменьшает их до 38%");
+            Check(badHeight == 0, "высота корректно распаковывается из сантиметров");
+            Check(badWidth == 0, "ширина карточек достаточна для чтения отдельных травинок");
+        }
+
         static void GrassRoadIndex()
         {
             GWorld();

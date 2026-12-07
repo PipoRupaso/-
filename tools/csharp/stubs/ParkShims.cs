@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace WindTurbinePark
 {
+#if !REAL_PARK_SKY
     public class ParkSky : MonoBehaviour
     {
         public float coverage;
@@ -13,6 +14,7 @@ namespace WindTurbinePark
         public Color zenith, horizon, cloudLit, cloudShade;
         public static ParkSky Ensure() => null;
     }
+#endif
 #if !REAL_RETRO
     public class RetroPost : MonoBehaviour
     {

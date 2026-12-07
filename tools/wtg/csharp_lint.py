@@ -1168,6 +1168,9 @@ def check_shader_locals(problems):
                     r"([a-zA-Z_]\w*)", block))
                 # SAMPLER(name) и объявления через запятую: float s, c;
                 declared |= set(re.findall(r"SAMPLER\s*\(\s*(\w+)\s*\)", block))
+                # UNITY_LIGHT_ATTENUATION(atten, ...) сам объявляет atten.
+                declared |= set(re.findall(
+                    r"UNITY_LIGHT_ATTENUATION\s*\(\s*([a-zA-Z_]\w*)", block))
                 # имена структур: приведение к структуре «v2f o = (v2f)0;» — обычный HLSL, это не переменная
                 declared |= set(re.findall(r"\bstruct\s+([A-Za-z_]\w*)", block))
                 for decl in re.findall(

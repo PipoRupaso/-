@@ -13,17 +13,16 @@ Shader "WindTurbinePark/RetroPost"
     Properties
     {
         [PerRendererData] _MainTex ("Кадр", 2D) = "white" {}
-        _Vignette ("Виньетка", Range(0,1)) = 0.55
-        _Blur ("Мягкое размытие", Range(0,1)) = 0.35
-        _Grain ("Зерно", Range(0,1)) = 0.035
+        _Vignette ("Виньетка", Range(0,1)) = 0.34
+        _Blur ("Мягкое размытие", Range(0,1)) = 0.08
+        _Grain ("Зерно", Range(0,1)) = 0.018
         _Aberration ("Сдвиг каналов", Range(0,0.02)) = 0
-        _Scanline ("Полосы развёртки", Range(0,1)) = 0
-        _Desat ("Выцветание", Range(0,1)) = 0
-        // мощный блум: всё светлее порога «пересвечивается» и светится
-        _Bloom ("Сила блума", Range(0,8)) = 3.6
-        _BloomThreshold ("Порог блума", Range(0,1.5)) = 0.62
+        _Scanline ("Полосы развёртки", Range(0,1)) = 0.06
+        _Desat ("Выцветание", Range(0,1)) = 0.04
+        _Bloom ("Сила блума", Range(0,8)) = 0.38
+        _BloomThreshold ("Порог блума", Range(0,1.5)) = 0.88
         _Tiling ("Растянуть текстуру по экрану (1 — да)", Float) = 1
-        _PixelSize ("Размер пикселя", Range(1, 8)) = 2
+        _PixelSize ("Дополнительное квантование (RT уже в низком разрешении)", Range(1, 8)) = 1
     }
 
     SubShader
@@ -175,6 +174,13 @@ Shader "WindTurbinePark/RetroPost"
                 col.rgb *= scan;
                 float n = hash(uv * _ScreenParams.xy + _Time.y * 57.0) - 0.5;
                 col.rgb += n * _Grain;
+
+                // Ordered/interleaved dither: лёгкий PS1-рисунок в градиентах
+                // неба без грубого 16-цветного квантования всей сцены.
+                float2 pixel = floor(uv * _ScreenParams.xy);
+                float dither = fract(52.9829189 * fract(dot(pixel,
+                    float2(0.06711056, 0.00583715)))) - 0.5;
+                col.rgb += dither * (1.0 / 32.0);
 
                 // --- виньетка
                 float vig = 1.0 - _Vignette * smoothstep(0.25, 1.05, r);

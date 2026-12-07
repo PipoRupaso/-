@@ -28,23 +28,29 @@ namespace WindTurbinePark
             _shoeMesh = Shape(0.93f, 0.88f);
             _body = new GameObject("TechnicianBody");
             _body.transform.SetParent(transform, false);
-            // Тело находится ПЕРЕД камерой (Unity-камера смотрит по +Z). Старый
-            // отрицательный Z ставил комбинезон за спиной взгляда.
-            Part(_body.transform, "coverall torso", new Vector3(0f, 1.34f, 0.16f),
-                 new Vector3(0.46f, 0.52f, 0.27f), _suit, _torsoMesh);
-            Part(_body.transform, "belt", new Vector3(0f, 0.86f, 0.16f),
-                 new Vector3(0.39f, 0.065f, 0.29f), _trim, _suitMesh);
-            Part(_body.transform, "zipper", new Vector3(0f, 1.31f, 0.302f),
-                 new Vector3(0.018f, 0.36f, 0.018f), _trim, _suitMesh);
-            Part(_body.transform, "pocket left", new Vector3(-0.13f, 1.14f, 0.295f),
-                 new Vector3(0.11f, 0.14f, 0.025f), _trim, _suitMesh);
-            Part(_body.transform, "pocket right", new Vector3(0.13f, 1.14f, 0.295f),
-                 new Vector3(0.11f, 0.14f, 0.025f), _trim, _suitMesh);
-            _hipL = Joint(_body.transform, "hip L", new Vector3(-0.115f, 0.83f, 0.14f));
-            _hipR = Joint(_body.transform, "hip R", new Vector3(0.115f, 0.83f, 0.14f));
+            // Камера находится на eyeHeight (1.68 м). Верх торса должен быть
+            // ниже глаз, а грудь — немного впереди: тогда при обычном взгляде
+            // виден мир, а при взгляде вниз — естественный низ комбинезона.
+            Part(_body.transform, "coverall torso", new Vector3(0f, 1.49f, 0.20f),
+                 new Vector3(0.44f, 0.48f, 0.25f), _suit, _torsoMesh);
+            Part(_body.transform, "belt", new Vector3(0f, 0.85f, 0.20f),
+                 new Vector3(0.38f, 0.065f, 0.27f), _trim, _suitMesh);
+            Part(_body.transform, "zipper", new Vector3(0f, 1.43f, 0.332f),
+                 new Vector3(0.018f, 0.34f, 0.018f), _trim, _suitMesh);
+            Part(_body.transform, "pocket left", new Vector3(-0.125f, 1.25f, 0.326f),
+                 new Vector3(0.105f, 0.13f, 0.025f), _trim, _suitMesh);
+            Part(_body.transform, "pocket right", new Vector3(0.125f, 1.25f, 0.326f),
+                 new Vector3(0.105f, 0.13f, 0.025f), _trim, _suitMesh);
+            // Шея/затылок находятся за оптической осью и ниже глаз: при
+            // обычном взгляде их не видно, при взгляде вниз голова не
+            // выпячивается вперёд и не закрывает обзор.
+            Part(_body.transform, "neck and back of head", new Vector3(0f, 1.60f, -0.055f),
+                 new Vector3(0.19f, 0.22f, 0.19f), _suit, _suitMesh);
+            _hipL = Joint(_body.transform, "hip L", new Vector3(-0.115f, 0.83f, 0.16f));
+            _hipR = Joint(_body.transform, "hip R", new Vector3(0.115f, 0.83f, 0.16f));
             BuildLeg(_hipL, out _kneeL); BuildLeg(_hipR, out _kneeR);
-            _shoulderL = Joint(_body.transform, "shoulder L", new Vector3(-0.265f, 1.32f, 0.15f));
-            _shoulderR = Joint(_body.transform, "shoulder R", new Vector3(0.265f, 1.32f, 0.15f));
+            _shoulderL = Joint(_body.transform, "shoulder L", new Vector3(-0.25f, 1.44f, 0.18f));
+            _shoulderR = Joint(_body.transform, "shoulder R", new Vector3(0.25f, 1.44f, 0.18f));
             BuildArm(_shoulderL, out _elbowL); BuildArm(_shoulderR, out _elbowR);
             _last = transform.position;
         }

@@ -13,6 +13,7 @@ namespace WindTurbinePark
     /// ночь и скорость ветра облаков меняются из DaylightCycle.
     /// </summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(-200)]
     public class ParkSky : MonoBehaviour
     {
         [Header("Облака")]
@@ -23,7 +24,7 @@ namespace WindTurbinePark
         [Tooltip("Скорость движения облаков (относительно ветра)")]
         public float cloudSpeed = 1f;
         [Tooltip("Размер купола, м (должен быть больше карты)")]
-        public float radius = 9000f;
+        public float radius = 6000f;
         [Tooltip("Куда смотрит купол (в градусах): 0 — ровно над -Z")]
         [Range(0f, 360f)] public float yaw = 0f;
 
@@ -224,14 +225,16 @@ namespace WindTurbinePark
                         * (wind != null ? Mathf.Clamp(wind.Speed, 0.4f, 3f) : 1f);
             _t += Time.deltaTime * speed;
 
-            // купол всегда вокруг камеры: иначе на карте 6.4 км его видно
-            // только из центра
+            // Купол окружает камеру и целиком остаётся внутри far clip.
+            // Раньше радиус 9000 м при farClipPlane 8000 м просто отсекался:
+            // вместо ночного неба оставался светлый default-skybox URP.
             var cam = Camera.main;
             if (cam != null)
             {
-                var p = cam.transform.position;
-                p.y = 0f;
-                transform.position = p;
+                transform.position = cam.transform.position;
+                float safeRadius = Mathf.Max(1000f, cam.farClipPlane * 0.85f);
+                float s = Mathf.Min(1f, safeRadius / Mathf.Max(1f, radius));
+                transform.localScale = Vector3.one * s;
             }
 
             _mat.SetVector(CloudOffsetId, new Vector4(-dir.x * _t, -dir.y * _t, 0f, 0f));

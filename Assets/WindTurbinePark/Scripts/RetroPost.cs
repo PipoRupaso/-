@@ -32,25 +32,25 @@ namespace WindTurbinePark
         public bool bypass = false;
 
         [Header("Сила эффекта")]
-        [Range(0f, 1f)] public float vignette = 0.62f;
-        [Tooltip("Мягкое размытие кадра, чуть сильнее по краям")]
-        [Range(0f, 1f)] public float edgeBlur = 0.22f;
+        [Range(0f, 1f)] public float vignette = 0.34f;
+        [Tooltip("Очень мягкое размытие кадра, чуть сильнее по краям")]
+        [Range(0f, 1f)] public float edgeBlur = 0.08f;
         [Tooltip("Почти незаметное зерно; 0 — полностью выключить")]
-        [Range(0f, 1f)] public float grain = 0.035f;
+        [Range(0f, 1f)] public float grain = 0.018f;
         [Range(0f, 0.02f)] public float aberration = 0f;
-        [Range(0f, 1f)] public float scanlines = 0f;
-        [Range(0f, 1f)] public float desaturate = 0f;
+        [Range(0f, 1f)] public float scanlines = 0.06f;
+        [Range(0f, 1f)] public float desaturate = 0.04f;
         [Tooltip("Мягкое направленное размытие от движения и поворота камеры")]
-        [Range(0f, 1f)] public float motionBlur = 0.45f;
+        [Range(0f, 1f)] public float motionBlur = 0.12f;
 
-        [Tooltip("Размер экранного пикселя в физических пикселях")]
-        [Range(1f, 8f)] public float pixelSize = 2f;
+        [Tooltip("Во сколько раз ниже разрешение камеры. 2 — лёгкий ретро-пиксель, 4 — заметный PS1")]
+        [Range(1f, 6f)] public float pixelSize = 3f;
 
         [Header("Блум (пересвет)")]
-        [Tooltip("Сила свечения ярких участков. Больше 3 — «выжженная» картинка")]
-        [Range(0f, 6f)] public float bloom = 1.25f;
+        [Tooltip("Небольшое свечение только ярких фар и солнца, без мыла на всей картинке")]
+        [Range(0f, 6f)] public float bloom = 0.38f;
         [Tooltip("С какого уровня яркости начинается свечение (0 — всё подряд)")]
-        [Range(0f, 1.5f)] public float bloomThreshold = 0.62f;
+        [Range(0f, 1.5f)] public float bloomThreshold = 0.88f;
 
         [Header("Поведение")]
         [Tooltip("Разрешить выключение фильтра клавишей F4. По умолчанию НЕТ: " +
@@ -60,6 +60,11 @@ namespace WindTurbinePark
         public KeyCode toggleKey = KeyCode.F4;
         [Tooltip("Фильтр включён на старте")]
         public bool startEnabled = true;
+
+        // Миграция старых сериализованных настроек выполняется один раз.
+        // Иначе выбранное пользователем значение 2 снова становилось бы 3
+        // при каждом входе в Play.
+        [HideInInspector] public int settingsRevision;
 
         const string ShaderName = "WindTurbinePark/RetroPost";
         internal const string DummyName = "RetroDummyCamera";
@@ -105,15 +110,21 @@ namespace WindTurbinePark
 
         void MigrateLegacyDefaults()
         {
+            if (settingsRevision >= 1) return;
             // Unity хранит значения компонента в сцене. Обновляем только старые
             // значения по умолчанию, пользовательские настройки не перезаписываем.
             if (pixelSize <= 0f || Mathf.Abs(pixelSize - 2f) < 0.001f ||
-                Mathf.Abs(pixelSize - 4f) < 0.001f) pixelSize = 2f;
-            if (Mathf.Abs(edgeBlur - 1f) < 0.0001f) edgeBlur = 0.22f;
-            if (Mathf.Abs(grain - 0.55f) < 0.0001f || Mathf.Abs(grain - 0.01f) < 0.0001f) grain = 0.035f;
+                Mathf.Abs(pixelSize - 4f) < 0.001f) pixelSize = 3f;
+            if (Mathf.Abs(edgeBlur - 1f) < 0.0001f || Mathf.Abs(edgeBlur - 0.22f) < 0.0001f) edgeBlur = 0.08f;
+            if (Mathf.Abs(grain - 0.55f) < 0.0001f || Mathf.Abs(grain - 0.035f) < 0.0001f) grain = 0.018f;
             if (Mathf.Abs(aberration - 0.0028f) < 0.00001f) aberration = 0f;
-            if (Mathf.Abs(scanlines - 0.12f) < 0.0001f) scanlines = 0f;
-            if (Mathf.Abs(desaturate - 0.14f) < 0.0001f) desaturate = 0f;
+            if (Mathf.Abs(scanlines - 0.12f) < 0.0001f) scanlines = 0.06f;
+            if (Mathf.Abs(desaturate - 0.14f) < 0.0001f) desaturate = 0.04f;
+            if (Mathf.Abs(motionBlur - 0.45f) < 0.0001f) motionBlur = 0.12f;
+            if (Mathf.Abs(bloom - 1.25f) < 0.0001f || Mathf.Abs(bloom - 3.6f) < 0.0001f) bloom = 0.38f;
+            if (Mathf.Abs(bloomThreshold - 0.62f) < 0.0001f) bloomThreshold = 0.88f;
+            if (Mathf.Abs(vignette - 0.62f) < 0.0001f || Mathf.Abs(vignette - 0.55f) < 0.0001f) vignette = 0.34f;
+            settingsRevision = 1;
         }
 
         void Awake()
@@ -261,7 +272,9 @@ namespace WindTurbinePark
         void PushParams()
         {
             if (_mat == null) return;
-            _mat.SetFloat("_PixelSize", Mathf.Max(1f, pixelSize));
+            // Сам RenderTexture уже отрисован в низком разрешении. На выходе
+            // не квантуем повторно, иначе пиксели получаются неровными.
+            _mat.SetFloat("_PixelSize", 1f);
             _mat.SetFloat("_Vignette", vignette);
             _mat.SetFloat("_Blur", edgeBlur);
             _mat.SetFloat("_Grain", grain);
@@ -360,7 +373,12 @@ namespace WindTurbinePark
 
         RenderTexture EnsureRT()
         {
-            int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
+            // Низкое разрешение самой камеры, а не только сглаживающий
+            // сэмплер: даёт настоящий PS1-пиксель и одновременно экономит GPU.
+            // Небольшое округление сохраняет пропорции Game view.
+            float scale = Mathf.Clamp(pixelSize, 1f, 6f);
+            int w = Mathf.Max(64, Mathf.RoundToInt(Screen.width / scale));
+            int h = Mathf.Max(64, Mathf.RoundToInt(Screen.height / scale));
             if (_rt != null && _lastW == w && _lastH == h && _rt.IsCreated()) return _rt;
 
             ReleaseRT();
@@ -371,6 +389,7 @@ namespace WindTurbinePark
                 name = "RetroFrame",
                 useMipMap = false,
                 antiAliasing = 1,
+                filterMode = FilterMode.Point,
             };
             _rt.Create();
             _lastW = w; _lastH = h;

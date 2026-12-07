@@ -301,14 +301,67 @@ namespace UazSim
             post.edgeBlur = 1f; post.grain = 0.55f; post.aberration = 0.0028f;
             post.pixelSize = 4f;
             post.scanlines = 0.12f; post.desaturate = 0.14f;
+            post.settingsRevision = 0; // имитируем компонент из старой сцены
             var migrate = typeof(RetroPost).GetMethod("MigrateLegacyDefaults", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             migrate.Invoke(post, null);
-            Check(Mathf.Abs(post.edgeBlur - 0.22f) < 0.001f && Mathf.Abs(post.grain - 0.035f) < 0.001f && post.aberration == 0f && post.scanlines == 0f && post.desaturate == 0f && Mathf.Abs(post.pixelSize - 2f) < 0.001f,
-                  "старые настройки фильтра обновлены до мягких нейтральных и мелкой пикселизации");
-            post.edgeBlur = 0.6f; post.grain = 0.03f; post.scanlines = 0.04f;
+            Check(Mathf.Abs(post.edgeBlur - 0.08f) < 0.001f && Mathf.Abs(post.grain - 0.018f) < 0.001f && post.aberration == 0f && Mathf.Abs(post.scanlines - 0.06f) < 0.001f && Mathf.Abs(post.desaturate - 0.04f) < 0.001f && Mathf.Abs(post.pixelSize - 3f) < 0.001f,
+                  "старые настройки фильтра обновлены: мягкий свет и заметная низкоразрешённая пикселизация");
+            post.edgeBlur = 0.6f; post.grain = 0.03f; post.scanlines = 0.04f; post.pixelSize = 2f;
             migrate.Invoke(post, null);
-            Check(post.edgeBlur == 0.6f && post.grain == 0.03f && post.scanlines == 0.04f,
-                  "индивидуальные настройки фильтра сохранены");
+            Check(post.edgeBlur == 0.6f && post.grain == 0.03f && post.scanlines == 0.04f && post.pixelSize == 2f,
+                  "индивидуальные настройки фильтра сохранены, миграция не повторяется");
+        }
+
+        static void FirstPersonFraming()
+        {
+            Say("== вид от первого лица: камера и тело");
+            World.Reset();
+            var go = new GameObject("Player");
+            var rig = go.AddComponent<FirstPersonRig>();
+            World.Frame(Dt);
+            Camera cam = rig.GetComponentInChildren<Camera>(true);
+            Transform torso = go.transform.Find("TechnicianBody/coverall torso");
+            Transform head = go.transform.Find("TechnicianBody/neck and back of head");
+            Check(cam != null, "камера игрока создана");
+            if (cam == null) return;
+            float torsoTop = torso != null ? torso.position.y : 0f;
+            Check(Mathf.Abs(cam.transform.localPosition.y - rig.eyeHeight) < 0.001f,
+                  "глаза точно на eyeHeight, а не внутри торса");
+            Check(torsoTop < cam.transform.position.y - 0.12f,
+                  "верх комбинезона ниже глаз (" + F(torsoTop, "0.00") + " < " + F(cam.transform.position.y, "0.00") + ")");
+            Check(head != null && head.localPosition.z < 0f,
+                  "затылок за оптической осью, а не перед камерой");
+            Check(cam.clearFlags == CameraClearFlags.SolidColor && cam.backgroundColor.r < 0.01f,
+                  "за небесным куполом чёрный фон, не светлый skybox URP");
+        }
+
+        static void NightSkyFraming()
+        {
+            Say("== ночное небо: чёрный фон и купол внутри far clip");
+            World.Reset();
+            var camGo = new GameObject("MainCamera");
+            camGo.tag = "MainCamera";
+            Camera cam = camGo.AddComponent<Camera>();
+            cam.farClipPlane = 8000f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            var day = new GameObject("Daylight").AddComponent<DaylightCycle>();
+            day.driveSky = true;
+            day.driveFog = false;
+            day.SetTimePreset(0f);
+            World.Frame(Dt);
+            ParkSky sky = ParkFind.First<ParkSky>();
+            Check(sky != null && sky.night > 0.99f, "в полночь включён ночной режим неба");
+            if (sky == null) return;
+            Check(Mathf.Max(sky.zenith.r, Mathf.Max(sky.zenith.g, sky.zenith.b)) < 0.01f,
+                  "цвет зенита практически чёрный, без серой дневной заливки");
+            camGo.transform.position = new Vector3(3000f, 120f, -3000f);
+            World.Frame(Dt);
+            float domeRadius = sky.radius * sky.transform.localScale.x;
+            Check((sky.transform.position - camGo.transform.position).sqrMagnitude < 0.001f,
+                  "купол следует за камерой на дальнем конце карты");
+            Check(domeRadius < cam.farClipPlane,
+                  "купол не выходит за дальнюю плоскость (" + F(domeRadius, "0") + " < " + F(cam.farClipPlane, "0") + ")");
         }
 
         static void DayPresets()
@@ -1198,11 +1251,14 @@ namespace UazSim
                 new KeyValuePair<string, Action>("livetune", LiveTune),
                 new KeyValuePair<string, Action>("spawn", Spawn),
                 new KeyValuePair<string, Action>("enterdebug", EnterDebug),
+                new KeyValuePair<string, Action>("grasslayout", GrassLayout),
                 new KeyValuePair<string, Action>("grassequal", GrassEqual),
                 new KeyValuePair<string, Action>("flowerpatch", FlowerPatches),
                 new KeyValuePair<string, Action>("wheelgrass", WheelGrass),
                 new KeyValuePair<string, Action>("ladderworld", LadderWorld),
                 new KeyValuePair<string, Action>("postdefaults", PostDefaults),
+                new KeyValuePair<string, Action>("firstperson", FirstPersonFraming),
+                new KeyValuePair<string, Action>("nightsky", NightSkyFraming),
                 new KeyValuePair<string, Action>("daypresets", DayPresets),
                 new KeyValuePair<string, Action>("grassstart", GrassStartBudget),
                 new KeyValuePair<string, Action>("grassstablelod", GrassStableLod),
