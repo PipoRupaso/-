@@ -32,13 +32,13 @@ namespace WindTurbinePark
     {
         [Header("Плотность")]
         [Tooltip("Травинок на 1 м² прямо у ног (до closeDistance) — тут трава крупная")]
-        public float closeDensity = 60f;
+        public float closeDensity = 48f;
         [Tooltip("Травинок на 1 м² в ближнем кольце (до nearDistance)")]
-        public float density = 16f;
+        public float density = 14f;
         [Tooltip("Травинок на 1 м² в среднем кольце")]
-        public float midDensity = 5f;
+        public float midDensity = 4.5f;
         [Tooltip("Травинок на 1 м² в дальнем кольце")]
-        public float farDensity = 1.0f;
+        public float farDensity = 0.8f;
         [Tooltip("Радиус кольца, где трава крупная и плотная, м")]
         public float closeDistance = 10f;
         [Tooltip("Радиус ближнего кольца, м")]
@@ -50,10 +50,10 @@ namespace WindTurbinePark
         [Tooltip("Размер ячейки поля, м")]
         public float cellSize = 12f;
         [Tooltip("Предел кустиков в буфере (дальше — режем по дистанции)")]
-        public int maxInstances = 165000;
+        public int maxInstances = 120000;
         [Tooltip("Предел кустиков, которые рисуются в одном кадре. Дальние " +
                  "отбрасываются первыми: ближний план важнее.")]
-        public int maxDraw = 70000;
+        public int maxDraw = 55000;
 
         [Header("Пересборка")]
         [Tooltip("Сколько миллисекунд за кадр можно тратить на досчёт новых ячеек травы. Больше — трава у края круга " +
@@ -114,6 +114,9 @@ namespace WindTurbinePark
         readonly Plane[] _planes = new Plane[6];
         int _planeCount;
         bool _built;
+        Camera _playerCamera;
+        float _cameraRetry, _uploadRetry;
+        Vector3 _uploadFocus, _uploadForward;
 
         static readonly int MatrixId = Shader.PropertyToID("_GrassMatrix");
         static readonly int PlayerPosId = Shader.PropertyToID("_PlayerPos");
@@ -378,11 +381,13 @@ namespace WindTurbinePark
             if (!_built) { Build(); if (!_built) return; }
             // Камера игрока важнее Camera.main: у сцены может остаться своя,
             // и тогда плоскости фрустума считались бы не от того вида.
-            if (player != null)
+            _cameraRetry -= Time.deltaTime;
+            if (_cameraRetry <= 0f)
             {
-                var vc = player.GetComponentInChildren<Camera>(true);
-                if (vc != null) _cam = vc;
+                _cameraRetry = 1f;
+                _playerCamera = player != null ? player.GetComponentInChildren<Camera>(true) : null;
             }
+            if (_playerCamera != null) _cam = _playerCamera;
             if (_cam == null) _cam = Camera.main;
             if (player == null) ResolveRefs();
 
@@ -396,9 +401,21 @@ namespace WindTurbinePark
             float budget = _cells.UrgentPending ? Mathf.Max(3f, generationBudgetMs * 2.5f) : generationBudgetMs;
             _cells.Tick(focus, budget, int.MaxValue);
 
-            // Поворот головы меняет фрустум, поэтому плоскости обновляем всегда (это 6 плоскостей, копейки).
-            UpdatePlanes();
-            Upload(focus);
+            // Копирование ~55k инстансов — несколько мегабайт. Делаем это
+            // до 30 Гц и сразу после заметного шага/поворота, а не каждый
+            // кадр: исключаем периодические микросбои при спокойной ходьбе.
+            _uploadRetry -= Time.deltaTime;
+            Vector3 forward = _cam != null ? _cam.transform.forward : Vector3.forward;
+            bool moved = (focus - _uploadFocus).sqrMagnitude > 0.55f;
+            bool turned = Vector3.Dot(forward, _uploadForward) < 0.9997f;
+            if (_uploadRetry <= 0f || moved || turned)
+            {
+                UpdatePlanes();
+                Upload(focus);
+                _uploadFocus = focus;
+                _uploadForward = forward;
+                _uploadRetry = 1f / 30f;
+            }
             Stats = _lastVisible;
         }
 

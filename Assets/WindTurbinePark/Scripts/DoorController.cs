@@ -34,6 +34,7 @@ namespace WindTurbinePark
         private float _t;
         private float _target;
         private Transform _player;
+        private float _playerRetry;
 
         public bool IsOpen => _t > 0.5f;
         public float OpenAmount => _t;
@@ -48,8 +49,9 @@ namespace WindTurbinePark
 
         void Start()
         {
-            var pc = ParkFind.First<PlayerClimber>();
-            if (pc != null) _player = pc.transform;
+            // Игрок создаётся визардом ПОСЛЕ префабов ВЭУ. Одиночного поиска
+            // в Start недостаточно: дверь навсегда оставалась без игрока.
+            _playerRetry = 0f;
         }
 
         public void Toggle() => _target = _target > 0.5f ? 0f : 1f;
@@ -57,6 +59,16 @@ namespace WindTurbinePark
 
         void Update()
         {
+            if (openOnInteract && _player == null)
+            {
+                _playerRetry -= Time.deltaTime;
+                if (_playerRetry <= 0f)
+                {
+                    _playerRetry = 0.5f;
+                    var pc = ParkFind.First<PlayerClimber>();
+                    if (pc != null) _player = pc.transform;
+                }
+            }
             if (openOnInteract && _player != null)
             {
                 float d = Vector3.Distance(_player.position, transform.position);

@@ -176,9 +176,13 @@ Shader "WindTurbinePark/Grass"
                 float2 carRel = origin.xz - _GrassCarA.xy;
                 float carAcross = carRel.x * _GrassCarA.w - carRel.y * _GrassCarA.z;
                 float carAlong = carRel.x * _GrassCarA.z + carRel.y * _GrassCarA.w;
-                float carPress = _GrassCarB.x > 0.0 && abs(carAcross) < _GrassCarB.x && abs(carAlong) < _GrassCarB.y ? 0.65 : 0.0;
+                float carEdge = min(_GrassCarB.x - abs(carAcross), _GrassCarB.y - abs(carAlong));
+                float carPress = _GrassCarB.x > 0.0
+                    ? 0.80 * smoothstep(0.0, 0.65, carEdge) : 0.0;
+                // Никогда не убираем кустик: под кузовом остаётся стебель
+                // высотой ~20% и мягко изогнутая боковая поверхность.
                 p.y *= 1.0 - carPress;
-                p.xz += float2(_GrassCarA.z, _GrassCarA.w) * carPress * h * height * 0.65;
+                p.xz += float2(_GrassCarA.z, _GrassCarA.w) * carPress * h * height * 0.72;
                 // Текстура — только недавние отпечатки в окне вокруг машины.
                 float2 trackOffset = abs(origin.xz - _GrassTrackArea.xy);
                 if (_GrassTrackArea.w > 0.5 && max(trackOffset.x, trackOffset.y) < _GrassTrackArea.z)
@@ -206,12 +210,21 @@ Shader "WindTurbinePark/Grass"
                 float  push = saturate(1.0 - d / max(0.001, _PlayerPos.w));
                 float3 bend = float3(toPlayer.x, 0, toPlayer.y) /
                               max(0.001, d) * push * h * h * 0.55;
+                p.y *= 1.0 - push * 0.72;
+                p.xz += float2(toPlayer.x, toPlayer.y) / max(0.001, d)
+                      * push * h * height * 0.35;
 
                 // мягкий край поля травы: у самой границы радиуса кустик уходит
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                float sink = (1.0 - fade * lodFade) * height * 1.05;
+                // LOD меняет размер, а не существование растения. Раньше
+                // lodFade=0 опускал кустик целиком под землю — получались
+                // «лысые» пятна под игроком и машиной.
+                float lodScale = 0.38 + 0.62 * lodFade;
+                p.y *= lodScale;
+                p.xz *= 0.55 + 0.45 * lodFade;
+                float sink = (1.0 - fade) * height * 0.35;
 
                 float3 world = origin + p + wind + bend + float3(0, -sink, 0);
 
@@ -425,9 +438,13 @@ Shader "WindTurbinePark/Grass"
                 float2 carRel = origin.xz - _GrassCarA.xy;
                 float carAcross = carRel.x * _GrassCarA.w - carRel.y * _GrassCarA.z;
                 float carAlong = carRel.x * _GrassCarA.z + carRel.y * _GrassCarA.w;
-                float carPress = _GrassCarB.x > 0.0 && abs(carAcross) < _GrassCarB.x && abs(carAlong) < _GrassCarB.y ? 0.65 : 0.0;
+                float carEdge = min(_GrassCarB.x - abs(carAcross), _GrassCarB.y - abs(carAlong));
+                float carPress = _GrassCarB.x > 0.0
+                    ? 0.80 * smoothstep(0.0, 0.65, carEdge) : 0.0;
+                // Никогда не убираем кустик: под кузовом остаётся стебель
+                // высотой ~20% и мягко изогнутая боковая поверхность.
                 p.y *= 1.0 - carPress;
-                p.xz += float2(_GrassCarA.z, _GrassCarA.w) * carPress * h * height * 0.65;
+                p.xz += float2(_GrassCarA.z, _GrassCarA.w) * carPress * h * height * 0.72;
                 // Текстура — только недавние отпечатки в окне вокруг машины.
                 float2 trackOffset = abs(origin.xz - _GrassTrackArea.xy);
                 if (_GrassTrackArea.w > 0.5 && max(trackOffset.x, trackOffset.y) < _GrassTrackArea.z)
@@ -452,12 +469,21 @@ Shader "WindTurbinePark/Grass"
                 float push = saturate(1.0 - d / max(0.001, _PlayerPos.w));
                 float3 bend = float3(toPlayer.x, 0, toPlayer.y) /
                               max(0.001, d) * push * h * h * 0.55;
+                p.y *= 1.0 - push * 0.72;
+                p.xz += float2(toPlayer.x, toPlayer.y) / max(0.001, d)
+                      * push * h * height * 0.35;
 
                 // мягкий край поля травы: у самой границы радиуса кустик уходит
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                float sink = (1.0 - fade * lodFade) * height * 1.05;
+                // LOD меняет размер, а не существование растения. Раньше
+                // lodFade=0 опускал кустик целиком под землю — получались
+                // «лысые» пятна под игроком и машиной.
+                float lodScale = 0.38 + 0.62 * lodFade;
+                p.y *= lodScale;
+                p.xz *= 0.55 + 0.45 * lodFade;
+                float sink = (1.0 - fade) * height * 0.35;
 
                 float3 world = origin + p + wind + bend + float3(0, -sink, 0);
                 o.pos = UnityWorldToClipPos(world);

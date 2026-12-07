@@ -175,6 +175,7 @@ def write_dae(root: Node, path: str, catalogue: dict, tex_dir_rel="./Textures",
     # --- геометрия по узлам ---
     geo_lib = ET.SubElement(doc, "library_geometries")
     geo_of_node: dict[str, str] = {}
+    material_order: dict[str, list[str]] = {}
     for node in root.walk():
         if not node.parts:
             continue
@@ -187,6 +188,7 @@ def write_dae(root: Node, path: str, catalogue: dict, tex_dir_rel="./Textures",
             continue
         gid = f"geo_{node.name}"
         geo_of_node[node.name] = gid
+        material_order[node.name] = list(gb.groups)
         geo = ET.SubElement(geo_lib, "geometry", {"id": gid, "name": node.name})
         mesh = ET.SubElement(geo, "mesh")
 
@@ -254,7 +256,10 @@ def write_dae(root: Node, path: str, catalogue: dict, tex_dir_rel="./Textures",
                                {"url": f"#{geo_of_node[node.name]}"})
             bm = ET.SubElement(ig, "bind_material")
             tm = ET.SubElement(bm, "technique_common")
-            for mname in sorted({mat_name(p.material) for p in node.parts}):
+            # Порядок символов обязан совпадать с порядком polylist в mesh.
+            # Алфавитная сортировка ломала привязку сабмешей у Unity: номер
+            # получал текстуру таблички, а часть панели оставалась голой.
+            for mname in material_order[node.name]:
                 im = ET.SubElement(tm, "instance_material", {"symbol": mname,
                                                             "target": f"#mat_{mname}"})
                 ET.SubElement(im, "bind_vertex_input", {"semantic": "UVMap",

@@ -23,7 +23,7 @@ Shader "WindTurbinePark/RetroPost"
         _Bloom ("Сила блума", Range(0,8)) = 3.6
         _BloomThreshold ("Порог блума", Range(0,1.5)) = 0.62
         _Tiling ("Растянуть текстуру по экрану (1 — да)", Float) = 1
-        _PixelSize ("Размер пикселя", Range(1, 8)) = 4
+        _PixelSize ("Размер пикселя", Range(1, 8)) = 2
     }
 
     SubShader

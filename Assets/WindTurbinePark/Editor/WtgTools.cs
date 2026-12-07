@@ -170,8 +170,11 @@ namespace WindTurbinePark.EditorTools
                 if (tex != null && mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
                 if (mat.HasProperty("_Snap")) mat.SetFloat("_Snap", 180f);
                 if (mat.HasProperty("_Ambient")) mat.SetFloat("_Ambient", 0.20f);
-                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", kv.Value.metallic);
-                if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", kv.Value.smoothness);
+                // По требованию пользователя металл вдвое менее зеркальный.
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", kv.Value.metallic * 0.5f);
+                if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", kv.Value.smoothness * 0.5f);
+                if (mat.HasProperty("_SpecIntensity")) mat.SetFloat("_SpecIntensity", 0.075f);
+                if (mat.HasProperty("_MetalBloom")) mat.SetFloat("_MetalBloom", 0.5f);
                 EditorUtility.SetDirty(mat);
                 made++;
             }
@@ -227,7 +230,10 @@ namespace WindTurbinePark.EditorTools
                         mats[i] = m != null ? m : src;
                     }
                     r.sharedMaterials = mats;
-                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                    r.shadowCastingMode = r.bounds.size.magnitude < 0.45f
+                        ? UnityEngine.Rendering.ShadowCastingMode.Off
+                        : UnityEngine.Rendering.ShadowCastingMode.On;
+                    r.receiveShadows = true;
                 }
 
                 // коллайдеры
@@ -235,6 +241,18 @@ namespace WindTurbinePark.EditorTools
                 {
                     var mr = mf.GetComponent<MeshRenderer>();
                     if (mr == null) continue;
+                    // Вращающийся ротор и кран недоступны пешоту/машине.
+                    // Их точные меши не должны раздувать broadphase PhysX.
+                    string nodeName = mf.name;
+                    bool animated = nodeName == "rotor" || nodeName.StartsWith("blade_") ||
+                                    nodeName.Contains("crane");
+                    for (var parent = mf.transform.parent; parent != null && parent != go.transform;
+                         parent = parent.parent)
+                    {
+                        if (parent.name == "rotor" || parent.name.StartsWith("blade_") ||
+                            parent.name.Contains("crane")) { animated = true; break; }
+                    }
+                    if (animated) continue;
                     if (mr.bounds.size.magnitude < 0.25f) continue;
                     // Модель импортируется Unity с isReadable = false:
                     // MeshCollider.sharedMesh на таком меше молча не работает
@@ -1240,7 +1258,7 @@ namespace WindTurbinePark.EditorTools
             {
                 sunLight.transform.rotation = Quaternion.Euler(38f, -35f, 0f);
                 sunLight.color = new Color(1f, 0.96f, 0.88f);
-                sunLight.intensity = 1.15f;
+                sunLight.intensity = 0.72f;
                 sunLight.shadows = LightShadows.Soft;
             }
             RenderSettings.fog = true;
@@ -1251,12 +1269,11 @@ namespace WindTurbinePark.EditorTools
             RenderSettings.fogStartDistance = 600f;
             RenderSettings.fogEndDistance = 2600f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.52f, 0.58f, 0.66f);
-            RenderSettings.ambientEquatorColor = new Color(0.44f, 0.45f, 0.42f);
+            RenderSettings.ambientSkyColor = new Color(0.38f, 0.44f, 0.54f);
+            RenderSettings.ambientEquatorColor = new Color(0.32f, 0.34f, 0.33f);
             RenderSettings.ambientGroundColor = new Color(0.20f, 0.19f, 0.15f);
 
             Directory.CreateDirectory(Root + "/Scenes");
-            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, Root + "/Scenes/WindTurbinePark.unity");
             // Небо с движущимися облаками + солнце по реальным часам.
             // Ставим ПОСЛЕ настройки солнца: DaylightCycle сам им управляет.
             ParkSky.Ensure();          // купол неба с облаками
@@ -1267,6 +1284,10 @@ namespace WindTurbinePark.EditorTools
             RetroPost.AttachToAllCameras();
             var day = DaylightCycle.Ensure();
             if (day != null && day.sun == null) day.sun = FindSun();
+            // Сохраняем ТОЛЬКО после поздних компонентов: иначе небо, туман и
+            // ретро-фильтр оставались в сцене до следующего ручного Save.
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene, Root + "/Scenes/WindTurbinePark.unity");
             Debug.Log("[ВЭУ] сцена парка создана · небо с облаками и время суток " +
                       "по вашим часам — крутите в инспекторе объекта «Daylight» " +
                       "ползунок Manual Hour\n" +

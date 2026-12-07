@@ -34,6 +34,8 @@ namespace WindTurbinePark
         private float _approachT;
         private Vector3 _approachFrom;
         private LadderClimbZone _approachZone;
+        private LadderClimbZone[] _ladderZones = new LadderClimbZone[0];
+        private float _ladderRetry;
 
         public bool IsClimbing => _ladder != null || _approachZone != null;
         public string CurrentPrompt { get; private set; }
@@ -180,8 +182,20 @@ namespace WindTurbinePark
 
         private LadderClimbZone FindLadder(Vector3 p)
         {
-            foreach (var zone in ParkFind.All<LadderClimbZone>())
-                if (zone != null && zone.Contains(p)) return zone;
+            // ParkFind.All выделял новый массив каждый кадр. Кэш обновляется
+            // два раза в секунду — новые ВЭУ появляются без заметной паузы.
+            _ladderRetry -= Time.deltaTime;
+            if (_ladderRetry <= 0f)
+            {
+                _ladderZones = ParkFind.All<LadderClimbZone>();
+                _ladderRetry = 0.5f;
+            }
+            for (int i = 0; i < _ladderZones.Length; i++)
+            {
+                var zone = _ladderZones[i];
+                if (zone != null && zone.enabled && zone.gameObject.activeInHierarchy && zone.Contains(p))
+                    return zone;
+            }
             return null;
         }
 
@@ -258,8 +272,8 @@ namespace WindTurbinePark
             {
                 Vector3 n = _ladder.Face;
                 Vector3 step = _ladder.Top
-                             + Vector3.up * (0.35f)
-                             + n * 1.15f;
+                             + Vector3.up * (0.05f)
+                             + n * 0.95f;
                 _ladder = null;
                 _exitCooldown = 0.5f;
                 _cc.enabled = false;

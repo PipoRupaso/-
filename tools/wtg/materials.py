@@ -64,7 +64,10 @@ def grime_amt(wear):
 def paint_tex(base: str, wear: int, kind: str = "steel"):
     """Краска по металлу: швы панелей, точечная сварка, потёки, сколы."""
     hi, mid, lo = (hex_rgb(c) for c in PAINT[base])
-    r = T.rng(hash((base, wear, kind)) & 0xFFFF)
+    # hash() Python случайно меняется между процессами: одна и та же сборка
+    # давала разные текстуры. Стабильный seed обязателен для генераторов.
+    import zlib
+    r = T.rng(zlib.crc32(f"{base}:{wear}:{kind}".encode("utf-8")) & 0xFFFF)
     img = vgrad((128, 128), hi, mid, 1.3)
     # крупные пятна выцветания
     n = fbm(128, 128, 3, 4, seed=int(r.integers(0, 999)))

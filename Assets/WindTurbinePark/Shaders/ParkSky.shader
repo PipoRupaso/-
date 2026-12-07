@@ -14,6 +14,7 @@ Shader "WindTurbinePark/Sky"
         _Night ("Night", Range(0,1)) = 0
         _CloudCoverage ("Coverage", Range(0,1)) = 0.45
         _CloudScale ("Cloud scale", Range(0.02,0.5)) = 0.075
+        _Astigmatism ("Sun astigmatism", Range(0,1)) = 0.65
     }
 
     SubShader
@@ -39,6 +40,7 @@ Shader "WindTurbinePark/Sky"
             float _CloudCoverage;
             float _CloudScale;
             float _Night;
+            float _Astigmatism;
             float4 _SunDir;
 
             TEXTURE2D(_CloudTex);
@@ -68,8 +70,15 @@ Shader "WindTurbinePark/Sky"
                 float spokes = exp(-abs(x) * 210.0) * exp(-abs(y) * 18.0)
                              + exp(-abs(y) * 240.0) * exp(-abs(x) * 20.0)
                              + exp(-abs(x + y) * 260.0) * exp(-length(float2(x, y)) * 20.0);
-                float disk = 1.0 - smoothstep(0.005, 0.009, distance(d, sun));
-                return (disk * 1.4 + spokes * 0.25 * front) * saturate(1.0 - _Night) * float3(1.0, 0.95, 0.85);
+                float disk = 1.0 - smoothstep(0.004, 0.007, distance(d, sun));
+                // Астигматизм: длинная тонкая горизонтальная вспышка и
+                // слабые вертикальные/диагональные шпицы, без «звёздочки».
+                float streakH = exp(-abs(y) * 520.0) * exp(-abs(x) * 5.5);
+                float streakV = exp(-abs(x) * 680.0) * exp(-abs(y) * 12.0);
+                float streakD = exp(-abs(x + y) * 760.0) * exp(-length(float2(x, y)) * 11.0);
+                float astig = (streakH + streakV * 0.32 + streakD * 0.20) * _Astigmatism;
+                return (disk * 0.85 + spokes * 0.12 * front + astig * 0.42)
+                     * saturate(1.0 - _Night) * float3(1.0, 0.93, 0.80);
             }
             float3 nightSky(float3 d)
             {
@@ -79,13 +88,16 @@ Shader "WindTurbinePark/Sky"
                 float seed = starHash(cell);
                 float2 local = frac(grid) - float2(starHash(cell + 3.17), starHash(cell + 8.73));
                 float star = step(0.988, seed) * (1.0 - smoothstep(0.018, 0.12, length(local))) * (0.5 + 0.5 * starHash(cell + 71.0));
-                float3 moonDir = normalize(float3(-0.45, 0.72, 0.52));
+                float3 moonDir = normalize(float3(-_SunDir.x, max(0.25, abs(_SunDir.y)), -_SunDir.z));
                 float moonAngle = distance(d, moonDir);
                 float moon = (1.0 - smoothstep(0.012, 0.016, moonAngle));
                 float glow = exp(-moonAngle * 28.0) * 0.12;
                 // Падающая звезда раз в 37 секунд, видима около одной секунды.
                 float phase = fmod(_Time.y, 37.0);
-                float2 meteor = uv - float2(0.31 + phase * 0.12, 0.77 - phase * 0.07);
+                float epoch = floor(_Time.y / 37.0);
+                float mx = 0.22 + starHash(float2(epoch, 4.1)) * 0.56f;
+                float my = 0.68 + starHash(float2(epoch, 9.7)) * 0.20f;
+                float2 meteor = uv - float2(mx + phase * 0.12, my - phase * 0.07);
                 float trail = exp(-abs(meteor.y + meteor.x * 0.6) * 1500.0)
                             * smoothstep(-0.10, 0.0, meteor.x) * (1.0 - smoothstep(0.0, 0.012, meteor.x))
                             * (1.0 - smoothstep(0.65, 1.1, phase));
@@ -109,6 +121,9 @@ Shader "WindTurbinePark/Sky"
 
                 // базовый градиент неба
                 half3 sky = lerp(_SkyHorizon.rgb, _SkyZenith.rgb, pow(h, 0.55));
+                // Настоящая ночь: даже случайно светлые цвета инспектора
+                // не оставляют синий или серый «день» на куполе.
+                sky *= 1.0 - saturate(_Night);
 
                 // облака: проецируем купол на плоскость, чтобы у горизонта
                 // они сходились в перспективе (а не «растягивались»)
@@ -128,6 +143,7 @@ Shader "WindTurbinePark/Sky"
                 mask *= smoothstep(0.0, 0.16, h);
 
                 half3 cloudCol = lerp(_CloudShade.rgb, _CloudLit.rgb, saturate(clouds * 1.4));
+                cloudCol *= 1.0 - saturate(_Night);
                 half3 col = lerp(sky, cloudCol, mask * 0.95);
 
                 col += nightSky(d) + sunRays(d);
@@ -161,6 +177,7 @@ Shader "WindTurbinePark/Sky"
             float _CloudCoverage;
             float _CloudScale;
             float _Night;
+            float _Astigmatism;
             float4 _SunDir;
             sampler2D _CloudTex;
 
@@ -188,8 +205,15 @@ Shader "WindTurbinePark/Sky"
                 float spokes = exp(-abs(x) * 210.0) * exp(-abs(y) * 18.0)
                              + exp(-abs(y) * 240.0) * exp(-abs(x) * 20.0)
                              + exp(-abs(x + y) * 260.0) * exp(-length(float2(x, y)) * 20.0);
-                float disk = 1.0 - smoothstep(0.005, 0.009, distance(d, sun));
-                return (disk * 1.4 + spokes * 0.25 * front) * saturate(1.0 - _Night) * float3(1.0, 0.95, 0.85);
+                float disk = 1.0 - smoothstep(0.004, 0.007, distance(d, sun));
+                // Астигматизм: длинная тонкая горизонтальная вспышка и
+                // слабые вертикальные/диагональные шпицы, без «звёздочки».
+                float streakH = exp(-abs(y) * 520.0) * exp(-abs(x) * 5.5);
+                float streakV = exp(-abs(x) * 680.0) * exp(-abs(y) * 12.0);
+                float streakD = exp(-abs(x + y) * 760.0) * exp(-length(float2(x, y)) * 11.0);
+                float astig = (streakH + streakV * 0.32 + streakD * 0.20) * _Astigmatism;
+                return (disk * 0.85 + spokes * 0.12 * front + astig * 0.42)
+                     * saturate(1.0 - _Night) * float3(1.0, 0.93, 0.80);
             }
             float3 nightSky(float3 d)
             {
@@ -199,13 +223,16 @@ Shader "WindTurbinePark/Sky"
                 float seed = starHash(cell);
                 float2 local = frac(grid) - float2(starHash(cell + 3.17), starHash(cell + 8.73));
                 float star = step(0.988, seed) * (1.0 - smoothstep(0.018, 0.12, length(local))) * (0.5 + 0.5 * starHash(cell + 71.0));
-                float3 moonDir = normalize(float3(-0.45, 0.72, 0.52));
+                float3 moonDir = normalize(float3(-_SunDir.x, max(0.25, abs(_SunDir.y)), -_SunDir.z));
                 float moonAngle = distance(d, moonDir);
                 float moon = (1.0 - smoothstep(0.012, 0.016, moonAngle));
                 float glow = exp(-moonAngle * 28.0) * 0.12;
                 // Падающая звезда раз в 37 секунд, видима около одной секунды.
                 float phase = fmod(_Time.y, 37.0);
-                float2 meteor = uv - float2(0.31 + phase * 0.12, 0.77 - phase * 0.07);
+                float epoch = floor(_Time.y / 37.0);
+                float mx = 0.22 + starHash(float2(epoch, 4.1)) * 0.56f;
+                float my = 0.68 + starHash(float2(epoch, 9.7)) * 0.20f;
+                float2 meteor = uv - float2(mx + phase * 0.12, my - phase * 0.07);
                 float trail = exp(-abs(meteor.y + meteor.x * 0.6) * 1500.0)
                             * smoothstep(-0.10, 0.0, meteor.x) * (1.0 - smoothstep(0.0, 0.012, meteor.x))
                             * (1.0 - smoothstep(0.65, 1.1, phase));
@@ -226,6 +253,7 @@ Shader "WindTurbinePark/Sky"
                 float3 d = normalize(i.dir);
                 float h = saturate(d.y);
                 fixed3 sky = lerp(_SkyHorizon.rgb, _SkyZenith.rgb, pow(h, 0.55));
+                sky *= 1.0 - saturate(_Night);
 
                 float2 cuv = d.xz / max(0.08, d.y + 0.30);
                 cuv = cuv * _CloudScale * 6.0 + _CloudOffset.xy;
@@ -239,6 +267,7 @@ Shader "WindTurbinePark/Sky"
                 mask *= smoothstep(0.0, 0.16, h);
 
                 fixed3 cloudCol = lerp(_CloudShade.rgb, _CloudLit.rgb, saturate(clouds * 1.4));
+                cloudCol *= 1.0 - saturate(_Night);
                 fixed3 col = lerp(sky, cloudCol, mask * 0.95);
                 col += nightSky(d) + sunRays(d);
                 return fixed4(col, 1);

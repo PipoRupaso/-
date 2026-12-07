@@ -64,6 +64,9 @@ namespace WindTurbinePark
         Camera _glareCamera;
         float _cameraRetry;
         static readonly int GlareStrengthId = Shader.PropertyToID("_Strength");
+        static readonly int ParkLamp0Id = Shader.PropertyToID("_ParkLamp0");
+        static readonly int ParkLamp1Id = Shader.PropertyToID("_ParkLamp1");
+        static readonly int ParkLampDirId = Shader.PropertyToID("_ParkLampDir");
 
         // следы
         TrailRenderer[] _cur = new TrailRenderer[4];
@@ -94,6 +97,9 @@ namespace WindTurbinePark
         {
             ReleaseGrassBox();
             GrassInstancer.ClearGrassHeadlights();
+            Shader.SetGlobalVector(ParkLamp0Id, Vector4.zero);
+            Shader.SetGlobalVector(ParkLamp1Id, Vector4.zero);
+            Shader.SetGlobalVector(ParkLampDirId, Vector4.zero);
             for (int i = 0; i < _hasGrassContact.Length; i++) _hasGrassContact[i] = false;
         }
 
@@ -142,6 +148,9 @@ namespace WindTurbinePark
                 l.intensity = headlightIntensity;
                 l.color = new Color(1f, 1f, 1f);
                 l.shadows = headlightShadows ? LightShadows.Soft : LightShadows.None;
+                // Башни могут быть на отдельном слое; не позволяем маске
+                // лампы молча исключить ВЭУ из освещения.
+                l.cullingMask = ~0;
                 l.enabled = false;
                 _head[i] = l;
             }
@@ -269,9 +278,24 @@ namespace WindTurbinePark
             UpdateLights();
             UpdateGlare(dt);
             if (lights && _headlightFade > 0.001f && _head[0] != null && _head[1] != null)
-                GrassInstancer.SetGrassHeadlights(_head[0].transform.position, _head[1].transform.position,
-                                                _head[0].transform.forward, headlightRange, headlightIntensity * _headlightFade);
-            else GrassInstancer.ClearGrassHeadlights();
+            {
+                Vector3 a = _head[0].transform.position, b = _head[1].transform.position;
+                Vector3 dir = _head[0].transform.forward;
+                float power = headlightIntensity * _headlightFade;
+                GrassInstancer.SetGrassHeadlights(a, b, dir, headlightRange, power);
+                // RetroPS1 у ВЭУ получает те же фары напрямую. Это работает,
+                // даже если в URP Asset выключены Additional Lights.
+                Shader.SetGlobalVector(ParkLamp0Id, new Vector4(a.x, a.y, a.z, power));
+                Shader.SetGlobalVector(ParkLamp1Id, new Vector4(b.x, b.y, b.z, power));
+                Shader.SetGlobalVector(ParkLampDirId, new Vector4(dir.x, dir.y, dir.z, headlightRange));
+            }
+            else
+            {
+                GrassInstancer.ClearGrassHeadlights();
+                Shader.SetGlobalVector(ParkLamp0Id, Vector4.zero);
+                Shader.SetGlobalVector(ParkLamp1Id, Vector4.zero);
+                Shader.SetGlobalVector(ParkLampDirId, Vector4.zero);
+            }
             if (skidMarks) UpdateSkids();
             // габарит машины траве: «лысый» прямоугольник под кузовом (у модели кузов ±0,94 м по бокам, ±2,3 м с бамперами)
             if (clearGrass)

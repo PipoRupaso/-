@@ -62,6 +62,8 @@ namespace UnityEngine
         public float spotAngle = 30f;
         public float innerSpotAngle = 21.8f;
         public LightShadows shadows;
+        public float shadowNormalBias, shadowBias, shadowStrength;
+        public int cullingMask = -1;
     }
 
     public class Shader : Object
@@ -69,6 +71,8 @@ namespace UnityEngine
         public bool isSupported => true;
         public static Shader Find(string name) => new Shader { name = name };
         public static int PropertyToID(string name) => Math.Abs(name.GetHashCode()) + 1;
+        public static void SetGlobalVector(int id, Vector4 value) { }
+        public static void SetGlobalFloat(int id, float value) { }
     }
 
     public class Texture : Object

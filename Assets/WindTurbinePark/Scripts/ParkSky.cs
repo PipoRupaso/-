@@ -38,6 +38,8 @@ namespace WindTurbinePark
 
         [Header("Цвета (обновляет DaylightCycle)")]
         [Range(0f, 1f)] public float night;
+        [Tooltip("Горизонтальная вспышка солнца (астигматизм объектива)")]
+        [Range(0f, 1f)] public float astigmatism = 0.65f;
         public Vector3 sunDirection = Vector3.up;
         public Color zenith = new Color(0.20f, 0.42f, 0.78f);
         public Color horizon = new Color(0.68f, 0.79f, 0.90f);
@@ -53,6 +55,9 @@ namespace WindTurbinePark
         static readonly int CloudOffsetId = Shader.PropertyToID("_CloudOffset");
         static readonly int CoverageId = Shader.PropertyToID("_CloudCoverage");
         static readonly int ScaleId = Shader.PropertyToID("_CloudScale");
+        static readonly int NightId = Shader.PropertyToID("_Night");
+        static readonly int SunDirId = Shader.PropertyToID("_SunDir");
+        static readonly int AstigmatismId = Shader.PropertyToID("_Astigmatism");
 
         Texture2D _clouds;
         Material _mat;
@@ -231,8 +236,9 @@ namespace WindTurbinePark
 
             _mat.SetVector(CloudOffsetId, new Vector4(-dir.x * _t, -dir.y * _t, 0f, 0f));
             _mat.SetFloat(CoverageId, coverage);
-            _mat.SetFloat("_Night", night);
-            _mat.SetVector("_SunDir", new Vector4(sunDirection.x, sunDirection.y, sunDirection.z, 0f));
+            _mat.SetFloat(NightId, night);
+            _mat.SetVector(SunDirId, new Vector4(sunDirection.x, sunDirection.y, sunDirection.z, 0f));
+            _mat.SetFloat(AstigmatismId, astigmatism);
             _mat.SetFloat(ScaleId, cloudScale);
             _mat.SetColor(ZenithId, zenith);
             _mat.SetColor(HorizonId, horizon);

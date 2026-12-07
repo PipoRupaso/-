@@ -28,22 +28,23 @@ namespace WindTurbinePark
             _shoeMesh = Shape(0.93f, 0.88f);
             _body = new GameObject("TechnicianBody");
             _body.transform.SetParent(transform, false);
-            // Верх у взгляда оставлен открытым: камера не попадает внутрь груди.
-            Part(_body.transform, "coverall torso", new Vector3(0f, 1.34f, -0.055f),
+            // Тело находится ПЕРЕД камерой (Unity-камера смотрит по +Z). Старый
+            // отрицательный Z ставил комбинезон за спиной взгляда.
+            Part(_body.transform, "coverall torso", new Vector3(0f, 1.34f, 0.16f),
                  new Vector3(0.46f, 0.52f, 0.27f), _suit, _torsoMesh);
-            Part(_body.transform, "belt", new Vector3(0f, 0.86f, -0.05f),
+            Part(_body.transform, "belt", new Vector3(0f, 0.86f, 0.16f),
                  new Vector3(0.39f, 0.065f, 0.29f), _trim, _suitMesh);
-            Part(_body.transform, "zipper", new Vector3(0f, 1.31f, 0.087f),
+            Part(_body.transform, "zipper", new Vector3(0f, 1.31f, 0.302f),
                  new Vector3(0.018f, 0.36f, 0.018f), _trim, _suitMesh);
-            Part(_body.transform, "pocket left", new Vector3(-0.13f, 1.14f, 0.08f),
+            Part(_body.transform, "pocket left", new Vector3(-0.13f, 1.14f, 0.295f),
                  new Vector3(0.11f, 0.14f, 0.025f), _trim, _suitMesh);
-            Part(_body.transform, "pocket right", new Vector3(0.13f, 1.14f, 0.08f),
+            Part(_body.transform, "pocket right", new Vector3(0.13f, 1.14f, 0.295f),
                  new Vector3(0.11f, 0.14f, 0.025f), _trim, _suitMesh);
-            _hipL = Joint(_body.transform, "hip L", new Vector3(-0.115f, 0.83f, -0.035f));
-            _hipR = Joint(_body.transform, "hip R", new Vector3(0.115f, 0.83f, -0.035f));
+            _hipL = Joint(_body.transform, "hip L", new Vector3(-0.115f, 0.83f, 0.14f));
+            _hipR = Joint(_body.transform, "hip R", new Vector3(0.115f, 0.83f, 0.14f));
             BuildLeg(_hipL, out _kneeL); BuildLeg(_hipR, out _kneeR);
-            _shoulderL = Joint(_body.transform, "shoulder L", new Vector3(-0.265f, 1.32f, -0.035f));
-            _shoulderR = Joint(_body.transform, "shoulder R", new Vector3(0.265f, 1.32f, -0.035f));
+            _shoulderL = Joint(_body.transform, "shoulder L", new Vector3(-0.265f, 1.32f, 0.15f));
+            _shoulderR = Joint(_body.transform, "shoulder R", new Vector3(0.265f, 1.32f, 0.15f));
             BuildArm(_shoulderL, out _elbowL); BuildArm(_shoulderR, out _elbowR);
             _last = transform.position;
         }
@@ -77,7 +78,7 @@ namespace WindTurbinePark
             Part(hip, "thigh", Vector3.zero, new Vector3(0.21f, 0.39f, 0.23f), _suit, _suitMesh);
             knee = Joint(hip, "knee", new Vector3(0, -0.38f, 0));
             Part(knee, "shin", Vector3.zero, new Vector3(0.17f, 0.30f, 0.19f), _suit, _suitMesh);
-            Part(knee, "boot", new Vector3(0, -0.29f, 0.055f), new Vector3(0.19f, 0.15f, 0.34f), _dark, _shoeMesh);
+            Part(knee, "boot", new Vector3(0, -0.29f, 0.075f), new Vector3(0.19f, 0.15f, 0.34f), _dark, _shoeMesh);
         }
 
         void BuildArm(Transform shoulder, out Transform elbow)

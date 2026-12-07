@@ -34,6 +34,11 @@ for t in manifest['turbines']:
         symbols = {x.attrib['material'] for x in geometry.findall('.//c:polylist', ns)}
         bindings = {x.attrib['symbol']: x.attrib['target'][1:] for x in instance.findall('.//c:instance_material', ns)}
         assert symbols == set(bindings), (n, gid, symbols - set(bindings))
+        # Unity распределяет материалы по порядку сабмешей. Проверяем не
+        # только множества, но и порядок polylist -> instance_material.
+        poly_order = [x.attrib['material'] for x in geometry.findall('.//c:polylist', ns)]
+        bind_order = [x.attrib['symbol'] for x in instance.findall('.//c:instance_material', ns)]
+        assert poly_order == bind_order, (n, gid, poly_order, bind_order)
         assert all(target.startswith('mat_') and target[4:] in mats for target in bindings.values())
     assert any(x.attrib.get('symbol') == 'number_' + str(n) and x.attrib.get('target') == '#mat_number_' + str(n)
                for x in tree.findall('.//c:instance_material', ns))

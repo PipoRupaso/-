@@ -25,7 +25,7 @@ namespace WindTurbinePark
         [Header("Режим")]
         [Tooltip("ВСЕГДА ЗАКАТ. Выключено — время идёт по реальным часам " +
                  "(тогда ночью будет ночь)")]
-        public bool alwaysSunset = true;
+        public bool alwaysSunset = false;
         [Tooltip("Час «вечного заката»: 18.6 ≈ солнце низко над горизонтом")]
         [Range(15f, 21f)] public float sunsetHour = 18.6f;
 
@@ -43,7 +43,7 @@ namespace WindTurbinePark
         [Header("Солнце")]
         public Light sun;
         [Tooltip("Максимальная яркость днём")]
-        public float sunIntensity = 1.25f;
+        public float sunIntensity = 0.90f;
         [Tooltip("Цвет солнца в полдень")]
         public Color sunColorNoon = new Color(1f, 0.97f, 0.90f);
         [Tooltip("Цвет на закате/рассвете")]
@@ -73,6 +73,7 @@ namespace WindTurbinePark
         {
             // Солнце машин не покидает полдень: если в сцене несколько
             // направленных источников, берём тот, что НЕ принадлежит ВЭУ
+            ConfigureShadows();
             if (sun == null) sun = FindParkSun();
             if (alwaysSunset) _hour = sunsetHour;
             else if (!followSystemClock) _hour = manualHour;
@@ -93,12 +94,24 @@ namespace WindTurbinePark
             else if (ParkInput.Down(KeyCode.Alpha2)) SetTimePreset(12f);
             else if (ParkInput.Down(KeyCode.Alpha3)) SetTimePreset(18.6f);
             else if (ParkInput.Down(KeyCode.Alpha4)) SetTimePreset(0f);
-            if (ParkInput.Down(KeyCode.Alpha5)) _fogOverride = _fogOverride == 1 ? 0 : 1;
+            if (ParkInput.Down(KeyCode.Alpha5)) ToggleMorningFog();
             // «Вечный закат»: солнце стоит низко над горизонтом, картинка
             // тёплая и контрастная. Никакой ночи — так просили.
             if (alwaysSunset && Mathf.Abs(_hour - sunsetHour) > 0.01f)
                 _hour = sunsetHour;
             Apply(force: false);
+        }
+
+        /// <summary>Клавиша 5 включает/выключает утренний туман в любое время.</summary>
+        public void ToggleMorningFog()
+        {
+            if (_fogOverride < 0)
+            {
+                float automatic = alwaysSunset ? 0f
+                    : Mathf.Clamp01(1f - Mathf.Abs(_hour - 7.5f) / 2f);
+                _fogOverride = automatic > 0.5f ? 0 : 1;
+            }
+            else _fogOverride = _fogOverride == 1 ? 0 : 1;
         }
 
         /// <summary>Зафиксировать выбранное время, независимо от системных часов.</summary>
@@ -175,19 +188,22 @@ namespace WindTurbinePark
                 }
                 sun.color = force ? c : Color.Lerp(sun.color, c, 0.08f);
                 float target = alwaysSunset
-                    ? Mathf.Max(sunIntensity * 0.95f, 1.15f)     // ярко, но по-тёплому
+                    ? Mathf.Max(sunIntensity * 0.80f, 0.72f)     // мягкий закат без выжога
                     : Mathf.Lerp(0.06f, sunIntensity, t);
                 sun.intensity = force ? target : Mathf.Lerp(sun.intensity, target, 0.08f);
 
                 // тени тоже делаем мягкими и длинными, как на закате
                 sun.shadows = LightShadows.Soft;
+                sun.shadowNormalBias = 0.025f;
+                sun.shadowBias = 0.00005f;
+                sun.shadowStrength = 0.62f;
             }
 
             // ---- туман и фон ------------------------------------------------
             float dn = alwaysSunset ? 0.75f
                 : Mathf.Clamp01(Mathf.Sin(Mathf.Clamp01(Mathf.InverseLerp(5f, 19.5f, h)) * Mathf.PI) * 1.3f);
             Color fogDay = new Color(0.66f, 0.71f, 0.72f);
-            Color fogNight = new Color(0.05f, 0.07f, 0.12f);
+            Color fogNight = new Color(0.002f, 0.003f, 0.006f);
             Color fogDusk = new Color(0.86f, 0.58f, 0.42f);
             Color fogCol = Color.Lerp(fogNight, fogDay, dn);
             float dusk = alwaysSunset ? 0.85f
@@ -210,10 +226,10 @@ namespace WindTurbinePark
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             Color ambSky = Color.Lerp(new Color(0.06f, 0.09f, 0.16f),
-                                      new Color(0.52f, 0.58f, 0.66f), dn);
+                                      new Color(0.38f, 0.44f, 0.54f), dn);
             RenderSettings.ambientSkyColor = ambSky;
             RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.04f, 0.06f, 0.10f),
-                                      new Color(0.44f, 0.46f, 0.44f), dn);
+                                      new Color(0.32f, 0.34f, 0.33f), dn);
             RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.02f, 0.03f, 0.05f),
                                       new Color(0.30f, 0.29f, 0.26f), dn);
 
@@ -223,9 +239,9 @@ namespace WindTurbinePark
                 _sky.night = 1f - dn;
                 if (sun != null) _sky.sunDirection = -sun.transform.forward;
                 Color zen = Color.Lerp(new Color(0.001f, 0.002f, 0.004f),
-                                       new Color(0.20f, 0.42f, 0.78f), dn);
+                                       new Color(0.14f, 0.31f, 0.62f), dn);
                 Color hor = Color.Lerp(new Color(0.004f, 0.006f, 0.012f),
-                                       new Color(0.68f, 0.79f, 0.90f), dn);
+                                       new Color(0.48f, 0.61f, 0.76f), dn);
                 hor = Color.Lerp(hor, new Color(0.95f, 0.62f, 0.42f), dusk * 0.5f);
                 _sky.zenith = force ? zen : Color.Lerp(_sky.zenith, zen, 0.08f);
                 _sky.horizon = force ? hor : Color.Lerp(_sky.horizon, hor, 0.08f);
@@ -246,6 +262,35 @@ namespace WindTurbinePark
                                                  new Color(0.62f, 0.66f, 0.74f), dn);
                 }
             }
+        }
+
+        /// <summary>
+        /// Настройки теней без зависимости от версии URP. Свойства публичные
+        /// в Supported URP; отсутствующие в старой/кастомной версии пропускаем.
+        /// </summary>
+        static void ConfigureShadows()
+        {
+            var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            if (rp == null) return;
+            var type = rp.GetType();
+            SetMember(type, rp, "shadowNormalBias", 0.035f);
+            SetMember(type, rp, "shadowBias", 0.0001f);
+            SetMember(type, rp, "shadowDistance", 180f);
+            SetMember(type, rp, "mainLightShadowmapResolution", 2048);
+        }
+
+        static void SetMember(System.Type type, object target, string name, float value)
+        {
+            var p = type.GetProperty(name);
+            if (p == null || !p.CanWrite || p.PropertyType != typeof(float)) return;
+            try { p.SetValue(target, value); } catch (System.Exception) { /* old URP */ }
+        }
+
+        static void SetMember(System.Type type, object target, string name, int value)
+        {
+            var p = type.GetProperty(name);
+            if (p == null || !p.CanWrite || p.PropertyType != typeof(int)) return;
+            try { p.SetValue(target, value); } catch (System.Exception) { /* old URP */ }
         }
 
         /// <summary>

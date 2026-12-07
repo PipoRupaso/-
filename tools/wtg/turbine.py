@@ -396,11 +396,10 @@ def build_tower(node: Node, v: Variant):
         cylinder(zp, (math.cos(a) * (r1 + 0.13), H - 0.10, math.sin(a) * (r1 + 0.13)),
                  (0, 1, 0), 0.045, 0.04, 0.10, 4, cap_bottom=False, cap_top=True)
 
-    # лестница: ВСЕГДА сбоку от двери (иначе перекрывает вход)
+    # Лестница сбоку от двери, вдоль +/-X: над ней остаётся свободный
+    # выход на верхний круговой настил, а не корпус гондолы.
     side = 1 if v.ladder_side >= 0 else -1
-    if side == (1 if v.door_side >= 0 else -1):
-        side = -side
-    facing = (0.0, 0.0, float(side))
+    facing = (float(side), 0.0, 0.0)
 
     def prof_radius(y: float) -> float:
         """Радиус башни на высоте y — тот же профиль, что у оболочки."""
@@ -409,10 +408,11 @@ def build_tower(node: Node, v: Variant):
     # Лестница идёт ПО КОНУСУ башни. Раньше она стояла строго вертикально на
     # радиусе основания: кверху башня сужается до r1, и лестница «висела»
     # в воздухе в трёх метрах от стены.
-    y_lo, y_hi = 0.55, H - 1.1
+    y_top = H - 1.15
+    y_lo, y_hi = 0.55, y_top - 0.05
     off = 0.34                                   # зазор до обечайки
-    p_lo = (0.0, y_lo, side * (prof_radius(y_lo) + off))
-    p_hi = (0.0, y_hi, side * (prof_radius(y_hi) + off))
+    p_lo = (side * (prof_radius(y_lo) + off), y_lo, 0.0)
+    p_hi = (side * (prof_radius(y_hi) + off), y_hi, 0.0)
     axis = vnorm(tuple(p_hi[i] - p_lo[i] for i in range(3)))
     # height — длина наклонной тетивы, не её вертикальная проекция.
     ladder_length = math.sqrt(sum((p_hi[i] - p_lo[i]) ** 2 for i in range(3)))
@@ -421,33 +421,32 @@ def build_tower(node: Node, v: Variant):
                cage_from=min(3.0, max(1.8, H * 0.12)), name="tower_ladder")
     # тумбы-отбойники и настил у подножия лестницы
     lp0 = node.part("ladder_apron", "concrete_base")
-    box(lp0, (0.0, 0.05, side * (prof_radius(0.0) + 0.55)), (1.4, 0.10, 1.3))
-    for sx in (-0.75, 0.75):
+    box(lp0, (side * (prof_radius(0.0) + 0.55), 0.05, 0.0), (1.3, 0.10, 1.4))
+    for sz in (-0.75, 0.75):
         tube(node.part("ladder_bollards", "paint_yellow"),
-             [(sx, 0.0, side * (prof_radius(0.0) + 1.15)),
-              (sx, 0.75, side * (prof_radius(0.0) + 1.15))], 0.055, sides=6)
+             [(side * (prof_radius(0.0) + 1.15), 0.0, sz),
+              (side * (prof_radius(0.0) + 1.15), 0.75, sz)], 0.055, sides=6)
         box(node.part("ladder_bollard_cap", "paint_black"),
-            (sx, 0.78, side * (prof_radius(0.0) + 1.15)), (0.13, 0.06, 0.13))
+            (side * (prof_radius(0.0) + 1.15), 0.78, sz), (0.13, 0.06, 0.13))
     # крепление лестницы к башне (скобы)
     sp = node.part("ladder_brackets", "galv")
     y = 1.2
     while y < y_hi - 0.4:
         # точка на тетиве лестницы на этой высоте (лестница наклонная)
         t = (y - y_lo) / (y_hi - y_lo)
-        zl = p_lo[2] + (p_hi[2] - p_lo[2]) * t
+        xl = p_lo[0] + (p_hi[0] - p_lo[0]) * t
         rr = prof_radius(y)
-        beam_between(sp, (0, y, side * (rr - 0.02)), (0, y, zl), 0.05, 0.05)
-        beam_between(sp, (-0.22, y, zl), (0.22, y, zl), 0.05, 0.05)
+        beam_between(sp, (side * (rr - 0.02), y, 0.0), (xl, y, 0.0), 0.05, 0.05)
+        beam_between(sp, (xl, y, -0.22), (xl, y, 0.22), 0.05, 0.05)
         y += 1.55
 
     # площадки-отдыха вокруг башни (кольцо с проёмом под лестницу)
     rails_mat = "paint_yellow" if v.railing_style == "yellow" else "rails"
-    side_deg = 90.0 if side > 0 else 270.0
-    gap = (math.radians(side_deg) - 0.30, math.radians(side_deg) + 0.30)
+    ladder_ang = 0.0 if side > 0 else math.pi
+    gap = (ladder_ang - 0.30, ladder_ang + 0.30)
 
     # ВЕРХНЯЯ площадка у выхода с лестницы: без неё лестница обрывалась
-    # на 94 м в пустоту и сойти с неё было некуда
-    y_top = H - 1.15
+    # на 94 м в пустоту и сойти с неё было некуда.
     rr_t = prof_radius(y_top)
     # настил делаем СТУПЕНЬКОЙ: два кольца, чтобы по площадке можно было
     # ходить и не проваливаться между гранями (коллайдер — общий меш)
@@ -495,7 +494,7 @@ def build_tower(node: Node, v: Variant):
     ty = 0.9
     while ty <= H - 0.6:
         rr = r0 + (r1 - r0) * (ty / H) ** 0.92
-        tray_pts.append((side * (rr + 0.10), ty, 0.0))
+        tray_pts.append((-side * (rr + 0.10), ty, 0.0))
         ty += 2.0
     if len(tray_pts) >= 2:
         kit.cable_tray(node, "galv_fine", tray_pts, 0.24, name="cable_tray")
@@ -650,9 +649,16 @@ def build_turbine(v: Variant) -> Node:
     build_tower(tower, v)
 
     # гондола на вершине, поворотный узел (yaw)
-    yaw_y = v.tower_h + 0.16 + v.nacelle_h * 0.5 - 0.32
+    # Поднимаем гондолу: на верхнем кольцевом настиле (H-1.15) игроку
+    # нужны головой ещё ~1.8 м, иначе он упирался в брюхо гондолы.
+    yaw_y = v.tower_h + 0.16 + v.nacelle_h * 0.5 + 0.84
     yaw = root.add("yaw", m_compose((0, yaw_y, 0), (0, v.yaw_deg, 0)))
     yaw.meta = {"role": "yaw"}
+    # Переходная шея закрывает зазор между башней и приподнятой гондолой.
+    cylinder(yaw.part("nacelle_adapter", "steel_dark", smooth=True),
+             (0, -v.nacelle_h * 0.5 - 1.0, 0), (0, 1, 0),
+             v.tower_r1 + 0.08, v.tower_r1 - 0.18, 1.0, 20,
+             cap_bottom=False, cap_top=False)
     build_nacelle(yaw, v)
 
     # ротор: ось +Z, чуть под наклоном (cone)

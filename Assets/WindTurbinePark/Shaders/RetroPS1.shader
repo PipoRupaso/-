@@ -18,7 +18,7 @@ Shader "WindTurbinePark/RetroPS1"
         [Toggle] _VertexJitter ("PS1 Vertex Jitter", Float) = 0
         _Ambient ("Ambient Boost", Range(0, 1)) = 0.20
         _SpecPower ("Spec Power", Range(1, 64)) = 8
-        _SpecIntensity ("Spec Intensity", Range(0, 1)) = 0.15
+        _SpecIntensity ("Spec Intensity", Range(0, 1)) = 0.075
         _MetalBloom ("Sun glint", Range(0, 1)) = 0
         _DistantMeadow ("Distant meadow", Range(0, 1)) = 0
     }
@@ -60,6 +60,9 @@ Shader "WindTurbinePark/RetroPS1"
             float _SpecIntensity;
             float _MetalBloom;
             float _DistantMeadow;
+            float4 _ParkLamp0;
+            float4 _ParkLamp1;
+            float4 _ParkLampDir;
 
             // Мягкий узор без дополнительной геометрии или генерации чанков.
             float meadowHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
@@ -80,6 +83,19 @@ Shader "WindTurbinePark/RetroPS1"
                 float flecks = smoothstep(0.61, 0.78, meadowNoise(pos.xz * 0.7)) * patch;
                 float3 green = color * lerp(0.72, 1.35, grass);
                 return lerp(color, lerp(green, float3(0.65, 0.67, 0.37), flecks * 0.27), fade);
+            }
+
+            // Фары УАЗ для конструкций: тот же мягкий конус, что у травы,
+            // но без привязки к Additional Lights в URP Asset.
+            float VehicleLamp(float3 pos, float3 n, float4 lamp)
+            {
+                float3 delta = pos - lamp.xyz;
+                float d = length(delta);
+                float cone = smoothstep(0.84, 0.975, dot(delta / max(d, 0.001),
+                    normalize(_ParkLampDir.xyz + 0.00001)));
+                float edge = saturate(1.0 - d / max(_ParkLampDir.w, 0.01));
+                return lamp.w * cone * edge * edge * saturate(dot(n, -normalize(_ParkLampDir.xyz)))
+                     / (1.0 + d * d * 0.035);
             }
 
             struct appdata
@@ -122,8 +138,10 @@ Shader "WindTurbinePark/RetroPS1"
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv) * _Color;
                 float3 n = normalize(i.nrm);
 
-                float4 shadowCoord = TransformWorldToShadowCoord(i.worldPos);
-                Light mainLight = GetMainLight(shadowCoord);
+                Light mainLight = GetMainLight();
+                float4 shadowCoord = TransformWorldToShadowCoord(
+                    ApplyShadowBias(i.worldPos, i.nrm, mainLight.direction));
+                mainLight = GetMainLight(shadowCoord);
                 float ndl = saturate(dot(n, mainLight.direction)) * mainLight.shadowAttenuation;
                 // ambient: SH + постоянная добавка, иначе небо с одной
                 // направленной лампой даёт почти чёрные бока башни
@@ -141,12 +159,14 @@ Shader "WindTurbinePark/RetroPS1"
                              * extra.shadowAttenuation * saturate(dot(n, extra.direction));
                 }
                 #endif
+                diffuse += tex.rgb * (VehicleLamp(i.worldPos, n, _ParkLamp0)
+                                    + VehicleLamp(i.worldPos, n, _ParkLamp1));
                 diffuse += _EmissionColor.rgb;
 
                 float3 viewDir = normalize(_WorldSpaceCameraPos.xyz - i.worldPos);
                 float3 h = normalize(mainLight.direction + viewDir);
                 float spec = pow(saturate(dot(n, h)), _SpecPower) * _SpecIntensity;
-                float glint = pow(saturate(dot(n, h)), 48.0) * _MetalBloom * 2.5 * ndl;
+                float glint = pow(saturate(dot(n, h)), 48.0) * _MetalBloom * 1.25 * ndl;
                 diffuse += (spec + glint) * mainLight.color;
 
                 half4 o = half4(diffuse, tex.a);
@@ -224,6 +244,9 @@ Shader "WindTurbinePark/RetroPS1"
             float _SpecIntensity;
             float _MetalBloom;
             float _DistantMeadow;
+            float4 _ParkLamp0;
+            float4 _ParkLamp1;
+            float4 _ParkLampDir;
 
             // Мягкий узор без дополнительной геометрии или генерации чанков.
             float meadowHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
@@ -246,6 +269,19 @@ Shader "WindTurbinePark/RetroPS1"
                 return lerp(color, lerp(green, float3(0.65, 0.67, 0.37), flecks * 0.27), fade);
             }
 
+            // Фары УАЗ для конструкций: тот же мягкий конус, что у травы,
+            // но без привязки к Additional Lights в URP Asset.
+            float VehicleLamp(float3 pos, float3 n, float4 lamp)
+            {
+                float3 delta = pos - lamp.xyz;
+                float d = length(delta);
+                float cone = smoothstep(0.84, 0.975, dot(delta / max(d, 0.001),
+                    normalize(_ParkLampDir.xyz + 0.00001)));
+                float edge = saturate(1.0 - d / max(_ParkLampDir.w, 0.01));
+                return lamp.w * cone * edge * edge * saturate(dot(n, -normalize(_ParkLampDir.xyz)))
+                     / (1.0 + d * d * 0.035);
+            }
+
             struct appdata
             {
                 float4 vertex : POSITION;
@@ -260,6 +296,7 @@ Shader "WindTurbinePark/RetroPS1"
                 float3 nrm : TEXCOORD1;
                 float3 worldPos : TEXCOORD2;
                 UNITY_FOG_COORDS(3)
+                UNITY_SHADOW_COORDS(4)
             };
 
             v2f vert (appdata v)
@@ -277,6 +314,7 @@ Shader "WindTurbinePark/RetroPS1"
                 o.nrm = UnityObjectToWorldNormal(v.normal);
                 o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 UNITY_TRANSFER_FOG(o, o.pos);
+                UNITY_TRANSFER_SHADOW(o, o.pos);
                 return o;
             }
 
@@ -285,15 +323,19 @@ Shader "WindTurbinePark/RetroPS1"
                 fixed4 tex = tex2D(_MainTex, i.uv) * _Color;
                 float3 n = normalize(i.nrm);
                 float3 l = normalize(_WorldSpaceLightPos0.xyz);
-                float ndl = saturate(dot(n, l));
+                UNITY_LIGHT_ATTENUATION(shadowAtten, i, i.worldPos)
+                float ndl = saturate(dot(n, l)) * shadowAtten;
                 float3 amb = ShadeSH9(float4(n, 1.0)) * _Ambient;
                 tex.rgb = distantMeadow(tex.rgb, i.worldPos);
-                float3 diffuse = tex.rgb * (ndl * _LightColor0.rgb + amb + _Ambient * 0.35) + _EmissionColor.rgb;
+                float3 diffuse = tex.rgb * (ndl * _LightColor0.rgb + amb + _Ambient * 0.35)
+                               + tex.rgb * (VehicleLamp(i.worldPos, n, _ParkLamp0)
+                                          + VehicleLamp(i.worldPos, n, _ParkLamp1))
+                               + _EmissionColor.rgb;
 
                 float3 viewDir = normalize(_WorldSpaceCameraPos.xyz - i.worldPos);
                 float3 h = normalize(l + viewDir);
                 float spec = pow(saturate(dot(n, h)), _SpecPower) * _SpecIntensity;
-                float glint = pow(saturate(dot(n, h)), 48.0) * _MetalBloom * 2.5 * ndl;
+                float glint = pow(saturate(dot(n, h)), 48.0) * _MetalBloom * 1.25 * ndl;
                 diffuse += (spec + glint) * _LightColor0.rgb;
 
                 half4 o = half4(diffuse, tex.a);

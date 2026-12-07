@@ -299,11 +299,12 @@ namespace UazSim
             go.AddComponent<Camera>();
             var post = go.AddComponent<RetroPost>();
             post.edgeBlur = 1f; post.grain = 0.55f; post.aberration = 0.0028f;
+            post.pixelSize = 4f;
             post.scanlines = 0.12f; post.desaturate = 0.14f;
             var migrate = typeof(RetroPost).GetMethod("MigrateLegacyDefaults", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             migrate.Invoke(post, null);
-            Check(Mathf.Abs(post.edgeBlur - 0.35f) < 0.001f && Mathf.Abs(post.grain - 0.035f) < 0.001f && post.aberration == 0f && post.scanlines == 0f && post.desaturate == 0f,
-                  "старые настройки фильтра обновлены до мягких нейтральных");
+            Check(Mathf.Abs(post.edgeBlur - 0.22f) < 0.001f && Mathf.Abs(post.grain - 0.035f) < 0.001f && post.aberration == 0f && post.scanlines == 0f && post.desaturate == 0f && Mathf.Abs(post.pixelSize - 2f) < 0.001f,
+                  "старые настройки фильтра обновлены до мягких нейтральных и мелкой пикселизации");
             post.edgeBlur = 0.6f; post.grain = 0.03f; post.scanlines = 0.04f;
             migrate.Invoke(post, null);
             Check(post.edgeBlur == 0.6f && post.grain == 0.03f && post.scanlines == 0.04f,

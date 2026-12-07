@@ -46,7 +46,10 @@ namespace WindTurbinePark
                     if (!metal) continue;
                     block.Clear();
                     renderer.GetPropertyBlock(block, i);
-                    block.SetFloat("_MetalBloom", 1f);
+                    // Половина прежней силы блика и Specular, включая уже
+                    // сохранённые сцены (материалы при запуске не пересоздаём).
+                    block.SetFloat("_MetalBloom", 0.5f);
+                    block.SetFloat("_SpecIntensity", 0.075f);
                     renderer.SetPropertyBlock(block, i);
                 }
             }

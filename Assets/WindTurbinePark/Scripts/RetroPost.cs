@@ -34,7 +34,7 @@ namespace WindTurbinePark
         [Header("Сила эффекта")]
         [Range(0f, 1f)] public float vignette = 0.62f;
         [Tooltip("Мягкое размытие кадра, чуть сильнее по краям")]
-        [Range(0f, 1f)] public float edgeBlur = 0.35f;
+        [Range(0f, 1f)] public float edgeBlur = 0.22f;
         [Tooltip("Почти незаметное зерно; 0 — полностью выключить")]
         [Range(0f, 1f)] public float grain = 0.035f;
         [Range(0f, 0.02f)] public float aberration = 0f;
@@ -44,11 +44,11 @@ namespace WindTurbinePark
         [Range(0f, 1f)] public float motionBlur = 0.45f;
 
         [Tooltip("Размер экранного пикселя в физических пикселях")]
-        [Range(1f, 8f)] public float pixelSize = 4f;
+        [Range(1f, 8f)] public float pixelSize = 2f;
 
         [Header("Блум (пересвет)")]
         [Tooltip("Сила свечения ярких участков. Больше 3 — «выжженная» картинка")]
-        [Range(0f, 6f)] public float bloom = 2.4f;
+        [Range(0f, 6f)] public float bloom = 1.25f;
         [Tooltip("С какого уровня яркости начинается свечение (0 — всё подряд)")]
         [Range(0f, 1.5f)] public float bloomThreshold = 0.62f;
 
@@ -107,8 +107,9 @@ namespace WindTurbinePark
         {
             // Unity хранит значения компонента в сцене. Обновляем только старые
             // значения по умолчанию, пользовательские настройки не перезаписываем.
-            if (pixelSize <= 0f || Mathf.Abs(pixelSize - 2f) < 0.001f) pixelSize = 4f;
-            if (Mathf.Abs(edgeBlur - 1f) < 0.0001f) edgeBlur = 0.35f;
+            if (pixelSize <= 0f || Mathf.Abs(pixelSize - 2f) < 0.001f ||
+                Mathf.Abs(pixelSize - 4f) < 0.001f) pixelSize = 2f;
+            if (Mathf.Abs(edgeBlur - 1f) < 0.0001f) edgeBlur = 0.22f;
             if (Mathf.Abs(grain - 0.55f) < 0.0001f || Mathf.Abs(grain - 0.01f) < 0.0001f) grain = 0.035f;
             if (Mathf.Abs(aberration - 0.0028f) < 0.00001f) aberration = 0f;
             if (Mathf.Abs(scanlines - 0.12f) < 0.0001f) scanlines = 0f;
