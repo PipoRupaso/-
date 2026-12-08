@@ -15,9 +15,13 @@ namespace WindTurbinePark
         public float density;
         public float midDensity;
         public float farDensity;
+        /// <summary>Самая дальняя ступень: совсем редкие кустики, но поле не кончается.</summary>
+        public float edgeDensity;
         public float closeDistance;
         public float nearDistance;
         public float midDistance;
+        /// <summary>Радиус дальнего кольца; дальше — только редкий край до viewDistance.</summary>
+        public float farDistance;
         public float viewDistance;
         public float cellSize;
         public int maxInstances;
@@ -32,8 +36,10 @@ namespace WindTurbinePark
         public bool Same(GrassParams o)
         {
             return closeDensity == o.closeDensity && density == o.density && midDensity == o.midDensity
-                && farDensity == o.farDensity && closeDistance == o.closeDistance && nearDistance == o.nearDistance
-                && midDistance == o.midDistance && viewDistance == o.viewDistance && cellSize == o.cellSize
+                && farDensity == o.farDensity && edgeDensity == o.edgeDensity
+                && closeDistance == o.closeDistance && nearDistance == o.nearDistance
+                && midDistance == o.midDistance && farDistance == o.farDistance
+                && viewDistance == o.viewDistance && cellSize == o.cellSize
                 && maxInstances == o.maxInstances && bladeSize == o.bladeSize
                 && heightVariation == o.heightVariation && widthVariation == o.widthVariation
                 && hasFlowers == o.hasFlowers && flowerShare == o.flowerShare && flowerHeight == o.flowerHeight
@@ -117,7 +123,9 @@ namespace WindTurbinePark
         readonly List<int> _wideRoads = new List<int>();
         int[] _roadSeen = new int[0];
         int _roadStamp;
-        readonly Stack<Vector4[]>[] _pool = { new Stack<Vector4[]>(), new Stack<Vector4[]>(), new Stack<Vector4[]>(), new Stack<Vector4[]>() };
+        /// <summary>Пул массивов по ступеням: 0…4 (см. CodeOf). Размер ступени — её ёмкость ячейки.</summary>
+        readonly Stack<Vector4[]>[] _pool = { new Stack<Vector4[]>(), new Stack<Vector4[]>(), new Stack<Vector4[]>(),
+                                              new Stack<Vector4[]>(), new Stack<Vector4[]>() };
         static readonly Comparison<Job> ByPrioDesc = (a, b) => b.prio.CompareTo(a.prio);
 
         Vector2Int _cell = new Vector2Int(int.MinValue, int.MinValue);
@@ -259,12 +267,13 @@ namespace WindTurbinePark
         // ------------------------------------------------------------------ план ячеек
         float Density(int code)
         {
-            switch (code & 3)
+            switch (code & 7)
             {
                 case 0: return _p.closeDensity;
                 case 1: return _p.density;
                 case 2: return _p.midDensity;
-                default: return _p.farDensity;
+                case 3: return _p.farDensity;
+                default: return _p.edgeDensity;
             }
         }
 
@@ -273,12 +282,20 @@ namespace WindTurbinePark
             return Mathf.RoundToInt(_p.cellSize * _p.cellSize * Density(code));
         }
 
-        /// <summary>Код кольца ячейки: младшие два бита — плотность (60/16/5/1), значение 4 — «дальний ярус» (крупнее, рисуется только вдали).</summary>
+        /// <summary>
+        /// Код ступени ячейки: младшие три бита — кольцо плотности
+        /// 0 (60 шт/м² у ног) … 4 (edgeDensity, самый край поля).
+        /// Ступень старше 3 НЕ добавляет памяти: за ярус отрисовки отвечает
+        /// доля i/(ширина ячейки) в m1.z, а она считается всегда.
+        /// </summary>
         int CodeOf(float dist)
         {
-            // Позиции и внешний вид первых кандидатов общие для всех LOD.
             float d = dist;
-            return d < _p.closeDistance ? 0 : d < _p.nearDistance ? 1 : d < _p.midDistance ? 2 : 3;
+            if (d < _p.closeDistance) return 0;
+            if (d < _p.nearDistance) return 1;
+            if (d < _p.midDistance) return 2;
+            if (d < _p.farDistance) return 3;
+            return 4;
         }
 
         void Replan(Vector2Int c, Vector3 focus)
@@ -612,7 +629,7 @@ namespace WindTurbinePark
         Vector4[] Get(int code)
         {
             int need = Capacity(code) * 2;
-            Stack<Vector4[]> st = _pool[code & 3];
+            Stack<Vector4[]> st = _pool[code & 7];
             while (st.Count > 0)
             {
                 Vector4[] a = st.Pop();
@@ -625,7 +642,7 @@ namespace WindTurbinePark
         {
             if (a == null) return;
             // по размеру: массив кладём в тот пул, чья плотность даёт такую же ёмкость
-            for (int k = 0; k < 4; k++)
+            for (int k = 0; k < _pool.Length; k++)
             {
                 if (a.Length == Mathf.Max(2, Capacity(k) * 2))
                 {

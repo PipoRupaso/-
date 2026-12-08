@@ -39,21 +39,30 @@ namespace WindTurbinePark
         public float midDensity = 5f;
         [Tooltip("Травинок на 1 м² в дальнем кольце")]
         public float farDensity = 1.0f;
+        [Tooltip("Травинок на 1 м² в самом дальнем кольце — совсем редкие кустики, " +
+                 "но они есть: «поле» не обрывается на горизонте в плоскую заливку")]
+        public float edgeDensity = 0.45f;
+
+        [Header("Дальность")]
+        [Tooltip("Радиус травы вообще, м. За ним поле дорисовывается на текстуре земли " +
+                 "силуэтом травы и мягкой дымкой, поэтому край круга в кадре не читается")]
+        public float viewDistance = 190f;
         [Tooltip("Радиус кольца, где трава крупная и плотная, м")]
         public float closeDistance = 10f;
         [Tooltip("Радиус ближнего кольца, м")]
         public float nearDistance = 30f;
         [Tooltip("Радиус среднего кольца, м")]
         public float midDistance = 60f;
-        [Tooltip("Радиус травы вообще, м")]
-        public float viewDistance = 110f;
+        [Tooltip("Радиус дальнего кольца, м (дальше — самые редкие кустики до viewDistance)")]
+        public float farDistance = 110f;
         [Tooltip("Размер ячейки поля, м")]
         public float cellSize = 12f;
         [Tooltip("Предел кустиков в буфере (дальше — режем по дистанции)")]
         public int maxInstances = 165000;
-        [Tooltip("Предел кустиков, которые рисуются в одном кадре. Дальние " +
-                 "отбрасываются первыми: ближний план важнее.")]
-        public int maxDraw = 70000;
+        [Tooltip("Предел кустиков, которые рисуются в одном кадре. От него считается и " +
+                 "плотность каждой ступени (FitDensities): при нехватке бюджета редеют " +
+                 "дальние кольца по всей площади, а не обрываются на отсечке.")]
+        public int maxDraw = 105000;
 
         [Header("Пересборка")]
         [Tooltip("Сколько миллисекунд за кадр можно тратить на досчёт новых ячеек травы. Больше — трава у края круга " +
@@ -158,6 +167,7 @@ namespace WindTurbinePark
         static readonly int LodDistancesId = Shader.PropertyToID("_GrassLodDistances");
         static readonly int LodDensitiesId = Shader.PropertyToID("_GrassLodDensities");
         static readonly int GrassViewId = Shader.PropertyToID("_GrassView");
+        static readonly int GrassEdgeId = Shader.PropertyToID("_GrassEdge");
         readonly System.Collections.Generic.Dictionary<int, Vector4> _lastVec =
             new System.Collections.Generic.Dictionary<int, Vector4>(8);
 
@@ -434,16 +444,96 @@ namespace WindTurbinePark
             Stats = _lastVisible;
         }
 
+        /// <summary>
+        /// Плотности ступеней, подогнанные под бюджет отрисовки.
+        ///
+        /// ЗАЧЕМ. Раньше плотность каждого кольца задавалась в Инспекторе без
+        /// оглядки на бюджет: площадь кольца растёт как квадрат радиуса, поэтому
+        /// дальние кольца требовали десятки тысяч кустиков. Бюджет maxDraw
+        /// раздавался от близких ячеек к дальним, и там, где он кончался, трава
+        /// ОБРЫВАЛАСЬ ровной дугой — дальше была плоская заливка земли
+        /// (именно это и было видно «недоработкой» на горизонте).
+        ///
+        /// ЧТО ДЕЛАЕМ. Разливаем бюджет по кольцам «водой»: ближние кольца
+        /// получают свою плотность целиком (в них видно отдельные травинки),
+        /// остаток бюджета делится между дальними кольцами — так, чтобы каждое
+        /// кольцо было заполнено ПО ВСЕЙ ПЛОЩАДИ. Плотность падает с расстоянием
+        /// (это и просили: «чем дальше, тем хуже»), но поле доходит до
+        /// viewDistance, и границы в кадре нет.
+        /// </summary>
+        void FitDensities(out float[] dens)
+        {
+            // радиусы колец: 0 — до closeDistance, дальше по возрастанию
+            float[] r = { closeDistance, nearDistance, midDistance, farDistance, viewDistance };
+            float[] configured = { closeDensity, density, midDensity, farDensity, edgeDensity };
+            int budget = Mathf.Max(STAGE_MIN, maxDraw);
+            dens = new float[StageCount];
+
+            float[] area = new float[StageCount];
+            float areaIn = 0f;
+            for (int i = 0; i < StageCount; i++)
+            {
+                float areaOut = Mathf.PI * r[i] * r[i];
+                area[i] = Mathf.Max(1f, areaOut - areaIn);
+                areaIn = areaOut;
+            }
+
+            // 1. Каждое кольцо сначала берёт свою долю бюджета, но не больше,
+            //    чем ему нужно при заданной плотности.
+            float[] want = new float[StageCount];
+            float[] give = new float[StageCount];
+            float left = budget;
+            for (int i = 0; i < StageCount; i++)
+            {
+                want[i] = Mathf.Max(0f, configured[i]) * area[i];
+                give[i] = Mathf.Min(want[i], budget * StageShare[i]);
+                left -= give[i];
+            }
+            // 2. Остаток отдаём БЛИЖНИМ, которым ещё не хватило: отдельные
+            //    травинки у ног важнее силуэта на горизонте.
+            for (int i = 0; i < StageCount && left > 1f; i++)
+            {
+                float extra = Mathf.Min(left, want[i] - give[i]);
+                if (extra <= 0f) continue;
+                give[i] += extra;
+                left -= extra;
+            }
+
+            for (int i = 0; i < StageCount; i++)
+            {
+                dens[i] = give[i] / area[i];
+                // страховка от нуля: на краю поля пусть будет хотя бы что-то,
+                // иначе получится ровно та «пустая заливка», которую убираем
+                if (configured[i] > 0f && dens[i] < MinDensity[i]) dens[i] = MinDensity[i];
+            }
+        }
+
+        /// <summary>
+        /// Доля бюджета отрисовки, которую ступень забирает в первую очередь.
+        /// Ближний план важнее: там видно отдельные травинки.
+        /// </summary>
+        static readonly float[] StageShare = { 0.40f, 0.28f, 0.14f, 0.10f, 0.08f };
+
+        /// <summary>Ниже этой плотности ступень не опускаем (кустиков на м²).</summary>
+        static readonly float[] MinDensity = { 12f, 4f, 1.2f, 0.25f, 0.06f };
+
         GrassParams MakeParams()
         {
             GrassParams p = new GrassParams();
-            p.closeDensity = closeDensity;
-            p.density = density;
-            p.midDensity = midDensity;
-            p.farDensity = farDensity;
+            // плотности подгоняются под бюджет отрисовки, чтобы поле доходило
+            // до горизонта целиком, а не обрывалось на «отсечке» бюджета
+            float[] fitted;
+            FitDensities(out fitted);
+            _fittedDensities = fitted;      // пригодятся при отправке uniform'ов
+            p.closeDensity = fitted[0];
+            p.density = fitted[1];
+            p.midDensity = fitted[2];
+            p.farDensity = fitted[3];
+            p.edgeDensity = fitted[4];
             p.closeDistance = closeDistance;
             p.nearDistance = nearDistance;
             p.midDistance = midDistance;
+            p.farDistance = farDistance;
             p.viewDistance = viewDistance;
             p.cellSize = cellSize;
             p.maxInstances = maxInstances;
@@ -511,18 +601,59 @@ namespace WindTurbinePark
             return take > 0 ? take : 0;
         }
 
+        // ---------------------------------------------------------------
+        //  Ступени детализации (LOD). Каждая ступень — своё кольцо дальности,
+        //  своя плотность (задаётся в GrassCells.CodeOf) и своя доля бюджета.
+        // ---------------------------------------------------------------
+        /// <summary>Сколько ступеней деградации травы (0 — у ног, 4 — край поля).</summary>
+        public const int StageCount = 5;
+
+        /// <summary>Меньше этого бюджета не имеет смысла рисовать вообще.</summary>
+        const int STAGE_MIN = 2000;
+
+        /// <summary>Ширина мягкого края травы, м: у самого viewDistance кустики редеют, а не обрываются.</summary>
+        const float EdgeFade = 26f;
+
+        readonly int[] _stageUsed = new int[StageCount];
+        float[] _fittedDensities;
+
+        /// <summary>Ступень ячейки по расстоянию до игрока на момент плана.</summary>
+        int StageOf(GrassCells.Cell cell)
+        {
+            float d = cell.dist;
+            if (d < closeDistance) return 0;
+            if (d < nearDistance) return 1;
+            if (d < midDistance) return 2;
+            if (d < farDistance) return 3;
+            return 4;
+        }
+
         void Upload(Vector3 focus)
         {
             if (_material == null || _bladeMesh == null) return;
 
-            // БЮДЖЕТ ОТРИСОВКИ. Плотность важна только там, где видно отдельные
-            // травинки; вдали хватает «силуэта» (его даёт текстура земли).
-            // Поэтому ближний план не обрезаем никогда, а дальний — по
-            // оставшемуся бюджету. Ячейки идут в порядке возрастания
-            // дистанции (см. GrassCells.Replan), так что просто «перестаём набирать»
-            // — это и есть отсечение самых дальних.
-            int budget = Mathf.Max(1000, maxDraw);
+            // БЮДЖЕТ ОТРИСОВКИ + СТУПЕНИ ДЕГРАДАЦИИ.
+            //
+            // Было: единый бюджет maxDraw, ячейки набирались от близких к дальним,
+            // и на «отсечке» трава ОБРЫВАЛАСЬ ровной линией: ближние 35 м —
+            // подробный луг, дальше — плоская зелёная земля (это и было видно
+            // «недоработкой» на горизонте). При этом дальние ячейки строились
+            // с той же плотностью, что и ближние, то есть бюджет тратился на
+            // кустики, до которых дело не доходило.
+            //
+            // Стало: у каждого кольца СВОЯ плотность, подобранная так, чтобы
+            // суммы по всей площади хватало на весь бюджет (FitDensities).
+            //   0 — крупные кустики у ног   (до closeDistance),
+            //   1 — ближнее кольцо          (до nearDistance),
+            //   2 — среднее кольцо          (до midDistance),
+            //   3 — дальнее кольцо          (до farDistance),
+            //   4 — край поля               (до viewDistance).
+            // Дальние ступени заметно реже и мельче (это делает шейдер), но
+            // занимают ВСЮ площадь кольца, поэтому поле доходит до viewDistance
+            // и в кадре нет линии обрыва.
+            int budget = Mathf.Max(STAGE_MIN, maxDraw);
             EnsureBuffers(budget);
+            for (int i = 0; i < _stageUsed.Length; i++) _stageUsed[i] = 0;
             if (_upload.Length < budget * 2) _upload = new Vector4[budget * 2];
 
             // ---- фрустум-куллинг по ЯЧЕЙКАМ -------------------------------
@@ -532,8 +663,7 @@ namespace WindTurbinePark
             // ПЛАВНОЕ ПОЯВЛЕНИЕ. Раньше ячейка появлялась сразу целиком: пока
             // её считали, травы не было, потом раз — 300 кустиков. На шаге
             // игрока это читалось как дёргание. Теперь у каждой ячейки есть
-            // «проявленная» доля, которая догоняет настоящую за ~0.35 с, а
-            // хвост кустиков плавно приподнимается из земли (см. _GrassReveal).
+            // «проявленная» доля, которая догоняет настоящую за ~0.35 с.
             // сглаживание по времени, а не «+N за кадр»: при просадке FPS доля
             // всё равно догоняет цель плавно, без рывка
             float grow = Mathf.Clamp01(Time.deltaTime * 6f);
@@ -548,27 +678,25 @@ namespace WindTurbinePark
                 // ячейки нижней плоскостью камеры: трава появлялась только
                 // когда смотришь вниз.
                 if (!CellVisible(new Vector3(cell.x, cell.groundY, cell.z), cellSize * 0.75f + 2f)) continue;
-                // Проявленная доля растёт плавно, но всегда даёт хотя бы один кустик
-                // (см. RevealStep). Не «break»: нехватка бюджета у одной ячейки не
-                // должна обрывать перебор остальных.
+                int stage = StageOf(cell);
+                // Мягкий край поля: последние метры перед viewDistance ячейка
+                // отдаёт не всё, что насчитано, а долю — трава редеет, а не
+                // обрывается ножом по кругу.
                 int take = RevealStep(cell, grow, budget - n);
                 if (take <= 0) continue;
+                if (stage == StageCount - 1)
+                {
+                    // край: доля от дальности, чтобы не было круглой границы
+                    float d = Mathf.Sqrt((cell.x - focus.x) * (cell.x - focus.x) +
+                                         (cell.z - focus.z) * (cell.z - focus.z));
+                    float edge = Mathf.Clamp01((viewDistance - d) / EdgeFade);
+                    take = Mathf.Min(take, Mathf.Max(0, Mathf.FloorToInt(take * edge)));
+                    if (edge <= 0f) continue;
+                }
                 Array.Copy(cell.data, 0, _upload, n * 2, take * 2);
                 n += take;
+                _stageUsed[stage] += take;
                 if (n >= budget) break;
-            }
-
-            _lastVisible = n;
-            if (n > 0) _instanceBuffer.SetData(_upload, 0, 0, n * 2);
-
-            // ОПТИМИЗАЦИЯ: буфер аргументов пересылаем только при смене
-            // количества кустиков — при спокойной камере число не меняется
-            // кадр к кадру, а SetData каждый кадр стоит времени в горячем пути.
-            if (n != _argsInstanceCount)
-            {
-                _argsInstanceCount = n;
-                _args[1] = (uint)n;
-                _argsBuffer.SetData(_args);
             }
 
             Vector3 pp = player != null ? player.position : focus;
@@ -583,9 +711,17 @@ namespace WindTurbinePark
             SetV(LampDirId, s_lampDir);
             UploadTracks();
             // мягкий край поля: последние 12 м кустики уходят в землю
-            SetV(LodDistancesId, new Vector4(closeDistance, nearDistance, midDistance, 0f));
-            SetV(LodDensitiesId, new Vector4(closeDensity, density, midDensity, farDensity));
-            SetV(GrassViewId, new Vector4(nearDistance, viewDistance, viewDistance, 12f));
+            SetV(LodDistancesId, new Vector4(closeDistance, nearDistance, midDistance, farDistance));
+            // ВАЖНО: шейдер прячет кустик по lodFade = (плотность - ранг) — ранг
+            // считается от ПОДОГНАННОЙ плотности (см. FitDensities), поэтому и
+            // сюда надо отдавать подогнанные значения, а не настройки Инспектора.
+            // Иначе шейдер и CPU по-разному считают, что видно.
+            float[] fd = _fittedDensities;
+            if (fd == null) { FitDensities(out fd); _fittedDensities = fd; }
+            SetV(LodDensitiesId, new Vector4(fd[0], fd[1], fd[2], fd[3]));
+            // пятая ступень: плотность края + радиус травы + ширина мягкого края
+            SetV(GrassEdgeId, new Vector4(fd[4], viewDistance, EdgeFade, 0f));
+            SetV(GrassViewId, new Vector4(nearDistance, viewDistance, viewDistance, EdgeFade));
 
             var bounds = new Bounds(focus, Vector3.one * viewDistance * 2f);
 

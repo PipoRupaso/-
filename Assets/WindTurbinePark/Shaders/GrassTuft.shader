@@ -74,8 +74,11 @@ Shader "WindTurbinePark/Grass"
             float4 _GrassWind;        // xy — направление, z — сила, w — порыв
             float  _GrassWindTime;
             float4 _PlayerPos;        // xyz — игрок, w — радиус приминания
-            float4 _GrassLodDistances;
-            float4 _GrassLodDensities;
+            float4 _GrassLodDistances;   // close, near, mid, far — границы ступеней, м
+            float4 _GrassLodDensities;   // 60 / 16 / 5 / 1 шт/м²
+            float4 _GrassEdge;           // x — плотность самой дальней ступени,
+                                         // y — радиус травы (viewDistance),
+                                         // z — ширина мягкого края, м
             float4 _GrassView;        // x — ближний радиус, y — дальний,
                                       // z — дальний радиус, w — ширина фейда
             float4 _GrassCarA;        // «лысый» прямоугольник под машиной: x, y — центр (x, z), z, w — куда смотрит нос
@@ -171,20 +174,37 @@ Shader "WindTurbinePark/Grass"
                 float distCam0 = distance(origin, _WorldSpaceCameraPos);
                 float lodDistance = distance(origin.xz, _PlayerPos.xz);
                 float transition = 2.0;
+                // ПЯТЬ СТУПЕНЕЙ. ring — «ранг плотности» кустика (номер кустика,
+                // делённый на площадь ячейки): при 60 шт/м² в ячейке 12×12 лежит
+                // 8640 кустиков с рангами 0…60. Сравнивая ранг с разрешённой на
+                // этой дистанции плотностью, получаем прореживание: вдали остаются
+                // только НИЗКИЕ ранги — те же кустики, что видны и вблизи,
+                // поэтому поле не «мигает» при шаге игрока.
                 float targetDensity = lerp(_GrassLodDensities.x, _GrassLodDensities.y,
                     smoothstep(_GrassLodDistances.x - transition, _GrassLodDistances.x + transition, lodDistance));
                 targetDensity = lerp(targetDensity, _GrassLodDensities.z,
                     smoothstep(_GrassLodDistances.y - transition, _GrassLodDistances.y + transition, lodDistance));
                 targetDensity = lerp(targetDensity, _GrassLodDensities.w,
                     smoothstep(_GrassLodDistances.z - transition, _GrassLodDistances.z + transition, lodDistance));
+                // ПЯТАЯ СТУПЕНЬ — край поля. Без неё трава обрывалась ровной
+                // линией, и дальше была плоская зелёная заливка земли.
+                targetDensity = lerp(targetDensity, _GrassEdge.x,
+                    smoothstep(_GrassLodDistances.w - transition, _GrassEdge.y, lodDistance));
                 float lodFade = saturate((targetDensity - ring) * 0.75);
+
+                // ЧЕМ ДАЛЬШЕ, ТЕМ ХУЖЕ: у дальних ступеней кустик мельче, ниже,
+                // почти не качается и не приминается. Детали там всё равно
+                // меньше пикселя, а платить за них приходится каждый кадр.
+                float far01 = saturate((lodDistance - _GrassLodDistances.y) /
+                                       max(1.0, _GrassEdge.y - _GrassLodDistances.y));
+                float farScale = lerp(1.0, 0.55, far01);
 
                 // Растительность остаётся под игроком и машиной; деформация ниже.
 
                 float h = saturate(v.vertex.y);       // 0 корень .. 1 кончик
                 // xz — половина ширины в единицах меша; множим на метры
-                float3 p = float3(v.vertex.x * width, v.vertex.y * height,
-                                  v.vertex.z * width);
+                float3 p = float3(v.vertex.x * width * farScale, v.vertex.y * height * farScale,
+                                  v.vertex.z * width * farScale);
                 p = RotateY(p, rot);
                 // Прижимаем, но не удаляем растения под кузовом.
                 float2 carRel = origin.xz - _GrassCarA.xy;
@@ -211,8 +231,9 @@ Shader "WindTurbinePark/Grass"
                 // две волны разной частоты — поле «бежит», а не мигает
                 float wave = sin(t * 1.7 + phase + (origin.x + origin.z) * 0.08)
                            + 0.5 * sin(t * 2.9 + phase * 1.7);
+                // вдали качание не читается — там его не считаем
                 float3 wind = float3(windDir.x, 0, windDir.y) * wave
-                            * _Sway * windStr * h * h * height;
+                            * _Sway * windStr * h * h * height * (1.0 - far01);
 
                 // ---- приминание игроком
                 float2 toPlayer = origin.xz - _PlayerPos.xz;
@@ -354,6 +375,7 @@ Shader "WindTurbinePark/Grass"
             float4 _PlayerPos;
             float4 _GrassLodDistances;
             float4 _GrassLodDensities;
+            float4 _GrassEdge;
             float4 _GrassView;
             float4 _GrassCarA;
             float4 _GrassCarB;
@@ -438,19 +460,36 @@ Shader "WindTurbinePark/Grass"
                 float distCam0 = distance(origin, _WorldSpaceCameraPos);
                 float lodDistance = distance(origin.xz, _PlayerPos.xz);
                 float transition = 2.0;
+                // ПЯТЬ СТУПЕНЕЙ. ring — «ранг плотности» кустика (номер кустика,
+                // делённый на площадь ячейки): при 60 шт/м² в ячейке 12×12 лежит
+                // 8640 кустиков с рангами 0…60. Сравнивая ранг с разрешённой на
+                // этой дистанции плотностью, получаем прореживание: вдали остаются
+                // только НИЗКИЕ ранги — те же кустики, что видны и вблизи,
+                // поэтому поле не «мигает» при шаге игрока.
                 float targetDensity = lerp(_GrassLodDensities.x, _GrassLodDensities.y,
                     smoothstep(_GrassLodDistances.x - transition, _GrassLodDistances.x + transition, lodDistance));
                 targetDensity = lerp(targetDensity, _GrassLodDensities.z,
                     smoothstep(_GrassLodDistances.y - transition, _GrassLodDistances.y + transition, lodDistance));
                 targetDensity = lerp(targetDensity, _GrassLodDensities.w,
                     smoothstep(_GrassLodDistances.z - transition, _GrassLodDistances.z + transition, lodDistance));
+                // ПЯТАЯ СТУПЕНЬ — край поля. Без неё трава обрывалась ровной
+                // линией, и дальше была плоская зелёная заливка земли.
+                targetDensity = lerp(targetDensity, _GrassEdge.x,
+                    smoothstep(_GrassLodDistances.w - transition, _GrassEdge.y, lodDistance));
                 float lodFade = saturate((targetDensity - ring) * 0.75);
+
+                // ЧЕМ ДАЛЬШЕ, ТЕМ ХУЖЕ: у дальних ступеней кустик мельче, ниже,
+                // почти не качается и не приминается. Детали там всё равно
+                // меньше пикселя, а платить за них приходится каждый кадр.
+                float far01 = saturate((lodDistance - _GrassLodDistances.y) /
+                                       max(1.0, _GrassEdge.y - _GrassLodDistances.y));
+                float farScale = lerp(1.0, 0.55, far01);
 
                 // Растительность остаётся под игроком и машиной; деформация ниже.
 
                 float h = saturate(v.vertex.y);
-                float3 p = float3(v.vertex.x * width, v.vertex.y * height,
-                                  v.vertex.z * width);
+                float3 p = float3(v.vertex.x * width * farScale, v.vertex.y * height * farScale,
+                                  v.vertex.z * width * farScale);
                 p = RotateY(p, rot);
                 // Прижимаем, но не удаляем растения под кузовом.
                 float2 carRel = origin.xz - _GrassCarA.xy;
@@ -475,8 +514,9 @@ Shader "WindTurbinePark/Grass"
                 float t = _GrassWindTime;
                 float wave = sin(t * 1.7 + phase + (origin.x + origin.z) * 0.08)
                            + 0.5 * sin(t * 2.9 + phase * 1.7);
+                // вдали качание не читается — там его не считаем
                 float3 wind = float3(windDir.x, 0, windDir.y) * wave
-                            * _Sway * windStr * h * h * height;
+                            * _Sway * windStr * h * h * height * (1.0 - far01);
 
                 float2 toPlayer = origin.xz - _PlayerPos.xz;
                 float d = length(toPlayer);

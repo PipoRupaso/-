@@ -959,13 +959,19 @@ namespace WindTurbinePark.EditorTools
             grass.density = 16f;        // до 30 м
             grass.midDensity = 5f;      // до 60 м
             grass.farDensity = 1.0f;    // до 110 м
+            grass.edgeDensity = 0.45f;  // до 190 м: редкий «край поля», чтобы даль не была заливкой
             grass.closeDistance = 10f;
             grass.nearDistance = 30f;
             grass.midDistance = 60f;
-            grass.viewDistance = 110f;
+            grass.farDistance = 110f;   // граница дальнего кольца
+            grass.viewDistance = 190f;  // трава достаёт до горизонта кадра
             grass.cellSize = 12f;
-            grass.maxInstances = 165000;
-            grass.maxDraw = 70000;      // бюджет отрисовки: ближний план важнее
+            grass.maxInstances = 190000;
+            // бюджет отрисовки. От него FitDensities считает плотность каждой
+            // ступени, поэтому при нехватке редеют дальние кольца ПО ВСЕЙ
+            // площади, а не обрываются на отсечке (было 70000 — трава
+            // кончалась ровной дугой в 35 м, дальше шла пустая заливка)
+            grass.maxDraw = 105000;
             grass.bladeSize = new Vector3(0.34f, 1.05f, 0.34f);  // по колено
             grass.heightVariation = 0.42f;   // травинки разной высоты
             grass.widthVariation = 0.40f;

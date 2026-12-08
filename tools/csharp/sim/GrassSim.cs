@@ -27,7 +27,9 @@ namespace UazSim
         {
             GrassParams p = new GrassParams();
             p.closeDensity = 60f; p.density = 16f; p.midDensity = 5f; p.farDensity = 1f;
-            p.closeDistance = 10f; p.nearDistance = 30f; p.midDistance = 60f; p.viewDistance = 110f;
+            p.edgeDensity = 0.45f;
+            p.closeDistance = 10f; p.nearDistance = 30f; p.midDistance = 60f;
+            p.farDistance = 110f; p.viewDistance = 190f;
             p.cellSize = 12f; p.maxInstances = 165000;
             p.bladeSize = new Vector3(0.34f, 1.05f, 0.34f);
             p.heightVariation = 0.42f; p.widthVariation = 0.40f;
@@ -62,7 +64,10 @@ namespace UazSim
         {
             var data = new List<Vector4>();
             float area = p.cellSize * p.cellSize;
-            float dens = (code & 3) == 0 ? p.closeDensity : (code & 3) == 1 ? p.density : (code & 3) == 2 ? p.midDensity : p.farDensity;
+            // 5 ступеней: 0 — у ног, 1 — ближнее, 2 — среднее, 3 — дальнее, 4 — край поля
+            int stage = code & 7;
+            float dens = stage == 0 ? p.closeDensity : stage == 1 ? p.density
+                       : stage == 2 ? p.midDensity : stage == 3 ? p.farDensity : p.edgeDensity;
             int count = Mathf.RoundToInt(area * dens);
             float half = p.cellSize * 0.5f;
             for (int i = 0; i < count; i++)
@@ -245,6 +250,51 @@ namespace UazSim
             Check(n > 10000, "кадр целиком не пустеет из-за непроявившихся ячеек: кустиков " + n);
 
             probe.shown = saved;
+        }
+
+        /// <summary>
+        /// Пять ступеней деградации: чем дальше, тем реже и мельче, но поле
+        /// доходит до viewDistance, а не обрывается на бюджете отрисовки.
+        /// Проверяем, что в каждом кольце есть кустики и что плотность падает.
+        /// </summary>
+        static void GrassStages()
+        {
+            var g = NewCells(GParams(true));
+            Vector3 focus = new Vector3(150f, 0f, 80f);
+            for (int i = 0; i < 400; i++) { g.Tick(focus, -1f, 6000); if (g.Pending == 0) break; }
+
+            int[] cells = new int[5], tufts = new int[5];
+            float[] far = new float[5];
+            int[][] codes = new int[5][];
+            for (int i = 0; i < 5; i++) codes[i] = new int[2];
+            foreach (var c in g.Order)
+            {
+                if (c.count <= 0 || c.data == null) continue;
+                int stage = c.code & 7;
+                if (stage > 4) stage = 4;
+                cells[stage]++;
+                tufts[stage] += c.count;
+                if (c.dist > far[stage]) far[stage] = c.dist;
+            }
+            Say("== ступени: ячеек " + string.Join("/", cells) + ", кустиков " + string.Join("/", tufts));
+            for (int i = 0; i < 5; i++)
+                Check(cells[i] > 0, "ступень " + i + " заполнена (ячеек " + cells[i] + ")");
+
+            // площадь кольца и плотность на м²: каждая следующая ступень РЕЖЕ
+            float[] radii = { GH(0, 0) == 0 ? 10f : 10f, 30f, 60f, 110f, 190f };
+            float prevDensity = float.MaxValue;
+            for (int i = 0; i < 5; i++)
+            {
+                float rOut = radii[i], rIn = i == 0 ? 0f : radii[i - 1];
+                float area = Mathf.PI * (rOut * rOut - rIn * rIn);
+                float density = tufts[i] / Mathf.Max(1f, area);
+                Say("   ступень " + i + ": площадь " + Mathf.RoundToInt(area) + " м², " +
+                    density.ToString("0.000") + " кустиков/м², дальний край " + Mathf.RoundToInt(far[i]) + " м");
+                if (i > 0) Check(density < prevDensity, "ступень " + i + " реже предыдущей");
+                prevDensity = density;
+            }
+            Check(far[4] > 150f, "трава доходит до края поля: дальняя ячейка " + Mathf.RoundToInt(far[4]) + " м");
+            Check(tufts[4] > 200, "на краю поля есть кустики, а не пустая заливка: " + tufts[4]);
         }
 
         static void WheelGrass()
