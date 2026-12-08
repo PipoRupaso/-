@@ -374,12 +374,32 @@ namespace WindTurbinePark
         void PrepareSkids()
         {
             _skidReady = true;
-            Shader sh = Shader.Find("WindTurbinePark/RetroPS1");
-            if (sh == null) sh = Shader.Find("Universal Render Pipeline/Unlit");
+            // ПОЧЕМУ НЕ RetroPS1 (было причиной ярко-розового прямоугольника
+            // под машиной): у него _MainTex по умолчанию белая, текстуру ленте
+            // никто не назначал, а шейдер писал в глубину (ZWrite On) — вместо
+            // тёмного следа получался резкий по краям розовый блок. Теперь у
+            // следа свой прозрачный unlit-шейдер в Resources (VehiclesFX/SkidMark):
+            // его не срезает стриппинг шейдеров в собранной игре.
+            Shader sh = Resources.Load<Shader>("VehiclesFX/SkidMark");
+            if (sh == null) sh = Shader.Find("WindTurbinePark/SkidMark");
+            // запасной путь, если папку Resources из проекта убрали
             if (sh == null) sh = Shader.Find("Sprites/Default");
-            if (sh == null) { skidMarks = false; return; }
+            if (sh == null) sh = Shader.Find("Universal Render Pipeline/Unlit");
+            if (sh == null)
+            {
+                // без материала лента рисовалась бы магентой («нет шейдера»)
+                skidMarks = false;
+                _skidMat = null;
+                return;
+            }
             _skidMat = new Material(sh);
-            if (_skidMat.HasProperty("_Color")) _skidMat.SetColor("_Color", new Color(0.02f, 0.02f, 0.02f, 1f));
+            _skidMat.name = "M_skid";
+            // тёмный, но не абсолютно чёрный: на ночной траве след должен читаться
+            if (_skidMat.HasProperty("_Color")) _skidMat.SetColor("_Color", new Color(0.045f, 0.045f, 0.05f, 0.8f));
+            if (_skidMat.HasProperty("_TintColor")) _skidMat.SetColor("_TintColor", new Color(0.045f, 0.045f, 0.05f, 0.8f));
+            if (_skidMat.HasProperty("_MainTex")) _skidMat.SetTexture("_MainTex", Texture2D.whiteTexture);
+            _skidMat.renderQueue = 2450;                 // прозрачные следы — после земли и травы
+            _skidMat.mainTexture = Texture2D.whiteTexture;
             var rootGo = new GameObject("SkidMarks");
             _skidRoot = rootGo.transform;
         }
@@ -389,6 +409,7 @@ namespace WindTurbinePark
             var go = new GameObject("Skid");
             go.transform.SetParent(_skidRoot, false);
             var tr = go.AddComponent<TrailRenderer>();
+            if (_skidMat == null) { Destroy(go); return null; }
             tr.sharedMaterial = _skidMat;
             tr.time = skidLifetime;
             tr.startWidth = Mathf.Max(0.1f, _car.tuning.wheelRadius * 0.62f);
@@ -417,6 +438,7 @@ namespace WindTurbinePark
                 if (want)
                 {
                     if (_cur[i] == null) _cur[i] = NewTrail();
+                    if (_cur[i] == null) continue;
                     Transform t = _cur[i].transform;
                     t.position = w.contactPoint + Vector3.up * 0.03f;
                     t.rotation = Quaternion.LookRotation(Vector3.up, w.forwardDir);

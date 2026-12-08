@@ -477,6 +477,27 @@ namespace WindTurbinePark
         // ---------------------------------------------------------------
         //  Загрузка в GPU (только видимое)
         // ---------------------------------------------------------------
+        /// <summary>
+        /// Сколько кустиков ячейка отдаёт в кадр и насколько выросла её проявленная доля.
+        /// Вынесено из Upload отдельным методом, чтобы это правило можно было проверить
+        /// в стенде без Unity (tools/csharp/sim, сценарий grassvisible).
+        /// ПОЧЕМУ НЕНУЛЕВОЙ МИНИМУМ: Mathf.FloorToInt(0.98) == 0, и раньше ячейка с
+        /// такой долей возвращала 0, а вызывающий код на «take <= 0» прерывал перебор
+        /// ВСЕХ остальных ячеек — трава не рисовалась вообще.
+        /// </summary>
+        /// <param name="cell">ячейка травы</param>
+        /// <param name="grow">доля сглаживания за кадр (0…1)</param>
+        /// <param name="budgetLeft">сколько кустиков ещё влезает в бюджет отрисовки</param>
+        public static int RevealStep(GrassCells.Cell cell, float grow, int budgetLeft)
+        {
+            if (cell == null || cell.count <= 0 || cell.data == null) return 0;
+            if (cell.shown < cell.count - 0.5f)
+                cell.shown = Mathf.Lerp(cell.shown, cell.count, grow);
+            if (cell.shown < 1f) cell.shown = 1f;
+            int take = Mathf.Min(Mathf.FloorToInt(cell.shown), budgetLeft);
+            return take > 0 ? take : 0;
+        }
+
         void Upload(Vector3 focus)
         {
             if (_material == null || _bladeMesh == null) return;
@@ -509,15 +530,16 @@ namespace WindTurbinePark
             {
                 GrassCells.Cell cell = order[c];
                 if (cell.count <= 0 || cell.data == null) continue;
-                if (cell.shown < cell.count - 0.5f)
-                    cell.shown = Mathf.Lerp(cell.shown, cell.count, grow);
                 // ВАЖНО: y — реальная высота земли в этой ячейке, а не 0!
                 // Игрок стоит на 100+ м, и проверка точки на y=0 отсекала все
                 // ячейки нижней плоскостью камеры: трава появлялась только
                 // когда смотришь вниз.
                 if (!CellVisible(new Vector3(cell.x, cell.groundY, cell.z), cellSize * 0.75f + 2f)) continue;
-                int take = Mathf.Min(Mathf.FloorToInt(cell.shown), budget - n);
-                if (take <= 0) break;
+                // Проявленная доля растёт плавно, но всегда даёт хотя бы один кустик
+                // (см. RevealStep). Не «break»: нехватка бюджета у одной ячейки не
+                // должна обрывать перебор остальных.
+                int take = RevealStep(cell, grow, budget - n);
+                if (take <= 0) continue;
                 Array.Copy(cell.data, 0, _upload, n * 2, take * 2);
                 n += take;
                 if (n >= budget) break;

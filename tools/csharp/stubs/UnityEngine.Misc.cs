@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 namespace UnityEngine
 {
-    public enum CameraClearFlags { Nothing = 4 }
+    public enum CameraClearFlags { Skybox = 1, SolidColor = 2, Depth = 3, Nothing = 4 }
     public class Canvas : Behaviour { }
     public class Camera : Behaviour
     {
@@ -100,6 +100,7 @@ namespace UnityEngine
         public Shader shader;
         public Color color = Color.white;
         public Texture mainTexture;
+        public int renderQueue;
         public Material(Shader shader) { this.shader = shader; }
         public bool HasProperty(string name) => true;
         public bool HasProperty(int nameID) => true;

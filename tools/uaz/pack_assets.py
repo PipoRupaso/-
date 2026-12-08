@@ -244,6 +244,7 @@ def must_have(names: set[str]) -> list[str]:
         ROOT + "/Scripts/Vehicles/UazVehicleDebris.cs",
         ROOT + "/Resources/GrassEffects/GrassDebris.shader",
         ROOT + "/Resources/VehiclesFX/HeadlightGlare.shader",
+        ROOT + "/Resources/VehiclesFX/SkidMark.shader",
         ROOT + "/Resources/GrassEffects/tuft_fx_dirt.png",
         ROOT + "/Resources/GrassEffects/tuft_fx_blade.png",
         ROOT + "/Resources/GrassEffects/tuft_fx_flower.png",

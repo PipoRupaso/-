@@ -1259,6 +1259,7 @@ namespace UazSim
                 new KeyValuePair<string, Action>("taillights", TailLights),
                 new KeyValuePair<string, Action>("daypresets", DayPresets),
                 new KeyValuePair<string, Action>("grassstart", GrassStartBudget),
+                new KeyValuePair<string, Action>("grassvisible", GrassVisible),
                 new KeyValuePair<string, Action>("grassstablelod", GrassStableLod),
                 new KeyValuePair<string, Action>("grassindex", GrassRoadIndex),
                 new KeyValuePair<string, Action>("grassroads", GrassRoads),

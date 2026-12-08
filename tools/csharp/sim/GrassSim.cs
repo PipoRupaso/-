@@ -184,6 +184,69 @@ namespace UazSim
             Check(g.Pending == 0, "очередь прогрева постепенно завершилась");
         }
 
+
+        /// <summary>
+        /// Регрессия v14e: проявившаяся доля ячейки (shown = 0) не должна обрывать
+        /// перебор остальных ячеек. Проверяем само правило GrassInstancer.RevealStep
+        /// и суммарный выход Upload по всем ячейкам.
+        /// </summary>
+        static void GrassVisible()
+        {
+            var g = NewCells(GParams(true));
+            Vector3 focus = new Vector3(150f, 0f, 80f);
+            // первый кадр планирует ячейки (до него очередь пуста), дальше досчитываем по бюджету
+            for (int i = 0; i < 400; i++)
+            {
+                g.Tick(focus, -1f, 4000);
+                if (g.Pending == 0) break;
+            }
+            int cells = 0, empty = 0, total = 0, counted = 0;
+            foreach (var c in g.Order)
+            {
+                if (c.count <= 0 || c.data == null) continue;
+                cells++;
+                counted += c.count;
+                int shown = (int)Math.Floor(c.shown);
+                if (shown <= 0) empty++;
+                total += shown;
+            }
+            Check(cells > 0, "трава готова: непустых ячеек " + cells);
+            Check(counted > 10000, "насчитано кустиков в круге обзора: " + counted);
+            Check(empty == 0, "ни одна непустая ячейка не осталась с нулевой проявленной долей");
+            // Плавное появление: за 30 кадров доля догоняет счёт, трава не «включается» рывком
+            for (int f = 0; f < 30; f++)
+                foreach (var c in g.Order) GrassInstancer.RevealStep(c, 0.35f, 1000);
+            int grown = 0;
+            foreach (var c in g.Order) grown += Mathf.FloorToInt(c.shown);
+            Check(grown > counted / 2, "через полсекунды проявления в кадре " + grown + " из " + counted);
+
+            // Само правило проявления: только что созданная ячейка (shown = 0) и
+            // бюджет «на 1000 кустиков» не должны давать на выходе 0 — именно
+            // из-за этого трава пропадала целиком.
+            var probe = g.Order[0];
+            float saved = probe.shown;
+            probe.shown = 0f;
+            int first = GrassInstancer.RevealStep(probe, 0f, 1000);
+            Check(first >= 1, "ячейка с нулевой проявленной долей всё равно отдаёт кустик (" + first + ")");
+            int zeroBudget = GrassInstancer.RevealStep(probe, 0.5f, 0);
+            Check(zeroBudget == 0, "при исчерпанном бюджете отрисовки ячейка ничего не отдаёт");
+
+            // и полный кадр: суммарно в буфер уходит столько же, сколько насчитано,
+            // при любом порядке ячеек (даже если первая ещё «пустая»)
+            int n = 0, budget = 70000;
+            foreach (var c in g.Order)
+            {
+                if (c.count <= 0 || c.data == null) continue;
+                c.shown = 0f;
+                int take = GrassInstancer.RevealStep(c, 0.5f, budget - n);
+                n += take;
+                if (n >= budget) break;
+            }
+            Check(n > 10000, "кадр целиком не пустеет из-за непроявившихся ячеек: кустиков " + n);
+
+            probe.shown = saved;
+        }
+
         static void WheelGrass()
         {
             Say("== колея: непрерывные следы, затухание, границы карты и пробуксовка");

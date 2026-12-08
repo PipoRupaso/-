@@ -460,7 +460,10 @@ namespace WindTurbinePark
             if (j.direct)
             {
                 cell.data = j.buf; cell.count = 0; cell.code = j.code; cell.complete = false;
-                cell.shown = 0f;                       // новая ячейка проявляется плавно
+                // Первый кустик появляется сразу, остальные догоняют: с 0.0
+                // ячейка один кадр не рисовалась вовсе (и раньше именно это
+                // останавливало перебор остальных ячеек).
+                cell.shown = cell.shown > 0f ? cell.shown : 1f;
             }
             if (!_p.cutRoads) return;
             if (cell.maskReady)

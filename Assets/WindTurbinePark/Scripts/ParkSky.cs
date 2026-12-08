@@ -22,8 +22,10 @@ namespace WindTurbinePark
         [Range(0.02f, 0.5f)] public float cloudScale = 0.075f;
         [Tooltip("Скорость движения облаков (относительно ветра)")]
         public float cloudSpeed = 1f;
-        [Tooltip("Размер купола, м (должен быть больше карты)")]
-        public float radius = 9000f;
+        [Tooltip("Размер купола, м. ВАЖНО: купол должен попадать в дальнюю плоскость " +
+                 "камеры (~8000 м), иначе небо не рисуется вообще и виден цвет заливки камеры " +
+                 "(было 9000 — купол оказывался ЗА дальней плоскостью: ночью небо оставалось светлым)")]
+        public float radius = 6500f;
         [Tooltip("Куда смотрит купол (в градусах): 0 — ровно над -Z")]
         [Range(0f, 360f)] public float yaw = 0f;
 
@@ -227,6 +229,14 @@ namespace WindTurbinePark
                 var p = cam.transform.position;
                 p.y = 0f;
                 transform.position = p;
+                // Надёжная страховка: купол обязан быть БЛИЖЕ дальней плоскости
+                // камеры, иначе он не рисуется и небо выглядит как заливка
+                // камеры (это и было «ночью небо светлое»). Масштаб трогаем
+                // только когда камера действительно близко режет купол.
+                float fit = cam.farClipPlane / Mathf.Max(1f, radius) * 0.85f;
+                float scale = Mathf.Min(1f, fit);
+                if (Mathf.Abs(transform.localScale.x - scale) > 0.001f)
+                    transform.localScale = Vector3.one * scale;
             }
 
             // ОПТИМИЗАЦИЯ: значения уходят в материал только когда реально

@@ -62,6 +62,8 @@ namespace WindTurbinePark
         Camera _cam;
         Color _camBgDay = new Color(0.66f, 0.71f, 0.72f);
         bool _camBgSaved;
+        CameraClearFlags _camClear = CameraClearFlags.Skybox;
+        bool _camClearSaved;
         float _hour;
         // -1: автоматическое утро, 0: выключено, 1: включено клавишей 5.
         int _fogOverride = -1;
@@ -88,6 +90,14 @@ namespace WindTurbinePark
             }
             if (driveSky && _sky != null) _sky.coverage = 0.45f;
             Apply(force: true);
+        }
+
+        /// <summary>Вернуть камере прежний режим очистки, если компонент выключили.</summary>
+        void OnDisable()
+        {
+            if (_cam == null || !_camClearSaved) return;
+            _cam.clearFlags = _camClear;
+            _camClearSaved = false;
         }
 
         // ОПТИМИЗАЦИЯ: Apply трогает RenderSettings, солнце и небо — это не
@@ -256,11 +266,25 @@ namespace WindTurbinePark
 
             // Фон камеры (clear) тоже чернеет: за куполом неба иначе видна
             // серая заливка по краям кадра.
+            //
+            // ПОЧЕМУ ЯВНО SolidColor, А НЕ «Skybox»: если купол неба по любой
+            // причине не попал в кадр (купол за дальней плоскостью камеры —
+            // это и было «ночью небо всё ещё светлое»), с clearFlags=Skybox
+            // рисуется СТАНДАРТНЫЙ скайбокс Unity: голубой градиент, который
+            // ночью светится как днём. Теперь камера заливает кадр своим
+            // цветом, а купол рисуется поверх — «прям чёрная» ночь не зависит
+            // от того, дошёл ли купол до экрана.
             if (_cam == null) _cam = Camera.main;
             if (_cam != null)
             {
                 if (!_camBgSaved) { _camBgDay = _cam.backgroundColor; _camBgSaved = true; }
-                _cam.backgroundColor = Color.Lerp(Color.black, _camBgDay, dn);
+                if (!_camClearSaved) { _camClear = _cam.clearFlags; _camClearSaved = true; }
+                _cam.clearFlags = CameraClearFlags.SolidColor;
+                // днём — цвет у горизонта (запас, если купол не отрисовался),
+                // ночью — ровно чёрный
+                Color bg = Color.Lerp(Color.black,
+                    _sky != null ? _sky.horizon : _camBgDay, dn);
+                _cam.backgroundColor = bg;
             }
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             // Ночь: ambient почти нулевой. Раньше «небо» ambient было
