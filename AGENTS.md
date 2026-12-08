@@ -125,6 +125,39 @@
   * `ShouldMove` — намеренно НЕ «продолжать идти через границу»: на границе
     гистерезис законен, иначе план пересобирается от дрожания руля.
 
+**v15-fix2 — туман рисовался магентой: своё объявление `_Time`.**
+
+Симптом: на месте облаков — крупные МАГЕНТОВЫЕ четырёхугольники над полем.
+Магента = материал ушёл в `Hidden/InternalErrorShader` = **шейдер не
+скомпилировался**. Это ровно тот же класс, что `Desaturate` в v14g.
+
+Виновата строка в `MistCloud.shader`:
+
+```hlsl
+float _Time;   // ← _Time в Unity уже ЕСТЬ
+```
+
+`_Time` — встроенная глобальная переменная Unity (`UnityShaderVariables.cginc` /
+`Core.hlsl`). Своё объявление — повторное определение, шейдер не собирается.
+
+**Почему не поймали.** `check_shader_name_clash` проверял только имена
+ФУНКЦИЙ. Переменные — нет. Магента на экране снова пришла раньше, чем нашлась
+причина.
+
+Теперь в `csharp_lint.py` есть `check_shader_var_clash`: `UNITY_HLSL_VARS`
+(`_Time`, `_SinTime`, `_CosTime`, `_DeltaTime`, `_ScreenParams`, `_ZBufferParams`,
+`_ProjectionParams`, `_WorldSpaceCameraPos`, `_LightColor0`,
+`_WorldSpaceLightPos0`, …) и регулярка объявлений переменных. Проверено
+подсадкой: с `float _Time;` линтер падает с указанием строки.
+
+Своё имя — `_MistClock`; `GroundMist` кормит его через
+`_material.SetFloat("_MistClock", Time.time)`. Пройдены ВСЕ `.shader` проекта —
+других коллизий такого рода нет.
+
+Правило на будущее: **в шейдере можно объявлять только то, чего нет в Unity.**
+Проверяй и функции, и переменные; для глобалов времени/камеры/света берите свои
+имена (`_MistClock`, `_GrassWindTime` и т.п.).
+
 **v15-fix — туман не компилировался в Unity (CS1612), а стенд был зелёным.**
 
 Ошибка: `GroundMist.cs(285): error CS1612: Cannot modify the return value of

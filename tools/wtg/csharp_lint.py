@@ -1231,6 +1231,25 @@ SHADER_FUNC_DEF = re.compile(
     r"^\s*(?:half|float|real|fixed|void|uint|int|bool)[1-4]?"
     r"(?:x[1-4])?\s+([A-Za-z_]\w*)\s*\(", re.M)
 
+# ВСТРОЕННЫЕ ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ Unity. Их НЕЛЬЗЯ объявлять у себя: они уже
+# есть в Core.hlsl / UnityShaderVariables.cginc, и второе объявление — ошибка
+# компиляции. Так в v15 упал туман: в MistCloud.shader было `float _Time;`,
+# а шейдер молча стал магентой («слетевшие текстуры» на скриншоте).
+# Проверялись только имена ФУНКЦИЙ, а переменные — нет. Теперь есть.
+UNITY_HLSL_VARS = set("""
+_Time _SinTime _CosTime _DeltaTime unity_DeltaTime _ProjectionParams
+_ScreenParams _ZBufferParams unity_OrthoParams unity_CameraProjection
+unity_CameraInvProjection unity_CameraWorldClipPlanes _WorldSpaceCameraPos
+_WorldSpaceLightPos0 _LightColor0 _WorldSpaceLightPos1 _LightColor1
+_TimeParameters _ScaledScreenParams _WorldSpaceCameraPos1
+""".split())
+
+SHADER_VAR_DEF = re.compile(
+    r"^\s*(?:static\s+)?(?:const\s+)?"
+    r"(?:half|float|real|fixed|double|int|uint|bool)[1-4]?(?:x[1-4])?"
+    r"\s+([A-Za-z_]\w*)\s*(?:;|\[|,|:)",
+    re.M)
+
 
 def check_shader_name_clash(problems):
     """Своя функция шейдера с именем из HLSL-библиотеки Unity = не компилируется.
@@ -1257,6 +1276,31 @@ def check_shader_name_clash(problems):
                     f"не скомпилируется (переименуйте, например в Grass{name})"))
 
 
+def check_shader_var_clash(problems):
+    """Своя переменная с именем встроенной глобальной переменной Unity.
+
+    В v15 из-за `float _Time;` в MistCloud.shader туман рисовался магентой:
+    шейдер не компилировался, материал уходил в Hidden/InternalErrorShader.
+    Имена функций проверялись, а переменные — нет.
+    """
+    for path in sorted(glob.glob(os.path.join(REPO, "Assets", "**", "*.shader"),
+                                 recursive=True)):
+        raw = open(path, encoding="utf-8-sig").read()
+        src = re.sub(r"//[^\n]*", "", raw)
+        seen = set()
+        for m in SHADER_VAR_DEF.finditer(src):
+            name = m.group(1)
+            if name in seen or name not in UNITY_HLSL_VARS:
+                continue
+            seen.add(name)
+            line = src[:m.start()].count("\n") + 1
+            problems.append((path,
+                f"строка ~{line}: своя переменная «{name}» совпадает со встроенной "
+                f"глобальной переменной Unity — повторное объявление, шейдер не "
+                f"скомпилируется и станет магентой (переименуйте, например в _{name}_ "
+                f"или Mist{name})"))
+
+
 def main():
     files = read_files()
     problems = []
@@ -1281,6 +1325,7 @@ def main():
     check_shaders(problems)
     check_shader_locals(problems)
     check_shader_name_clash(problems)
+    check_shader_var_clash(problems)
 
     seen, uniq = set(), []
     for p in problems:

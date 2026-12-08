@@ -42,6 +42,21 @@ if SHADER.exists():
     # шум, а не только текстура
     check(sh.count('MistFbm') >= 2, 'в шейдере нет fbm-шума: облако будет плоским спрайтом')
     check('_Time' in sh and 'drift' in sh, 'нет течения шума во времени — облако «замёрзшее»')
+    # ВСТРОЕННЫЕ ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ Unity объявлять нельзя: второе
+    # объявление — ошибка компиляции, и туман становится магентой.
+    # Именно так сломался v15: было `float _Time;`.
+    for bad in ('_Time', '_SinTime', '_CosTime', '_DeltaTime', '_ScreenParams',
+                '_ZBufferParams', '_ProjectionParams', '_WorldSpaceCameraPos',
+                '_LightColor0', '_WorldSpaceLightPos0'):
+        for m in re.finditer(r'^\s*(?:half|float|real|fixed)\s+' + bad + r'\s*[;:]', sh, re.M):
+            check(False, 'своя переменная %s — это встроенная глобальная Unity, '
+                         'шейдер не скомпилируется (см. v15)' % bad)
+
+    # своя переменная времени должна иметь своё имя, и C# должен её кормить
+    check('_MistClock' in sh, 'в шейдере нет своей переменной времени _MistClock')
+    check('_MistClock' in MIST.read_text(encoding='utf-8'),
+          'C# не передаёт _MistClock в материал — облака замрут')
+
     # свои имена с префиксом: правило из AGENTS.md v14g
     for fn in re.findall(r'float\s+(Mist\w+)\s*\(', sh):
         check(fn.startswith('Mist'), 'функция шейдера «%s» без префикса Mist — риск коллизии с HLSL Unity' % fn)

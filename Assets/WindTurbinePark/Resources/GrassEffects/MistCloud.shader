@@ -21,7 +21,7 @@ Shader "WindTurbinePark/MistCloud"
         _Opacity ("Opacity", Range(0, 2)) = 1
         _Softness ("Края", Range(0, 1)) = 0.55
         _Drift ("Скорость течения", Range(0, 1)) = 0.25
-        _Time ("Время", Float) = 0
+        _MistClock ("Время", Float) = 0
         // подсветка от солнца: у клуба, на который смотрят против солнца,
         // край светится — это и делает облако «натуральным»
         _SunDir ("Sun direction", Vector) = (0, 1, 0, 0)
@@ -55,7 +55,10 @@ Shader "WindTurbinePark/MistCloud"
             float  _Opacity;
             float  _Softness;
             float  _Drift;
-            float  _Time;
+            // НЕ _Time: в Unity _Time — ВСТРОЕННАЯ глобальная переменная (из
+            // UnityShaderVariables / Core.hlsl). Своё объявление давало ошибку
+            // компиляции, и туман рисовался магентой вместо облаков.
+            float  _MistClock;
             float4 _SunDir;
             half4  _SunColor;
 
@@ -115,7 +118,7 @@ Shader "WindTurbinePark/MistCloud"
             half4 frag(v2f i) : SV_Target
             {
                 // ТРИ СЛОЯ ШУМА, бегущих с разной скоростью, — облако «кипит»
-                float t = _Time * _Drift;
+                float t = _MistClock * _Drift;
                 float2 drift = float2(t * 0.07, t * 0.035);
                 float n1 = MistFbm(i.uv * 3.1 + drift);
                 float n2 = MistFbm(i.uv * 6.7 - drift * 1.6 + 3.7);
@@ -164,7 +167,10 @@ Shader "WindTurbinePark/MistCloud"
             float  _Opacity;
             float  _Softness;
             float  _Drift;
-            float  _Time;
+            // НЕ _Time: в Unity _Time — ВСТРОЕННАЯ глобальная переменная (из
+            // UnityShaderVariables / Core.hlsl). Своё объявление давало ошибку
+            // компиляции, и туман рисовался магентой вместо облаков.
+            float  _MistClock;
             float4 _SunDir;
             fixed4 _SunColor;
 
@@ -198,7 +204,7 @@ Shader "WindTurbinePark/MistCloud"
 
             fixed4 frag(v2f i) : SV_Target
             {
-                float t = _Time * _Drift;
+                float t = _MistClock * _Drift;
                 float2 drift = float2(t * 0.07, t * 0.035);
                 float n1 = MistFbmBI(i.uv * 3.1 + drift);
                 float n2 = MistFbmBI(i.uv * 6.7 - drift * 1.6 + 3.7);

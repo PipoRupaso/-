@@ -160,7 +160,9 @@ namespace WindTurbinePark
         void AnimateMaterial()
         {
             if (_material == null) return;
-            _material.SetFloat("_Time", Time.time);
+            // _MistClock, а НЕ _Time: _Time в Unity — встроенная глобальная
+            // переменная, своё объявление в шейдере ломало компиляцию.
+            _material.SetFloat("_MistClock", Time.time);
             _material.SetFloat("_Opacity", opacity * Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(strength)));
             _material.SetColor("_Color", tint);
             // солнце для подсветки края облака
