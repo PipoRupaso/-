@@ -118,6 +118,7 @@ namespace UnityEngine
         public bool TryGetComponent<T>(out T component) { component = gameObject.GetComponent<T>(); return !ReferenceEquals(component, null); }
         public T GetComponentInChildren<T>() => gameObject.GetComponentInChildren<T>(false);
         public T GetComponentInChildren<T>(bool includeInactive) => gameObject.GetComponentInChildren<T>(includeInactive);
+        public T[] GetComponents<T>() => gameObject.GetComponents<T>();
         public T[] GetComponentsInChildren<T>() => gameObject.GetComponentsInChildren<T>(false);
         public T[] GetComponentsInChildren<T>(bool includeInactive) => gameObject.GetComponentsInChildren<T>(includeInactive);
         public T GetComponentInParent<T>() => gameObject.GetComponentInParent<T>();

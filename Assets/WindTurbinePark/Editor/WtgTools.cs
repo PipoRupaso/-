@@ -701,9 +701,18 @@ namespace WindTurbinePark.EditorTools
                 rp.startEnabled = true;
                 rp.allowToggle = false;
                 rp.enabled = true;          // после пункта 4д фильтр был выключен
+                // Сильная пикселизация: старые сцены хранят pixelSize = 4 и
+                // renderScale = 1, поэтому проставляем значения усилителем, а
+                // не надеемся на значения по умолчанию.
+                var boost = cam.GetComponent<RetroPixelBoost>();
+                if (boost == null) boost = cam.gameObject.AddComponent<RetroPixelBoost>();
+                boost.Apply();
                 Debug.Log($"[ВЭУ] ретро-фильтр на камере «{cam.name}»: включён, " +
                           $"виньетка {rp.vignette:0.00}, зерно {rp.grain:0.00}, " +
-                          $"мыло по краям {rp.edgeBlur:0.00}");
+                          $"мыло по краям {rp.edgeBlur:0.00}, " +
+                          $"пиксель {rp.pixelSize:0.0} при масштабе кадра {rp.renderScale:0.00} " +
+                          $"(квадрат ≈{rp.pixelSize / Mathf.Max(0.01f, rp.renderScale):0} экранных пикселей), " +
+                          $"уровней цвета {rp.colorSteps:0}");
             }
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
                 UnityEngine.SceneManagement.SceneManager.GetActiveScene());

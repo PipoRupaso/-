@@ -59,8 +59,12 @@ namespace WindTurbinePark
                 player.view.fieldOfView = fieldOfView;
             }
 
-            if (Application.isPlaying && GetComponent<FirstPersonBody>() == null)
-                gameObject.AddComponent<FirstPersonBody>();
+            // Тело игрока (FirstPersonBody) удалено по просьбе: вид строго от
+            // первого лица, тело не рисуется. Если на объекте игрока остался
+            // компонент из старой сборки (v13 и раньше), старые сцены хранят
+            // ссылку на удалённый скрипт — Unity покажет «Missing (Mono Script)».
+            // Поэтому пробуем снять такой компонент по имени, не заходя в типы.
+            RemoveLegacyBody();
 
             // ретро-фильтр на камере игрока: виньетка, зерно, «мыло» по краям
             if (player.view != null)
@@ -73,6 +77,37 @@ namespace WindTurbinePark
             // Камера могла уже существовать в сцене (или её создали до нас) —
             // отдельно следим, чтобы фильтр был на ней и в этом случае.
             RetroPost.AttachToAllCameras();
+
+            // Сильная пикселизация: значения в сцене могли остаться старыми
+            // (pixelSize 4 со сборки v13), поэтому усилитель выставляет их сам.
+            RetroPixelBoost.AttachToAllCameras();
+        }
+
+        /// <summary>
+        /// Снять с объекта игрока остатки старого «тела техника».
+        ///
+        /// Почему по имени, а не через тип: скрипт FirstPersonBody удалён из
+        /// проекта, и любое упоминание типа не собралось бы. Проверяем имя
+        /// класса у компонентов MonoBehaviour — этого достаточно, чтобы убрать
+        /// и сам компонент, и созданный им меш из старой сцены.
+        /// </summary>
+        void RemoveLegacyBody()
+        {
+            foreach (var mb in GetComponents<MonoBehaviour>())
+            {
+                if (mb == null) continue;
+                if (mb.GetType().Name != "FirstPersonBody") continue;
+                Destroy(mb);
+                Debug.Log("[ВЭУ] старое тело техника снято с игрока: вид только от первого лица.");
+            }
+
+            // Дочерний меш от старой версии называется TechnicianBody.
+            var legacy = transform.Find("TechnicianBody");
+            if (legacy != null)
+            {
+                legacy.SetParent(null, false);
+                Destroy(legacy.gameObject);
+            }
         }
     }
 }

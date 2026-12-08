@@ -43,8 +43,16 @@ namespace WindTurbinePark
         [Tooltip("Мягкое направленное размытие от движения и поворота камеры")]
         [Range(0f, 1f)] public float motionBlur = 0.45f;
 
-        [Tooltip("Размер экранного пикселя в физических пикселях")]
-        [Range(1f, 8f)] public float pixelSize = 4f;
+        // --- «настоящий» PS1: картинка собирается из крупных квадратов ---
+        [Tooltip("Размер пикселя в текселях кадра: вместе с Render Scale даёт сторону квадрата " +
+                 "(5 при 0.5 — это квадрат ≈10 экранных пикселей)")]
+        [Range(1f, 32f)] public float pixelSize = 5f;
+        [Tooltip("Сдвиг красного и синего каналов по целым пикселям: цветная кайма у предметов")]
+        [Range(0f, 1f)] public float pixelChroma = 0.7f;
+        [Tooltip("Сколько уровней у каждого цветового канала: 20 — грубая палитра PS1 с дизерингом")]
+        [Range(2f, 64f)] public float colorSteps = 20f;
+        [Tooltip("Доля разрешения экрана, в котором рисуется кадр: 0.5 — честные крупные пиксели")]
+        [Range(0.1f, 1f)] public float renderScale = 0.5f;
 
         [Header("Блум (пересвет)")]
         [Tooltip("Сила свечения ярких участков. Больше 3 — «выжженная» картинка")]
@@ -107,7 +115,13 @@ namespace WindTurbinePark
         {
             // Unity хранит значения компонента в сцене. Обновляем только старые
             // значения по умолчанию, пользовательские настройки не перезаписываем.
-            if (pixelSize <= 0f || Mathf.Abs(pixelSize - 2f) < 0.001f) pixelSize = 4f;
+            // Старые значения 1/2/4 (и нули у компонентов, сохранённых до
+            // появления полей) давали «просто мутную» картинку без пикселей —
+            // мигрируем их в новые значения по умолчанию.
+            if (pixelSize <= 0f || pixelSize < 4.5f) pixelSize = 5f;
+            if (pixelChroma <= 0f) pixelChroma = 0.7f;
+            if (colorSteps < 2.5f) colorSteps = 20f;
+            if (renderScale <= 0.05f || renderScale > 1f) renderScale = 0.5f;
             if (Mathf.Abs(edgeBlur - 1f) < 0.0001f) edgeBlur = 0.35f;
             if (Mathf.Abs(grain - 0.55f) < 0.0001f || Mathf.Abs(grain - 0.01f) < 0.0001f) grain = 0.035f;
             if (Mathf.Abs(aberration - 0.0028f) < 0.00001f) aberration = 0f;
@@ -131,6 +145,8 @@ namespace WindTurbinePark
             _mat = new Material(sh) { name = "M_retro_post", hideFlags = HideFlags.DontSave };
             _mat.SetFloat("_Tiling", 1f);
             _mat.SetFloat("_PixelSize", Mathf.Max(1f, pixelSize));
+            _mat.SetFloat("_PixelChroma", Mathf.Clamp01(pixelChroma));
+            _mat.SetFloat("_ColorSteps", Mathf.Clamp(colorSteps, 2f, 64f));
 
             _urp = IsScriptablePipeline();
             BuildOverlay();          // материал для OnGUI нужен в любом пайплайне
@@ -184,8 +200,14 @@ namespace WindTurbinePark
                 }
                 return;
             }
+            var e = Event.current;
+            if (e != null && e.type != EventType.Repaint) return;
+
+            // Кадр мог быть снят в другом разрешении (сменили renderScale или
+            // размер окна) — пересобираем RT до отрисовки.
+            UpdateTarget();
             // Если RT почему-то не создался (например, кончилась память на 4K),
-            // лучше показать обычный кадр, чем чёрный экран.
+            // лучше показать кадр без эффекта, чем чёрный экран.
             if (_rt == null || !_rt.IsCreated())
             {
                 if (!_warnedNoCamera)
@@ -197,15 +219,14 @@ namespace WindTurbinePark
                 return;
             }
 
-            var e = Event.current;
-            if (e != null && e.type != EventType.Repaint) return;
-
             PushParams();
             // DrawTexture на весь экран: Unity берёт _MainTex из RT и прогоняет
             // через наш материал. Картинка отстаёт на один кадр — OnGUI в
             // Unity вызывается до рендера камеры в этом же кадре. На 60 FPS
             // это незаметно, зато работает в любом пайплайне без пакетов.
             GUI.depth = 1000;                  // ниже HUD (HUD рисует 0)
+            // Point-фильтр у RT + целые координаты экрана: кадр растягивается
+            // ровными квадратами, без полутоновых полос на стыках.
             Graphics.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height),
                                  _rt, _mat);
         }
@@ -223,7 +244,10 @@ namespace WindTurbinePark
                 _on = !_on;
                 Debug.Log($"[ВЭУ] ретро-фильтр: {(_on ? "включён" : "выключен")}");
             }
+            // RT нужен в обоих путях: в URP это цель камеры, в Built-in —
+            // маленький буфер для OnRenderImage.
             if (_urp) UpdateTarget();
+            else if (_on && !bypass) EnsureRT();
             UpdateMotion();
             PushParams();
             _warnedNoCamera = false;
@@ -261,6 +285,8 @@ namespace WindTurbinePark
         {
             if (_mat == null) return;
             _mat.SetFloat("_PixelSize", Mathf.Max(1f, pixelSize));
+            _mat.SetFloat("_PixelChroma", Mathf.Clamp01(pixelChroma));
+            _mat.SetFloat("_ColorSteps", Mathf.Clamp(colorSteps, 2f, 64f));
             _mat.SetFloat("_Vignette", vignette);
             _mat.SetFloat("_Blur", edgeBlur);
             _mat.SetFloat("_Grain", grain);
@@ -277,6 +303,10 @@ namespace WindTurbinePark
             int rh = _rt != null ? _rt.height : Screen.height;
             _mat.SetVector("_MainTex_TexelSize",
                 new Vector4(1f / Mathf.Max(1, rw), 1f / Mathf.Max(1, rh), rw, rh));
+            // Размер кадра передаём отдельно: DrawTexture (URP-путь) не
+            // заполняет _MainTex_TexelSize сам, и шейдер считал сетку
+            // «1 пиксель на кадр» — пикселизация из-за этого не появлялась.
+            _mat.SetVector("_FrameSize", new Vector4(rw, rh, 1f / Mathf.Max(1, rw), 1f / Mathf.Max(1, rh)));
         }
 
         /// <summary>
@@ -359,7 +389,14 @@ namespace WindTurbinePark
 
         RenderTexture EnsureRT()
         {
-            int w = Mathf.Max(1, Screen.width), h = Mathf.Max(1, Screen.height);
+            // Кадр рисуется в УМЕНЬШЕННУЮ текстуру (renderScale от разрешения
+            // экрана) и потом растягивается на весь экран с Point-фильтром.
+            // Это и есть главная причина, почему «пикселизация» раньше не
+            // читалась: фильтр лишь усреднял цвет по квадратам экранного
+            // кадра, а сама картинка оставалась полноразмерной и гладкой.
+            // Теперь в квадрате лежит настоящий один тексель — как на PS1.
+            int w = Mathf.Max(64, Mathf.RoundToInt(Screen.width * Mathf.Clamp(renderScale, 0.1f, 1f)));
+            int h = Mathf.Max(64, Mathf.RoundToInt(Screen.height * Mathf.Clamp(renderScale, 0.1f, 1f)));
             if (_rt != null && _lastW == w && _lastH == h && _rt.IsCreated()) return _rt;
 
             ReleaseRT();
@@ -370,6 +407,9 @@ namespace WindTurbinePark
                 name = "RetroFrame",
                 useMipMap = false,
                 antiAliasing = 1,
+                // «Пиксель» без сглаживания: соседние тексели не смешиваются,
+                // иначе растянутая картинка снова становилась мылом.
+                filterMode = FilterMode.Point,
             };
             _rt.Create();
             _lastW = w; _lastH = h;
@@ -393,6 +433,16 @@ namespace WindTurbinePark
                 return;
             }
             PushParams();
+            // Как и в URP: сначала рисуем кадр в маленькую RT (Point), потом
+            // растягиваем её на экран. Один Blit «на месте» давал бы только
+            // усреднение по квадратам, без настоящих крупных пикселей.
+            var low = _on ? EnsureRT() : null;
+            if (low != null && low.IsCreated() && low.width < src.width)
+            {
+                Graphics.Blit(src, low, _mat);
+                Graphics.Blit(low, dst);
+                return;
+            }
             Graphics.Blit(src, dst, _mat);
         }
 
