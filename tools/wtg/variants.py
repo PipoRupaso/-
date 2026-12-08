@@ -36,14 +36,14 @@ SHAPE = dict(
 )
 
 # Общий окрас парка: ЯРКО-БЕЛЫЙ корпус (и башня, и гондола).
-# Исключение — четвёртая вышка: у неё тёплая слоновая кость, чтобы она
-# читалась отдельно (см. EXCEPTION_PAINT).
+# Исключение — четвёртая вышка: она СЕРАЯ, чтобы читалась отдельно
+# (см. EXCEPTION_PAINT).
 PAINT = "brightwhite"
 PAINT2 = "brightwhite"
 
-# Цвет «не как у всех» — четвёртая машина.
+# Цвет «не как у всех» — четвёртая машина: СЕРАЯ.
 EXCEPTION_IDX = 4
-EXCEPTION_PAINT = "ivory"
+EXCEPTION_PAINT = "grey"
 
 
 def _v(idx: int, state: str, notes: str, **over) -> Variant:

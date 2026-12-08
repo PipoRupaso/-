@@ -41,6 +41,7 @@ namespace UnityEngine
         public static float fogStartDistance, fogEndDistance;
         public static Color fogColor, ambientSkyColor, ambientEquatorColor, ambientGroundColor;
         public static UnityEngine.Rendering.AmbientMode ambientMode;
+        public static Light sun;
     }
 
     public enum RenderTextureFormat { Default = 7 }
@@ -74,6 +75,10 @@ namespace UnityEngine
         public bool isSupported => true;
         public static Shader Find(string name) => new Shader { name = name };
         public static int PropertyToID(string name) => Math.Abs(name.GetHashCode()) + 1;
+        public static void SetGlobalVector(string name, Vector4 v) { }
+        public static void SetGlobalVector(int id, Vector4 v) { }
+        public static void SetGlobalFloat(string name, float v) { }
+        public static void SetGlobalFloat(int id, float v) { }
     }
 
     public class Texture : Object
@@ -145,6 +150,7 @@ namespace UnityEngine
         public Material sharedMaterial;
         public Material[] sharedMaterials = new Material[0];
         public UnityEngine.Rendering.ShadowCastingMode shadowCastingMode;
+        public bool receiveShadows;
         public Bounds bounds => new Bounds(transform.position, Vector3.one);
         public void GetPropertyBlock(MaterialPropertyBlock properties) { }
         public void GetPropertyBlock(MaterialPropertyBlock properties, int materialIndex) { }

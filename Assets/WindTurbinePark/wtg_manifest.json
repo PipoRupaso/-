@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-08T04:56:34Z",
+  "generated": "2026-12-08T16:54:17Z",
   "units": "meters",
   "upAxis": "Y",
   "turbines": [
@@ -2172,8 +2172,8 @@
       "model": "Models/WTG_04.dae",
       "notes": "Рядовой экземпляр: краска целая, но кромки уже потемнели, на бетоне следы масла.",
       "wear": 1,
-      "paint": "ivory",
-      "paint2": "ivory",
+      "paint": "grey",
+      "paint2": "grey",
       "number": "4",
       "towerHeight": 95.0,
       "rotorDiameter": 82.0,
@@ -2248,21 +2248,21 @@
       "materials": [
         {
           "name": "tower",
-          "texture": "Textures/paint_ivory_1.png",
+          "texture": "Textures/paint_grey_1.png",
           "metresPerTile": 3.0,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle",
-          "texture": "Textures/paint_ivory_1.png",
+          "texture": "Textures/paint_grey_1.png",
           "metresPerTile": 2.5,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle_panel",
-          "texture": "Textures/panel_ivory_1.png",
+          "texture": "Textures/panel_grey_1.png",
           "metresPerTile": 1.6,
           "metallic": 0.2,
           "smoothness": 0.3
@@ -2276,7 +2276,7 @@
         },
         {
           "name": "blade_root",
-          "texture": "Textures/paint_ivory_1.png",
+          "texture": "Textures/paint_grey_1.png",
           "metresPerTile": 1.5,
           "metallic": 0.05,
           "smoothness": 0.3
@@ -2402,7 +2402,7 @@
         },
         {
           "name": "paint_acc",
-          "texture": "Textures/paint_ivory_1.png",
+          "texture": "Textures/paint_grey_1.png",
           "metresPerTile": 1.0,
           "metallic": 0.15,
           "smoothness": 0.35
@@ -2493,7 +2493,7 @@
             "idx": 4,
             "tower_h": 95.0,
             "rotor_r": 41.0,
-            "paint": "ivory",
+            "paint": "grey",
             "wear": 1,
             "notes": "Рядовой экземпляр: краска целая, но кромки уже потемнели, на бетоне следы масла."
           }

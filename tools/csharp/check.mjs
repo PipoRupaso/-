@@ -39,7 +39,7 @@ export const SETS = [
 
 /** Скрипты парка, которые подключаются как есть (остальные, тяжёлые, заменены ширмами из stubs/ParkShims.cs). */
 const REAL_PARK = [
-  'ParkInput.cs', 'ParkFind.cs', 'DaylightCycle.cs', 'GroundMist.cs', 'RetroPost.cs', 'PlayerClimber.cs', 'LadderClimbZone.cs', 'ParkHud.cs',
+  'ParkInput.cs', 'ParkFind.cs', 'DaylightCycle.cs', 'GroundMist.cs', 'WindSystem.cs', 'RetroPost.cs', 'PlayerClimber.cs', 'LadderClimbZone.cs', 'ParkHud.cs',
   'FirstPersonRig.cs', 'RetroPixelBoost.cs', 'TerrainField.cs', 'DoorController.cs',
   'ParkGround.cs', 'GrassCells.cs', 'GrassInstancer.cs', 'ParkMaterialGuard.cs',
 ];

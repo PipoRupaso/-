@@ -10,7 +10,7 @@ import { createRoslyn, readCs, ASSETS, STUBS } from './roslyn.mjs';
 const U6 = ['REAL_RETRO', 'UNITY_6000_6_OR_NEWER', 'UNITY_6000_5_OR_NEWER', 'UNITY_6000_4_OR_NEWER', 'UNITY_6000_3_OR_NEWER',
   'UNITY_6000_2_OR_NEWER', 'UNITY_6000_1_OR_NEWER', 'UNITY_6000_0_OR_NEWER', 'UNITY_2023_1_OR_NEWER',
   'UNITY_2022_2_OR_NEWER', 'UNITY_2021_3_OR_NEWER', 'ENABLE_LEGACY_INPUT_MANAGER'];
-const REAL_PARK = ['ParkInput.cs', 'ParkFind.cs', 'DaylightCycle.cs', 'GroundMist.cs', 'RetroPost.cs', 'PlayerClimber.cs', 'LadderClimbZone.cs', 'ParkHud.cs', 'FirstPersonRig.cs', 'RetroPixelBoost.cs', 'TerrainField.cs', 'DoorController.cs', 'ParkGround.cs', 'GrassCells.cs', 'GrassInstancer.cs', 'ParkMaterialGuard.cs'];
+const REAL_PARK = ['ParkInput.cs', 'ParkFind.cs', 'DaylightCycle.cs', 'GroundMist.cs', 'WindSystem.cs', 'RetroPost.cs', 'PlayerClimber.cs', 'LadderClimbZone.cs', 'ParkHud.cs', 'FirstPersonRig.cs', 'RetroPixelBoost.cs', 'TerrainField.cs', 'DoorController.cs', 'ParkGround.cs', 'GrassCells.cs', 'GrassInstancer.cs', 'ParkMaterialGuard.cs'];
 
 const args = process.argv.slice(2);
 const files = [];

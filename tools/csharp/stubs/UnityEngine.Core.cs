@@ -311,6 +311,8 @@ namespace UnityEngine
         public float x, y, z, w;
         public Vector4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
         public static Vector4 zero => new Vector4(0f, 0f, 0f, 0f);
+        public static implicit operator Vector4(Vector3 v) => new Vector4(v.x, v.y, v.z, 0f);
+        public static implicit operator Vector3(Vector4 v) => new Vector3(v.x, v.y, v.z);
         public float sqrMagnitude => x * x + y * y + z * z + w * w;
         public static Vector4 operator -(Vector4 a, Vector4 b) =>
             new Vector4(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
@@ -499,6 +501,13 @@ namespace UnityEngine
     {
         public byte r, g, b, a;
         public Color32(byte r, byte g, byte b, byte a) { this.r = r; this.g = g; this.b = b; this.a = a; }
+        // Unity умеет приводить туда и обратно неявно — без этого настоящий
+        // код (`new Color(...)` в поле Color32) не собирается
+        public static implicit operator Color32(Color c)
+        {
+            return new Color32((byte)(Mathf.Clamp01(c.r) * 255f), (byte)(Mathf.Clamp01(c.g) * 255f),
+                               (byte)(Mathf.Clamp01(c.b) * 255f), (byte)(Mathf.Clamp01(c.a) * 255f));
+        }
     }
 
     public struct Color
@@ -521,6 +530,10 @@ namespace UnityEngine
         public static Color operator *(Color a, float b) => new Color(a.r * b, a.g * b, a.b * b, a.a * b);
         public static Color operator *(Color a, Color b) => new Color(a.r * b.r, a.g * b.g, a.b * b.b, a.a * b.a);
         public static Color operator +(Color a, Color b) => new Color(a.r + b.r, a.g + b.g, a.b + b.b, a.a + b.a);
+        public static implicit operator Color(Color32 c)
+        {
+            return new Color(c.r / 255f, c.g / 255f, c.b / 255f, c.a / 255f);
+        }
     }
 
     public struct Rect

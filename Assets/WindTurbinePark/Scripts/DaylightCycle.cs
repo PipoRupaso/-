@@ -118,7 +118,15 @@ namespace WindTurbinePark
             else if (ParkInput.Down(KeyCode.Alpha2)) { SetTimePreset(12f); input = true; }
             else if (ParkInput.Down(KeyCode.Alpha3)) { SetTimePreset(18.6f); input = true; }
             else if (ParkInput.Down(KeyCode.Alpha4)) { SetTimePreset(0f); input = true; }
-            if (ParkInput.Down(KeyCode.Alpha5)) { _fogOverride = _fogOverride == 1 ? 0 : 1; input = true; }
+            // Клавиша 5 — густота тумана тремя ступенями:
+            //   по времени суток (−1) → ГУСТОЙ (1) → нет тумана (0) → по времени суток.
+            // Первым нажатием туман всегда ВКЛЮЧАЕТСЯ (а не выключается): так
+            // игрок нажимает 5 именно чтобы посмотреть густой утренний туман.
+            if (ParkInput.Down(KeyCode.Alpha5))
+            {
+                _fogOverride = _fogOverride == -1 ? 1 : _fogOverride == 1 ? 0 : -1;
+                input = true;
+            }
             // «Вечный закат»: солнце стоит низко над горизонтом, картинка
             // тёплая и контрастная. Никакой ночи — так просили.
             if (alwaysSunset && Mathf.Abs(_hour - sunsetHour) > 0.01f)
@@ -257,8 +265,11 @@ namespace WindTurbinePark
                 RenderSettings.fogColor = force ? fogCol
                     : Color.Lerp(RenderSettings.fogColor, fogCol, Smooth);
                 // на большой карте дальность тумана тоже большая
-                float morningFog = _fogOverride >= 0 ? _fogOverride :
-                    (alwaysSunset ? 0f : Mathf.Clamp01(1f - Mathf.Abs(h - 7.5f) / 2f));
+                // _fogOverride: -1 — по времени суток, 0 — нет тумана, 1 — густой
+                float morningFog;
+                if (_fogOverride == 1) morningFog = 1f;
+                else if (_fogOverride == 0) morningFog = 0f;
+                else morningFog = alwaysSunset ? 0f : Mathf.Clamp01(1f - Mathf.Abs(h - 7.5f) / 2f);
                 if (_mist != null) _mist.strength = morningFog;
                 RenderSettings.fogStartDistance = Mathf.Lerp(Mathf.Lerp(600f, 1800f, dn), 35f, morningFog);
                 RenderSettings.fogEndDistance = Mathf.Lerp(Mathf.Lerp(2600f, 7000f, dn), 250f, morningFog);

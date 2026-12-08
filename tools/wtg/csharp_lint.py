@@ -998,7 +998,10 @@ def check_missing_types(files, problems):
     SerializeField SpaceAttribute Serializable ContextMenu DisallowMultipleComponent
     RequireComponent DefaultExecutionOrder ExecuteAlways RuntimeInitializeOnLoadMethod
     InitializeOnLoad InitializeOnLoadMethod MenuItem Editor SceneAsset
-    TextAsset Font CharacterInfo Debug;""".replace(";", "").split())
+    TextAsset Font CharacterInfo Debug ParticleSystemRenderer MinMaxCurve
+    MinMaxGradient MainModule EmissionModule ShapeModule SizeOverLifetimeModule
+    ColorOverLifetimeModule EmitParams Particle ParticleSystemRenderMode
+    ParticleSystemSortMode ParticleSystemCurveMode GradientColorKey GradientAlphaKey;""".replace(";", "").split())
     # имена, которые вообще не типы (методы, свойства Unity)
     skip = {"Assert", "Math", "System", "Unity", "UnityEngine", "UnityEditor",
             "WindTurbinePark", "EditorTools", "Struct", "Grid", "Frustum"}
