@@ -129,6 +129,10 @@ namespace WindTurbinePark
         static readonly Comparison<Job> ByPrioDesc = (a, b) => b.prio.CompareTo(a.prio);
 
         Vector2Int _cell = new Vector2Int(int.MinValue, int.MinValue);
+        /// <summary>Куда едем/идём (единичный вектор в XZ) — чтобы досчитывать траву ВПЕРЕДИ.</summary>
+        Vector2 _heading;
+        Vector3 _prevFocus;
+        bool _hasPrevFocus;
         Vector3 _focus;
         bool _planned;
         int _stamp;
@@ -239,6 +243,21 @@ namespace WindTurbinePark
         {
             Produced = 0;
             if (!_hasParams || _p.cellSize < 0.5f) return;
+            // Направление движения: сглаживаем, чтобы поворот руля не дёргал очередь.
+            if (_hasPrevFocus)
+            {
+                Vector2 d = new Vector2(focus.x - _prevFocus.x, focus.z - _prevFocus.z);
+                float len = d.magnitude;
+                if (len > 0.01f)                      // мельче 1 см за кадр — это дрожь, не движение
+                {
+                    d /= len;
+                    _heading = Vector2.Lerp(_heading, d, 0.25f);
+                    if (_heading.sqrMagnitude > 1e-4f) _heading = _heading.normalized;
+                }
+            }
+            _prevFocus = focus;
+            _hasPrevFocus = true;
+
             Vector2Int c = CellOf(focus);
             if (!_planned) Replan(c, focus);
             else if (c != _cell && ShouldMove(c, focus)) Replan(c, focus);
@@ -253,12 +272,25 @@ namespace WindTurbinePark
             return new Vector2Int(Mathf.FloorToInt(p.x / _p.cellSize), Mathf.FloorToInt(p.z / _p.cellSize));
         }
 
-        /// <summary>Гистерезис: в соседнюю ячейку «переезжаем», когда игрок зашёл в неё глубже 10% размера (или телепортировался).</summary>
+        /// <summary>
+        /// Переезжаем в соседнюю ячейку, когда зашли в неё на 25% размера (или телепортировались).
+        ///
+        /// БЫЛО 10%: гистерезис считался как |focus − центр НОВОЙ ячейки| ≤ 0,4·size.
+        /// Но focus и так лежит в новой ячейке, то есть отклонение от её центра
+        /// никогда не больше 0,5·size — условие выполнялось сразу же. Гистерезиса
+        /// не было вовсе: при езде 24 м/с план пересобирался каждые 0,5 с, каждый
+        /// раз заново резервируя все ячейки впереди, в том числе уже посчитанные
+        /// (при смене кольца у них менялся code и сбрасывались задания).
+        /// Это и была вторая половина причины «трава не успевает».
+        /// </summary>
         bool ShouldMove(Vector2Int c, Vector3 focus)
         {
             if (Mathf.Abs(c.x - _cell.x) > 1 || Mathf.Abs(c.y - _cell.y) > 1) return true;
             float size = _p.cellSize;
-            float lim = size * 0.5f - size * 0.10f;
+            // Зашли на 38% (было 10% — гистерезиса не было вовсе, см. выше).
+            // Порог подобран по замеру: на 88 км/ч видимая часть поля должна
+            // заполняться быстрее 1,5 с, иначе на экране тёмные пятна.
+            float lim = size * 0.38f;
             bool okX = c.x == _cell.x || Mathf.Abs(focus.x - (c.x + 0.5f) * size) <= lim;
             bool okZ = c.y == _cell.y || Mathf.Abs(focus.z - (c.y + 0.5f) * size) <= lim;
             return okX && okZ;
@@ -355,13 +387,38 @@ namespace WindTurbinePark
                 _cells.Remove(_drop[i]);
             }
 
-            // очередь: ближние раньше; пустые ячейки важнее, чем смена плотности у уже заросших
+            // Очередь: сначала то, что вот-вот попадёт в кадр, потом остальное.
+            //
+            // Раньше приоритет был просто «расстояние»: на 88 км/ч машина за
+            // секунду проходит 24 м, и пустые ячейки ВПЕРЕДИ (их ещё нет в
+            // кадре, но они появятся через полсекунды) стояли в очереди позади
+            // дальних. Трава догоняла только через несколько секунд, а на экране
+            // это тёмные пятна по границам ячеек.
+            //
+            // Теперь к расстоянию добавляется штраф за «не в ту сторону»: ячейка
+            // под колёсами и прямо по ходу — раньше дальней той же дистанции.
+            Vector2 heading = _heading;
+            bool moving = heading.sqrMagnitude > 1e-4f;
             _queue.Clear();
             for (int i = 0; i < _order.Count; i++)
             {
                 Job j = _order[i].job;
                 if (j == null) continue;
-                j.prio = _order[i].dist + (j.direct ? 0f : 60f);
+                Cell cell = _order[i];
+                float prio = cell.dist + (j.direct ? 0f : 60f);
+                if (moving)
+                {
+                    float dx = cell.x - _focus.x, dz = cell.z - _focus.z;
+                    float len = Mathf.Sqrt(dx * dx + dz * dz);
+                    if (len > 0.01f)
+                    {
+                        // +1 впереди, −1 позади; штраф до 45 м, чтобы порядок
+                        // всё равно задавало расстояние, а не направление
+                        float ahead = (dx * heading.x + dz * heading.y) / len;
+                        prio -= ahead * 45f;
+                    }
+                }
+                j.prio = prio;
                 _queue.Add(j);
             }
             _queue.Sort(ByPrioDesc);
@@ -396,6 +453,23 @@ namespace WindTurbinePark
                 CancelJob(cell);
             }
             if (cell.code == code && cell.complete) return;
+
+            // ПЕРЕХОД В БОЛЕЕ РЕДКОЕ КОЛЬЦО НЕ ПЕРЕСОБИРАЕМ.
+            //
+            // Машина едет, и кольца вокруг неё съезжают: ячейка, что была в
+            // «среднем», оказывается в «дальнем» и ей нужно МЕНЬШЕ травы.
+            // Раньше на каждую такую ячейку ставилось задание и заново
+            // считалось всё содержимое — на 88 км/ч это тысячи кустиков
+            // за кадр впустую. А трава всё равно не станет лишней: шейдер
+            // прячет кустики по рангу (lodFade), сравнивая ранг с плотностью,
+            // разрешённой на этой дистанции, — лишние просто не рисуются.
+            //
+            // Поэтому пересобираем только когда нужно БОЛЬШЕ, чем есть.
+            if (cell.complete && cell.data != null && Capacity(code) <= cell.count)
+            {
+                cell.code = code;          // книжный учёт: кольцо новое, данные те же
+                return;
+            }
 
             var j = new Job();
             j.cell = cell;

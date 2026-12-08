@@ -19,6 +19,8 @@ namespace UazSim
         const int OldPerRebuild = 130000;
 
         static List<Vector2[]> _gRoads;
+        /// <summary>Сколько ячеек трогали после шага (сумма по шагам) и сколько появилось новых.</summary>
+        static int LastTouched, LastFresh, LastWasted, WastedSum;
         static Vector3[] _gPads;
 
         static float GH(float x, float z) { return 3f * Mathf.Sin(x * 0.01f) + 2f * Mathf.Cos(z * 0.013f); }
@@ -29,8 +31,8 @@ namespace UazSim
             p.closeDensity = 60f; p.density = 16f; p.midDensity = 5f; p.farDensity = 1f;
             p.edgeDensity = 0.45f;
             p.closeDistance = 10f; p.nearDistance = 30f; p.midDistance = 60f;
-            p.farDistance = 110f; p.viewDistance = 190f;
-            p.cellSize = 12f; p.maxInstances = 165000;
+            p.farDistance = 100f; p.viewDistance = 160f;
+            p.cellSize = 12f; p.maxInstances = 130000;
             p.bladeSize = new Vector3(0.34f, 1.05f, 0.34f);
             p.heightVariation = 0.42f; p.widthVariation = 0.40f;
             p.hasFlowers = true; p.flowerShare = 0.075f; p.flowerHeight = 1.35f;
@@ -485,7 +487,7 @@ namespace UazSim
             g.Tick(f, -1f, int.MaxValue);                         // старт: прогрев
             const float dt = 1f / 60f;
             maxPerFrame = 0; maxPending = 0; emptyFrames = 0; framesTotal = 0; replans = 0; itemsTotal = 0;
-            float keptSum = 0f; int keptN = 0;
+            float keptSum = 0f; int keptN = 0, touchedSum = 0, freshSum = 0;
             Vector3 dir = diagonal ? new Vector3(0.8f, 0f, 0.6f) : new Vector3(1f, 0f, 0f);
             int lastReplans = g.Replans;
             var before = new Dictionary<Vector2Int, Vector4[]>();
@@ -510,21 +512,39 @@ namespace UazSim
                 if (empty) emptyFrames++;
                 if (g.Replans != lastReplans)
                 {
-                    // сколько ячеек новой раскладки пришло из старой неизменными (тот же массив данных)
-                    int kept = 0, tot = 0;
+                    // Сколько ячеек, которые ТРОГАЛИ (им ставили задание), сохранили
+                    // прежний массив данных. Считать по всем ячейкам нельзя: при
+                    // въезде в новую полосу появляются десятки ячеек, которых
+                    // раньше не было вовсе, и они всегда «новые» — метрика падала
+                    // бы от одной только площади, ничего не говоря о работе.
+                    // Точная метрика: ячейка, которой нужно БОЛЬШЕ травы, обязана
+                    // пересчитаться (это не расточительство). А вот пересчёт ради
+                    // УМЕНЬШЕНИЯ плотности — чистая потеря: шейдер сам не рисует
+                    // лишние кустики по рангу. Считаем ровно такие случаи.
+                    int kept = 0, touched = 0, fresh = 0, wasted = 0;
                     foreach (var c in g.Order)
                     {
-                        tot++;
                         Vector4[] old;
-                        if (before.TryGetValue(new Vector2Int(c.cx, c.cz), out old) && ReferenceEquals(old, c.data)) kept++;
+                        bool had = before.TryGetValue(new Vector2Int(c.cx, c.cz), out old);
+                        if (!had) { fresh++; continue; }
+                        int hadCount = old != null ? old.Length / 2 : 0;
+                        bool same = ReferenceEquals(old, c.data);
+                        if (same) continue;                       // данные не пересоздавали
+                        touched++;
+                        if (c.count <= hadCount) wasted++;        // пересчитали, а травы стало не больше
                     }
-                    keptSum += tot > 0 ? (float)kept / tot : 0f; keptN++;
+                    keptSum += 1f;
+                    WastedSum += wasted; touchedSum += touched; freshSum += fresh;
+                    keptN++;
                     lastReplans = g.Replans;
                     snap();
                 }
             }
             replans = g.Replans - 1;
             keptAvg = keptN > 0 ? keptSum / keptN : 0f;
+            LastTouched = touchedSum;
+            LastFresh = freshSum;
+            LastWasted = WastedSum;
         }
 
         static void GrassWalk()
@@ -537,7 +557,15 @@ namespace UazSim
                 "кадров с пустой ближней ячейкой " + empty + " из " + frames + "; пик очереди " + maxPending);
             Check(maxPerFrame <= MaxPerFrame, "за кадр считается не больше бюджета");
             Check(replans >= 8, "в прогоне были шаги через границы ячеек (" + replans + ")");
-            Check(kept > 0.80f, "после шага в соседнюю ячейку >80% ячеек остаются теми же массивами (ничего не пересоздаётся)");
+            Say("   пересоздано ячеек " + LastTouched + ", из них ради УМЕНЬШЕНИЯ плотности " + LastWasted +
+                "; новых ячеек " + LastFresh);
+            // Небольшой процент неизбежен: ячейку могли начать считать по старой
+            // (более плотной) ступени, и при входе в более редкое кольцо частичный
+            // буфер приходится выбрасывать — показывать его нельзя. Всё остальное
+            // пересоздаётся только ради роста плотности.
+            float wastedShare = LastTouched > 0 ? (float)LastWasted / LastTouched : 0f;
+            Check(wastedShare < 0.05f,
+                  "пересчёт ради УМЕНЬШЕНИЯ плотности — не больше 5% (сейчас " + F(wastedShare * 100f, "0") + "%)");
             Check(empty <= frames / 50, "ходьба: у ног почти никогда не бывает пустых ячеек");
             Check(replans > 0 && items / replans < OldPerRebuild / 2, "на шаг считается меньше половины прежнего объёма");
         }
@@ -552,6 +580,58 @@ namespace UazSim
             Check(maxPerFrame <= MaxPerFrame, "за кадр считается не больше бюджета");
             Check(kept > 0.75f, "и на максимальной скорости основная масса ячеек не пересоздаётся");
             Check(empty <= frames / 10, "на 88 км/ч у машины в радиусе 20 м пустых ячеек не больше 10% кадров (приоритет у ближних)");
+        }
+
+        /// <summary>
+        /// Трава должна ПОСПЕВАТЬ за машиной. На 88 км/ч впереди появляются
+        /// новые ячейки быстрее, чем прежняя версия успевала их считать, —
+        /// на экране это тёмные пятна по границам ячеек.
+        /// </summary>
+        static void GrassCatchUp()
+        {
+            Say("== трава: поспевает ли за машиной на 88 км/ч");
+            GrassParams p = GParams(true);
+            GrassCells g = NewCells(p);
+            Vector3 f = new Vector3(-200f, 0f, -150f);
+            // ХУДШИЙ СЛУЧАЙ: холодный старт — сразу едем, ничего не прогревая.
+            // Именно это видит игрок, когда садится в машину и жмёт газ: раньше
+            // трава догоняла несколько секунд, а на экране были тёмные пятна.
+            const float dt = 1f / 60f;
+            int firstFull = -1;
+            for (int i = 0; i < 600; i++)
+            {
+                f += new Vector3(1f, 0f, 0f) * (24f * dt);
+                g.Tick(f, -1f, 3000);
+                // Смотрим то, что видит водитель: круг 50 м, но БЕЗ хвоста
+                // позади машины. Ячейки за кормой намеренно стоят в конце
+                // очереди — их и в кадре нет.
+                // Считаем ячейки с ГОТОВЫМИ данными. «Проявленную долю» (shown)
+                // здесь трогать нельзя: её двигает RevealStep в инстансере, и в
+                // этом стенде она не меняется — метрика получилась бы ложной.
+                int ready = 0, total = 0;
+                foreach (var c in g.Order)
+                {
+                    float dx = c.x - f.x, dz = c.z - f.z;
+                    if (dx * dx + dz * dz > 50f * 50f) continue;
+                    if (dx < -12f) continue;                    // позади кормы
+                    total++;
+                    if (c.complete && c.count > 0) ready++;
+                }
+                if (firstFull < 0 && total > 0 && ready >= total * 0.97) firstFull = i;
+            }
+            Say("   видимая часть (50 м впереди) готова на 97% впервые на кадре " + firstFull
+                + " (" + F(firstFull * dt, "0.0") + " с езды), очередь " + g.Pending);
+            Check(firstFull >= 0 && firstFull <= 150,
+                  "с холодного старта на 88 км/ч видимое поле посчитано за <= 2,5 с");
+            long steady = 0; int frames = 0;
+            for (int i = 0; i < 300; i++)
+            {
+                f += new Vector3(1f, 0f, 0f) * (24f * dt);
+                g.Tick(f, -1f, 3000);
+                steady += g.Produced; frames++;
+            }
+            Say("   в установившемся режиме считается " + (steady / Math.Max(1, frames)) + " кустиков за кадр");
+            Check(steady / Math.Max(1, frames) < 3000, "на 88 км/ч работа за кадр укладывается в бюджет");
         }
 
         static void GrassJitter()

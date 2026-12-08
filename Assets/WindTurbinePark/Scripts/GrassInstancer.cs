@@ -45,8 +45,10 @@ namespace WindTurbinePark
 
         [Header("Дальность")]
         [Tooltip("Радиус травы вообще, м. За ним поле дорисовывается на текстуре земли " +
-                 "силуэтом травы и мягкой дымкой, поэтому край круга в кадре не читается")]
-        public float viewDistance = 190f;
+                 "силуэтом травы и мягкой дымкой, поэтому край круга в кадре не читается. " +
+                 "Помните: ячеек и работы растёт как квадрат радиуса — при 190 м трава " +
+                 "догоняла машину на 88 км/ч четыре секунды.")]
+        public float viewDistance = 160f;
         [Tooltip("Радиус кольца, где трава крупная и плотная, м")]
         public float closeDistance = 10f;
         [Tooltip("Радиус ближнего кольца, м")]
@@ -61,13 +63,14 @@ namespace WindTurbinePark
         public int maxInstances = 165000;
         [Tooltip("Предел кустиков, которые рисуются в одном кадре. От него считается и " +
                  "плотность каждой ступени (FitDensities): при нехватке бюджета редеют " +
-                 "дальние кольца по всей площади, а не обрываются на отсечке.")]
-        public int maxDraw = 105000;
+                 "дальние кольца по всей площади, а не обрываются на отсечке. Держим его " +
+                 "в прежних пределах: больше инстансов — медленнее кадр без выигрыша в картинке.")]
+        public int maxDraw = 85000;
 
         [Header("Пересборка")]
         [Tooltip("Сколько миллисекунд за кадр можно тратить на досчёт новых ячеек травы. Больше — трава у края круга " +
                  "появляется быстрее при быстрой езде, но кадр чуть дольше.")]
-        [Range(0.2f, 8f)] public float generationBudgetMs = 1.5f;
+        [Range(0.2f, 8f)] public float generationBudgetMs = 2.5f;
         [Tooltip("Не растить траву на дорогах и площадках под ВЭУ. Раньше маска не срабатывала (ошибка в Mathf.SmoothStep), " +
                  "и трава торчала сквозь полотно.")]
         public bool cutRoads = true;
@@ -489,14 +492,39 @@ namespace WindTurbinePark
                 give[i] = Mathf.Min(want[i], budget * StageShare[i]);
                 left -= give[i];
             }
-            // 2. Остаток отдаём БЛИЖНИМ, которым ещё не хватило: отдельные
-            //    травинки у ног важнее силуэта на горизонте.
+            // 2. Остаток делим так, чтобы НИ ОДНО кольцо не осталось пустым.
+            //
+            //    Раньше остаток отдавался «первому, кому не хватило» — то есть
+            //    ближним, у которых `want − give` большое. Дальнее кольцо после
+            //    этого оставалось на голодном пайке (0.04 кустика на м² — это
+            //    одна травинка на 25 м²), и даль снова выглядела лысой.
+            //
+            //    Теперь остаток получают те, у кого плотность ниже своей
+            //    ПРОСЬБЫ, — от ближних к дальним. Порядок всё равно в пользу
+            //    ближнего плана, но пустых колец не остаётся.
             for (int i = 0; i < StageCount && left > 1f; i++)
             {
                 float extra = Mathf.Min(left, want[i] - give[i]);
                 if (extra <= 0f) continue;
                 give[i] += extra;
                 left -= extra;
+            }
+            // 2а. Если после этого дальние всё ещё сильно ниже своей просьбы —
+            //     добираем из излишка среднего кольца (у него плотность выше
+            //     собственной просьбы за счёт доли бюджета).
+            for (int i = StageCount - 1; i >= 3; i--)
+            {
+                float need = Mathf.Min(want[i], budget * StageShare[i] * 1.6f) - give[i];
+                if (need <= 1f) continue;
+                for (int k = 2; k >= 0 && need > 1f; k--)
+                {
+                    float spare = give[k] - want[k] * 0.85f;
+                    if (spare <= 1f) continue;
+                    float move = Mathf.Min(spare, need);
+                    give[k] -= move;
+                    give[i] += move;
+                    need -= move;
+                }
             }
 
             for (int i = 0; i < StageCount; i++)
@@ -510,9 +538,15 @@ namespace WindTurbinePark
 
         /// <summary>
         /// Доля бюджета отрисовки, которую ступень забирает в первую очередь.
-        /// Ближний план важнее: там видно отдельные травинки.
+        ///
+        /// Середина (30…60 м) получает почти столько же, сколько ближний план:
+        /// именно это кольцо закрывает половину кадра при обзоре с земли.
+        /// Дальние кольца берут мало — вдали трава читается как силуэт.
         /// </summary>
-        static readonly float[] StageShare = { 0.40f, 0.28f, 0.14f, 0.10f, 0.08f };
+        static readonly float[] StageShare = { 0.26f, 0.30f, 0.26f, 0.12f, 0.06f };
+
+        /// <summary>Во сколько раз режем плотность колец за farDistance.</summary>
+        const float FarRingScale = 0.65f;
 
         /// <summary>Ниже этой плотности ступень не опускаем (кустиков на м²).</summary>
         static readonly float[] MinDensity = { 12f, 4f, 1.2f, 0.25f, 0.06f };
@@ -528,8 +562,12 @@ namespace WindTurbinePark
             p.closeDensity = fitted[0];
             p.density = fitted[1];
             p.midDensity = fitted[2];
-            p.farDensity = fitted[3];
-            p.edgeDensity = fitted[4];
+            // ДАЛЬНИЙ ПЛАН БЕРЁТ ВДВОЕ МЕНЬШЕ. Трава за ~100 м — это уже
+            // отдельные точки: там дорога не плотность, а сам факт «поле не
+            // кончилось». Бюджет, освободившийся у дальних колец, уходит в
+            // среднее (30…60 м), которое закрывает половину кадра.
+            p.farDensity = fitted[3] * FarRingScale;
+            p.edgeDensity = fitted[4] * FarRingScale;
             p.closeDistance = closeDistance;
             p.nearDistance = nearDistance;
             p.midDistance = midDistance;
@@ -612,9 +650,11 @@ namespace WindTurbinePark
         const int STAGE_MIN = 2000;
 
         /// <summary>Ширина мягкого края травы, м: у самого viewDistance кустики редеют, а не обрываются.</summary>
-        const float EdgeFade = 26f;
+        const float EdgeFade = 12f;
 
         readonly int[] _stageUsed = new int[StageCount];
+        /// <summary>Сколько ячеек каждой ступени попало в кадр в прошлом кадре (для HUD и проверок).</summary>
+        public readonly int[] AheadCells = new int[StageCount];
         float[] _fittedDensities;
 
         /// <summary>Ступень ячейки по расстоянию до игрока на момент плана.</summary>
@@ -654,6 +694,8 @@ namespace WindTurbinePark
             int budget = Mathf.Max(STAGE_MIN, maxDraw);
             EnsureBuffers(budget);
             for (int i = 0; i < _stageUsed.Length; i++) _stageUsed[i] = 0;
+            // ячеек впереди по ходу движения — для отчёта и проверок
+            for (int i = 0; i < AheadCells.Length; i++) AheadCells[i] = 0;
             if (_upload.Length < budget * 2) _upload = new Vector4[budget * 2];
 
             // ---- фрустум-куллинг по ЯЧЕЙКАМ -------------------------------
@@ -696,6 +738,7 @@ namespace WindTurbinePark
                 Array.Copy(cell.data, 0, _upload, n * 2, take * 2);
                 n += take;
                 _stageUsed[stage] += take;
+                AheadCells[stage]++;
                 if (n >= budget) break;
             }
 

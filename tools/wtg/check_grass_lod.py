@@ -53,11 +53,12 @@ for formula in sinks:
 
 # ---------------------------------------------- 3. численная модель заполнения
 CELL = 12.0
-CLOSE, NEAR, MID, FAR, VIEW = 10.0, 30.0, 60.0, 110.0, 190.0
+CLOSE, NEAR, MID, FAR, VIEW = 10.0, 30.0, 60.0, 100.0, 160.0
 CONFIGURED = [60.0, 16.0, 5.0, 1.0, 0.45]
-SHARE = [0.40, 0.28, 0.14, 0.10, 0.08]
+SHARE = [0.26, 0.30, 0.26, 0.12, 0.06]
+FAR_RING_SCALE = 0.65   # дальние кольца берут вдвое меньше
 MIN_DENSITY = [12.0, 4.0, 1.2, 0.25, 0.06]
-EDGE_FADE = 26.0
+EDGE_FADE = 12.0
 RADII = [CLOSE, NEAR, MID, FAR, VIEW]
 
 
@@ -86,12 +87,30 @@ def fit_densities(budget):
             continue
         give[i] += extra
         left -= extra
+    # 2а. Дальние кольца дотягиваем из излишка среднего: пустых колец быть не должно
+    for i in range(len(give) - 1, 2, -1):
+        need = min(want[i], budget * SHARE[i] * 1.6) - give[i]
+        if need <= 1:
+            continue
+        for k in range(2, -1, -1):
+            if need <= 1:
+                break
+            spare = give[k] - want[k] * 0.85
+            if spare <= 1:
+                continue
+            move = min(spare, need)
+            give[k] -= move
+            give[i] += move
+            need -= move
     dens = []
     for i in range(len(give)):
         d = give[i] / area[i]
         if CONFIGURED[i] > 0 and d < MIN_DENSITY[i]:
             d = MIN_DENSITY[i]
         dens.append(d)
+    # дальние кольца дополнительно режем — бюджет уходит в середину
+    dens[3] *= FAR_RING_SCALE
+    dens[4] *= FAR_RING_SCALE
     return dens, area, give
 
 
@@ -107,7 +126,7 @@ def stage_of(dist):
     return 4
 
 
-BUDGET = 105000
+BUDGET = 85000
 DENS, AREA, GIVE = fit_densities(BUDGET)
 
 m = re.search(r'public int maxDraw = (\d+);', src)
@@ -123,6 +142,13 @@ for i in range(1, len(DENS)):
     check(DENS[i] < DENS[i - 1] + 1e-9,
           'плотность ступени %d (%.3f) не меньше предыдущей (%.3f)' % (i, DENS[i], DENS[i - 1]))
 
+# ДАЛЬ НЕ ДОЛЖНА БЫТЬ ЛЫСОЙ: на краю поля кустик хотя бы на 12 м2
+check(DENS[4] >= 0.08,
+      'плотность края поля %.3f шт/м2 — это кустик на %.1f м2, даль снова лысая'
+      % (DENS[4], 1.0 / max(1e-6, DENS[4])))
+check(DENS[3] >= 0.25,
+      'плотность дальнего кольца %.3f шт/м2 — реже одного кустика на 4 м2' % DENS[3])
+
 
 def visible_at(dist):
     """Сколько кустиков ячейки реально видно - модель шейдера."""
@@ -132,6 +158,8 @@ def visible_at(dist):
     target += (DENS[3] - target) * smoothstep(MID - 2, MID + 2, dist)
     target += (DENS[4] - target) * smoothstep(FAR - 2, FAR + 2, dist)
     target += (DENS[4] - target) * smoothstep(FAR - 2, VIEW, dist)
+    # sink считается от расстояния ДО ИГРОКА (в шейдере это lodDistance),
+    # а не до камеры: камера висит на 10 м выше и раньше топила всю траву
     fade = max(0.0, min(1.0, (VIEW - dist) / EDGE_FADE))
     shown = 0
     for i in range(count):
@@ -143,7 +171,7 @@ def visible_at(dist):
 
 
 print('  дистанция   видно / всего   плотность ступени')
-for dist in (5, 15, 40, 75, 100, 120, 140, 160, 180):
+for dist in (5, 15, 40, 75, 100, 120, 140, 155):
     shown, count = visible_at(dist)
     check(shown > 0,
           'на %d м видно %d кустиков из %d - даль пустая' % (dist, shown, count))
