@@ -699,6 +699,19 @@ namespace WindTurbinePark
                 if (n >= budget) break;
             }
 
+            _lastVisible = n;
+            if (n > 0) _instanceBuffer.SetData(_upload, 0, 0, n * 2);
+
+            // ОПТИМИЗАЦИЯ: буфер аргументов пересылаем только при смене
+            // количества кустиков — при спокойной камере число не меняется
+            // кадр к кадру, а SetData каждый кадр стоит времени в горячем пути.
+            if (n != _argsInstanceCount)
+            {
+                _argsInstanceCount = n;
+                _args[1] = (uint)n;
+                _argsBuffer.SetData(_args);
+            }
+
             Vector3 pp = player != null ? player.position : focus;
             // ОПТИМИЗАЦИЯ: параметры материала обновляем только при изменении.
             // Такие вещи, как плотности, дистанции и цвет фар, меняются редко,

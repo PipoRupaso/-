@@ -246,7 +246,13 @@ Shader "WindTurbinePark/Grass"
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                float sink = (1.0 - fade * lodFade) * height * 1.05;
+                // ВАЖНО: утопить кустик в землю можно ТОЛЬКО ради мягкого края
+                // поля. Раньше здесь стояло (1 − fade·lodFade), то есть кустик
+                // топился ещё и «за невидимость» по прореживанию. При малых
+                // плотностях дальней ступени (на краю поля ~0.1 шт/м²) ранг
+                // кустика почти всегда больше плотности → lodFade ≈ 0 →
+                // sink = 1.05·height → вся дальняя трава уходила ПОД ЗЕМЛЮ.
+                float sink = (1.0 - fade) * height * 1.05;
 
                 float3 world = origin + p + wind + bend + float3(0, -sink, 0);
 
@@ -528,7 +534,13 @@ Shader "WindTurbinePark/Grass"
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                float sink = (1.0 - fade * lodFade) * height * 1.05;
+                // ВАЖНО: утопить кустик в землю можно ТОЛЬКО ради мягкого края
+                // поля. Раньше здесь стояло (1 − fade·lodFade), то есть кустик
+                // топился ещё и «за невидимость» по прореживанию. При малых
+                // плотностях дальней ступени (на краю поля ~0.1 шт/м²) ранг
+                // кустика почти всегда больше плотности → lodFade ≈ 0 →
+                // sink = 1.05·height → вся дальняя трава уходила ПОД ЗЕМЛЮ.
+                float sink = (1.0 - fade) * height * 1.05;
 
                 float3 world = origin + p + wind + bend + float3(0, -sink, 0);
                 o.pos = UnityWorldToClipPos(world);
