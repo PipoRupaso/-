@@ -364,14 +364,19 @@ namespace UnityEngine
         public CollisionDetectionMode collisionDetectionMode;
         public RigidbodyConstraints constraints;
 
+        // ВАЖНО: в Unity velocity/linearVelocity — СВОЙСТВА. Здесь они тоже
+        // свойства: иначе код вида `rb.velocity.y += f` соберётся в стенде и
+        // упадёт в Unity с CS1612. Та же ловушка, что была с Particle.velocity
+        // (см. AGENTS.md, v15-fix).
+        Vector3 _velocity;
 #if UNITY_6000_0_OR_NEWER
-        public Vector3 linearVelocity;
+        public Vector3 linearVelocity { get { return _velocity; } set { _velocity = value; } }
         public float linearDamping;
         public float angularDamping = 0.05f;
         [Obsolete("Please use Rigidbody.linearVelocity instead.", true)]
-        public Vector3 velocity;
+        public Vector3 velocity { get { return _velocity; } set { _velocity = value; } }
 #else
-        public Vector3 velocity;
+        public Vector3 velocity { get { return _velocity; } set { _velocity = value; } }
         public float drag;
         public float angularDrag = 0.05f;
 #endif

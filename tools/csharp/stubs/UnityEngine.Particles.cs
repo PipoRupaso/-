@@ -103,12 +103,22 @@ namespace UnityEngine
             public float rotation { get; set; }
             public float angularVelocity { get; set; }
         }
+        // ВАЖНО: в Unity Particle.position и Particle.velocity — СВОЙСТВА, а не
+        // поля. Здесь они специально объявлены свойствами: если сделать их
+        // полями, код вида `p.velocity += v` или `p.velocity.y += f` соберётся
+        // в стенде и УПАДЁТ в Unity с CS1612 («cannot modify the return value»).
+        // Именно так и случилось в v15: туман не компилировался в Unity, хотя
+        // все 7 конфигураций check.mjs были зелёными.
         public struct Particle
         {
-            public Vector3 position;
-            public Vector3 velocity;
-            public float remainingLifetime;
-            public float startLifetime;
+            Vector3 _position;
+            Vector3 _velocity;
+            float _remainingLifetime;
+            float _startLifetime;
+            public Vector3 position { get { return _position; } set { _position = value; } }
+            public Vector3 velocity { get { return _velocity; } set { _velocity = value; } }
+            public float remainingLifetime { get { return _remainingLifetime; } set { _remainingLifetime = value; } }
+            public float startLifetime { get { return _startLifetime; } set { _startLifetime = value; } }
         }
         public int GetParticles(Particle[] particles) { return 0; }
         public void SetParticles(Particle[] particles, int size) { }

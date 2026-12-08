@@ -250,6 +250,7 @@ namespace WindTurbinePark
             for (int i = 0; i < n; i++)
             {
                 var p = _buffer[i];
+                // velocity — свойство: читаем в локальную, правим, пишем обратно
                 Vector3 v = p.velocity;
                 // плавно подтягиваем к ветру: свежий клуб не «рвёт» с места
                 v.x = Mathf.Lerp(v.x, w.x, 0.12f);
@@ -281,8 +282,14 @@ namespace WindTurbinePark
                 // раздвигаем в стороны от оси движения + подбрасываем над капотом
                 Vector3 side = Vector3.Cross(cf, Vector3.up);
                 float lateral = Vector3.Dot(d / dist, side);
-                p.velocity += (d / dist) * force * 0.6f + side * lateral * force;
-                p.velocity.y += force * 0.35f;
+                // ВАЖНО: Particle.velocity в Unity — СВОЙСТВО, а не поле.
+                // Поэтому `p.velocity += ...` и `p.velocity.y += ...` не
+                // компилируются (CS1612: cannot modify the return value).
+                // Собираем новый вектор и присваиваем его целиком.
+                Vector3 vel = p.velocity;
+                vel += (d / dist) * force * 0.6f + side * lateral * force;
+                vel.y += force * 0.35f;
+                p.velocity = vel;
                 _buffer[i] = p;
                 touched = true;
             }
