@@ -20,8 +20,8 @@ Shader "WindTurbinePark/RetroPost"
         _Scanline ("Полосы развёртки", Range(0,1)) = 0
         _Desat ("Выцветание", Range(0,1)) = 0
         // мощный блум: всё светлее порога «пересвечивается» и светится
-        _Bloom ("Сила блума", Range(0,8)) = 3.6
-        _BloomThreshold ("Порог блума", Range(0,1.5)) = 0.62
+        _Bloom ("Сила блума", Range(0,8)) = 1.0
+        _BloomThreshold ("Порог блума", Range(0,1.5)) = 0.88
         _Tiling ("Растянуть текстуру по экрану (1 — да)", Float) = 1
         // --- «настоящий» PS1: кадр собирается из крупных квадратов ---
         _PixelSize ("Размер пикселя, экранных пикселей", Range(1, 32)) = 4
@@ -126,10 +126,13 @@ Shader "WindTurbinePark/RetroPost"
                 // --- «мыло» по краям: 8 выборок по кругу, радиус растёт к краю.
                 // Было 4 выборки: на максимуме картинка по краям не мылилась,
                 // а просто двоилась.
-                float blurAmt = (0.35 + 0.65 * smoothstep(0.22, 1.0, r)) * _Blur;
-                // Радиус размытия — в целых «пикселях» кадра: иначе на грубой
-                // сетке 8 выборок попадали внутрь одного квадрата и эффекта не было.
-                float2 d = (1.0 / max(frame, 1.0)) * max(1.0, _PixelSize) * (1.0 + 2.0 * blurAmt);
+                float blurAmt = (0.25 + 0.75 * smoothstep(0.45, 1.0, r)) * _Blur;
+                // Радиус размытия — в ЦЕЛЫХ «пикселях» кадра.
+                // ИСПРАВЛЕНО: раньше радиус доходил до 3 «квадратов» и весил
+                // 0.8 суммарно — светлые объекты давали заметный сдвинутый
+                // «дубль» вверх-вниз по диагонали. Теперь отступ не больше
+                // одного квадрата, центр весит больше половины.
+                float2 d = (1.0 / max(frame, 1.0)) * max(1.0, _PixelSize) * 0.9;
                 fixed4 col = tex2D(_MainTex, uv);
                 // В самый первый кадр RenderTexture ещё пуст — если показать
                 // его как есть, экран моргает чёрным. Пустой кадр фильтром
@@ -141,11 +144,11 @@ Shader "WindTurbinePark/RetroPost"
                 // (соседние пиксели и так усредняются), а выборок вдвое меньше.
                 if (blurAmt > 0.001)
                 {
-                    fixed4 b = tex2D(_MainTex, uv + float2( d.x,  d.y) * 0.7071) * 0.20
-                             + tex2D(_MainTex, uv + float2(-d.x,  d.y) * 0.7071) * 0.20
-                             + tex2D(_MainTex, uv + float2( d.x, -d.y) * 0.7071) * 0.20
-                             + tex2D(_MainTex, uv + float2(-d.x, -d.y) * 0.7071) * 0.20
-                             + col * 0.20;
+                    fixed4 b = tex2D(_MainTex, uv + float2( d.x,  d.y) * 0.7071) * 0.13
+                             + tex2D(_MainTex, uv + float2(-d.x,  d.y) * 0.7071) * 0.13
+                             + tex2D(_MainTex, uv + float2( d.x, -d.y) * 0.7071) * 0.13
+                             + tex2D(_MainTex, uv + float2(-d.x, -d.y) * 0.7071) * 0.13
+                             + col * 0.48;
                     col = lerp(col, b, blurAmt);
                 }
 
@@ -194,15 +197,17 @@ Shader "WindTurbinePark/RetroPost"
                     {
                         float a = (float)i * 1.5707963;          // 90°: вдвое меньше выборок
                         float2 dir = float2(cos(a), sin(a));
-                        // два радиуса: плотное ядро + широкий ореол
-                        float3 s1 = tex2D(_MainTex, uv + dir * px *  2.0).rgb;
-                        float3 s2 = tex2D(_MainTex, uv + dir * px * 11.0).rgb;
+                        // ИСПРАВЛЕНО: радиус 11 «квадратов» (≈18 экранных
+                        // пикселей) давал широкое белое пятно на горизонте и
+                        // «дубль» ярких объектов. Теперь ореол узкий.
+                        float3 s1 = tex2D(_MainTex, uv + dir * px * 1.5).rgb;
+                        float3 s2 = tex2D(_MainTex, uv + dir * px * 4.0).rgb;
                         float l1 = BloomLuma(s1);
                         float l2 = BloomLuma(s2);
-                        bloom += (smoothstep(_BloomThreshold * 0.55, 1.05, l1) * l1 * 1.00).xxx;
-                        bloom += (smoothstep(_BloomThreshold * 0.55, 1.05, l2) * l2 * 0.75).xxx;
+                        bloom += (smoothstep(_BloomThreshold, 1.02, l1) * l1 * 1.00).xxx;
+                        bloom += (smoothstep(_BloomThreshold, 1.02, l2) * l2 * 0.60).xxx;
                     }
-                    bloom *= (1.0 / (4.0 * 1.75)) * _Bloom * 1.35;
+                    bloom *= (1.0 / (4.0 * 1.60)) * _Bloom;
                     col.rgb += bloom;
                     // Тональная кривая с сохранением пересвета: сжимаются только
                     // тёмные, всё выше 1 остаётся белым — это и есть пересвет.

@@ -10,8 +10,8 @@
   <up_axis>Y_UP</up_axis>
  </asset>
  <library_images>
-  <image id="img_paint_offwhite_1" name="paint_offwhite_1">
-   <init_from>../Textures/paint_offwhite_1.png</init_from>
+  <image id="img_paint_ivory_1" name="paint_ivory_1">
+   <init_from>../Textures/paint_ivory_1.png</init_from>
   </image>
   <image id="img_galv_1" name="galv_1">
    <init_from>../Textures/galv_1.png</init_from>
@@ -58,8 +58,8 @@
   <image id="img_apron_1" name="apron_1">
    <init_from>../Textures/apron_1.png</init_from>
   </image>
-  <image id="img_panel_offwhite_1" name="panel_offwhite_1">
-   <init_from>../Textures/panel_offwhite_1.png</init_from>
+  <image id="img_panel_ivory_1" name="panel_ivory_1">
+   <init_from>../Textures/panel_ivory_1.png</init_from>
   </image>
   <image id="img_hazard_1" name="hazard_1">
    <init_from>../Textures/hazard_1.png</init_from>
@@ -76,7 +76,7 @@
    <profile_COMMON>
     <newparam sid="tower_surface">
      <surface type="2D">
-      <init_from>img_paint_offwhite_1</init_from>
+      <init_from>img_paint_ivory_1</init_from>
      </surface>
     </newparam>
     <newparam sid="tower_sampler">
@@ -668,7 +668,7 @@
    <profile_COMMON>
     <newparam sid="nacelle_surface">
      <surface type="2D">
-      <init_from>img_paint_offwhite_1</init_from>
+      <init_from>img_paint_ivory_1</init_from>
      </surface>
     </newparam>
     <newparam sid="nacelle_sampler">
@@ -705,7 +705,7 @@
    <profile_COMMON>
     <newparam sid="nacelle_panel_surface">
      <surface type="2D">
-      <init_from>img_panel_offwhite_1</init_from>
+      <init_from>img_panel_ivory_1</init_from>
      </surface>
     </newparam>
     <newparam sid="nacelle_panel_sampler">
@@ -779,7 +779,7 @@
    <profile_COMMON>
     <newparam sid="paint_acc_surface">
      <surface type="2D">
-      <init_from>img_paint_offwhite_1</init_from>
+      <init_from>img_paint_ivory_1</init_from>
      </surface>
     </newparam>
     <newparam sid="paint_acc_sampler">
@@ -853,7 +853,7 @@
    <profile_COMMON>
     <newparam sid="blade_root_surface">
      <surface type="2D">
-      <init_from>img_paint_offwhite_1</init_from>
+      <init_from>img_paint_ivory_1</init_from>
      </surface>
     </newparam>
     <newparam sid="blade_root_sampler">

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-07T15:41:51Z",
+  "generated": "2026-12-08T04:56:34Z",
   "units": "meters",
   "upAxis": "Y",
   "turbines": [
@@ -9,8 +9,8 @@
       "model": "Models/WTG_01.dae",
       "notes": "Только с завода: свежая краска, ни потёков, ни царапин. Площадка пустая, знаки чистые, вокруг — кошеный газон.",
       "wear": 0,
-      "paint": "offwhite",
-      "paint2": "offwhite",
+      "paint": "brightwhite",
+      "paint2": "brightwhite",
       "number": "1",
       "towerHeight": 95.0,
       "rotorDiameter": 82.0,
@@ -85,21 +85,21 @@
       "materials": [
         {
           "name": "tower",
-          "texture": "Textures/paint_offwhite_0.png",
+          "texture": "Textures/paint_brightwhite_0.png",
           "metresPerTile": 3.0,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle",
-          "texture": "Textures/paint_offwhite_0.png",
+          "texture": "Textures/paint_brightwhite_0.png",
           "metresPerTile": 2.5,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle_panel",
-          "texture": "Textures/panel_offwhite_0.png",
+          "texture": "Textures/panel_brightwhite_0.png",
           "metresPerTile": 1.6,
           "metallic": 0.2,
           "smoothness": 0.3
@@ -113,7 +113,7 @@
         },
         {
           "name": "blade_root",
-          "texture": "Textures/paint_offwhite_0.png",
+          "texture": "Textures/paint_brightwhite_0.png",
           "metresPerTile": 1.5,
           "metallic": 0.05,
           "smoothness": 0.3
@@ -239,7 +239,7 @@
         },
         {
           "name": "paint_acc",
-          "texture": "Textures/paint_offwhite_0.png",
+          "texture": "Textures/paint_brightwhite_0.png",
           "metresPerTile": 1.0,
           "metallic": 0.15,
           "smoothness": 0.35
@@ -330,7 +330,7 @@
             "idx": 1,
             "tower_h": 95.0,
             "rotor_r": 41.0,
-            "paint": "offwhite",
+            "paint": "brightwhite",
             "wear": 0,
             "notes": "Только с завода: свежая краска, ни потёков, ни царапин. Площадка пустая, знаки чистые, вокруг — кошеный газон."
           }
@@ -730,8 +730,8 @@
       "model": "Models/WTG_02.dae",
       "notes": "Полгода в работе: лёгкая пыль на кромках, всё обслужено, у входа появился шкаф инструмента.",
       "wear": 1,
-      "paint": "offwhite",
-      "paint2": "offwhite",
+      "paint": "brightwhite",
+      "paint2": "brightwhite",
       "number": "2",
       "towerHeight": 95.0,
       "rotorDiameter": 82.0,
@@ -806,21 +806,21 @@
       "materials": [
         {
           "name": "tower",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_brightwhite_1.png",
           "metresPerTile": 3.0,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_brightwhite_1.png",
           "metresPerTile": 2.5,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle_panel",
-          "texture": "Textures/panel_offwhite_1.png",
+          "texture": "Textures/panel_brightwhite_1.png",
           "metresPerTile": 1.6,
           "metallic": 0.2,
           "smoothness": 0.3
@@ -834,7 +834,7 @@
         },
         {
           "name": "blade_root",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_brightwhite_1.png",
           "metresPerTile": 1.5,
           "metallic": 0.05,
           "smoothness": 0.3
@@ -960,7 +960,7 @@
         },
         {
           "name": "paint_acc",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_brightwhite_1.png",
           "metresPerTile": 1.0,
           "metallic": 0.15,
           "smoothness": 0.35
@@ -1051,7 +1051,7 @@
             "idx": 2,
             "tower_h": 95.0,
             "rotor_r": 41.0,
-            "paint": "offwhite",
+            "paint": "brightwhite",
             "wear": 1,
             "notes": "Полгода в работе: лёгкая пыль на кромках, всё обслужено, у входа появился шкаф инструмента."
           }
@@ -1451,8 +1451,8 @@
       "model": "Models/WTG_03.dae",
       "notes": "Идёт регламент: машина развёрнута, шаг лопастей другой, на нижней площадке свежие следы работы.",
       "wear": 1,
-      "paint": "offwhite",
-      "paint2": "offwhite",
+      "paint": "brightwhite",
+      "paint2": "brightwhite",
       "number": "3",
       "towerHeight": 95.0,
       "rotorDiameter": 82.0,
@@ -1527,21 +1527,21 @@
       "materials": [
         {
           "name": "tower",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_brightwhite_1.png",
           "metresPerTile": 3.0,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_brightwhite_1.png",
           "metresPerTile": 2.5,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle_panel",
-          "texture": "Textures/panel_offwhite_1.png",
+          "texture": "Textures/panel_brightwhite_1.png",
           "metresPerTile": 1.6,
           "metallic": 0.2,
           "smoothness": 0.3
@@ -1555,7 +1555,7 @@
         },
         {
           "name": "blade_root",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_brightwhite_1.png",
           "metresPerTile": 1.5,
           "metallic": 0.05,
           "smoothness": 0.3
@@ -1681,7 +1681,7 @@
         },
         {
           "name": "paint_acc",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_brightwhite_1.png",
           "metresPerTile": 1.0,
           "metallic": 0.15,
           "smoothness": 0.35
@@ -1772,7 +1772,7 @@
             "idx": 3,
             "tower_h": 95.0,
             "rotor_r": 41.0,
-            "paint": "offwhite",
+            "paint": "brightwhite",
             "wear": 1,
             "notes": "Идёт регламент: машина развёрнута, шаг лопастей другой, на нижней площадке свежие следы работы."
           }
@@ -2172,8 +2172,8 @@
       "model": "Models/WTG_04.dae",
       "notes": "Рядовой экземпляр: краска целая, но кромки уже потемнели, на бетоне следы масла.",
       "wear": 1,
-      "paint": "offwhite",
-      "paint2": "offwhite",
+      "paint": "ivory",
+      "paint2": "ivory",
       "number": "4",
       "towerHeight": 95.0,
       "rotorDiameter": 82.0,
@@ -2248,21 +2248,21 @@
       "materials": [
         {
           "name": "tower",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_ivory_1.png",
           "metresPerTile": 3.0,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_ivory_1.png",
           "metresPerTile": 2.5,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle_panel",
-          "texture": "Textures/panel_offwhite_1.png",
+          "texture": "Textures/panel_ivory_1.png",
           "metresPerTile": 1.6,
           "metallic": 0.2,
           "smoothness": 0.3
@@ -2276,7 +2276,7 @@
         },
         {
           "name": "blade_root",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_ivory_1.png",
           "metresPerTile": 1.5,
           "metallic": 0.05,
           "smoothness": 0.3
@@ -2402,7 +2402,7 @@
         },
         {
           "name": "paint_acc",
-          "texture": "Textures/paint_offwhite_1.png",
+          "texture": "Textures/paint_ivory_1.png",
           "metresPerTile": 1.0,
           "metallic": 0.15,
           "smoothness": 0.35
@@ -2493,7 +2493,7 @@
             "idx": 4,
             "tower_h": 95.0,
             "rotor_r": 41.0,
-            "paint": "offwhite",
+            "paint": "ivory",
             "wear": 1,
             "notes": "Рядовой экземпляр: краска целая, но кромки уже потемнели, на бетоне следы масла."
           }
@@ -2893,8 +2893,8 @@
       "model": "Models/WTG_05.dae",
       "notes": "Пора подкрашивать: полосы грязи от кромок, потёртые ступени, на площадке сорняки.",
       "wear": 2,
-      "paint": "offwhite",
-      "paint2": "offwhite",
+      "paint": "brightwhite",
+      "paint2": "brightwhite",
       "number": "5",
       "towerHeight": 95.0,
       "rotorDiameter": 82.0,
@@ -2969,21 +2969,21 @@
       "materials": [
         {
           "name": "tower",
-          "texture": "Textures/paint_offwhite_2.png",
+          "texture": "Textures/paint_brightwhite_2.png",
           "metresPerTile": 3.0,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle",
-          "texture": "Textures/paint_offwhite_2.png",
+          "texture": "Textures/paint_brightwhite_2.png",
           "metresPerTile": 2.5,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle_panel",
-          "texture": "Textures/panel_offwhite_2.png",
+          "texture": "Textures/panel_brightwhite_2.png",
           "metresPerTile": 1.6,
           "metallic": 0.2,
           "smoothness": 0.3
@@ -2997,7 +2997,7 @@
         },
         {
           "name": "blade_root",
-          "texture": "Textures/paint_offwhite_2.png",
+          "texture": "Textures/paint_brightwhite_2.png",
           "metresPerTile": 1.5,
           "metallic": 0.05,
           "smoothness": 0.3
@@ -3123,7 +3123,7 @@
         },
         {
           "name": "paint_acc",
-          "texture": "Textures/paint_offwhite_2.png",
+          "texture": "Textures/paint_brightwhite_2.png",
           "metresPerTile": 1.0,
           "metallic": 0.15,
           "smoothness": 0.35
@@ -3214,7 +3214,7 @@
             "idx": 5,
             "tower_h": 95.0,
             "rotor_r": 41.0,
-            "paint": "offwhite",
+            "paint": "brightwhite",
             "wear": 2,
             "notes": "Пора подкрашивать: полосы грязи от кромок, потёртые ступени, на площадке сорняки."
           }
@@ -3614,8 +3614,8 @@
       "model": "Models/WTG_06.dae",
       "notes": "Дожди оставили подтёки по башне, клёпки потемнели, но металл цел; у фундамента стоит лужа.",
       "wear": 2,
-      "paint": "offwhite",
-      "paint2": "offwhite",
+      "paint": "brightwhite",
+      "paint2": "brightwhite",
       "number": "6",
       "towerHeight": 95.0,
       "rotorDiameter": 82.0,
@@ -3690,21 +3690,21 @@
       "materials": [
         {
           "name": "tower",
-          "texture": "Textures/paint_offwhite_2.png",
+          "texture": "Textures/paint_brightwhite_2.png",
           "metresPerTile": 3.0,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle",
-          "texture": "Textures/paint_offwhite_2.png",
+          "texture": "Textures/paint_brightwhite_2.png",
           "metresPerTile": 2.5,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle_panel",
-          "texture": "Textures/panel_offwhite_2.png",
+          "texture": "Textures/panel_brightwhite_2.png",
           "metresPerTile": 1.6,
           "metallic": 0.2,
           "smoothness": 0.3
@@ -3718,7 +3718,7 @@
         },
         {
           "name": "blade_root",
-          "texture": "Textures/paint_offwhite_2.png",
+          "texture": "Textures/paint_brightwhite_2.png",
           "metresPerTile": 1.5,
           "metallic": 0.05,
           "smoothness": 0.3
@@ -3844,7 +3844,7 @@
         },
         {
           "name": "paint_acc",
-          "texture": "Textures/paint_offwhite_2.png",
+          "texture": "Textures/paint_brightwhite_2.png",
           "metresPerTile": 1.0,
           "metallic": 0.15,
           "smoothness": 0.35
@@ -3935,7 +3935,7 @@
             "idx": 6,
             "tower_h": 95.0,
             "rotor_r": 41.0,
-            "paint": "offwhite",
+            "paint": "brightwhite",
             "wear": 2,
             "notes": "Дожди оставили подтёки по башне, клёпки потемнели, но металл цел; у фундамента стоит лужа."
           }
@@ -4335,8 +4335,8 @@
       "model": "Models/WTG_07.dae",
       "notes": "Обслуживают редко: грязь по низу башни, трава у бетона, вода в лотке.",
       "wear": 3,
-      "paint": "offwhite",
-      "paint2": "offwhite",
+      "paint": "brightwhite",
+      "paint2": "brightwhite",
       "number": "7",
       "towerHeight": 95.0,
       "rotorDiameter": 82.0,
@@ -4411,21 +4411,21 @@
       "materials": [
         {
           "name": "tower",
-          "texture": "Textures/paint_offwhite_3.png",
+          "texture": "Textures/paint_brightwhite_3.png",
           "metresPerTile": 3.0,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle",
-          "texture": "Textures/paint_offwhite_3.png",
+          "texture": "Textures/paint_brightwhite_3.png",
           "metresPerTile": 2.5,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle_panel",
-          "texture": "Textures/panel_offwhite_3.png",
+          "texture": "Textures/panel_brightwhite_3.png",
           "metresPerTile": 1.6,
           "metallic": 0.2,
           "smoothness": 0.3
@@ -4439,7 +4439,7 @@
         },
         {
           "name": "blade_root",
-          "texture": "Textures/paint_offwhite_3.png",
+          "texture": "Textures/paint_brightwhite_3.png",
           "metresPerTile": 1.5,
           "metallic": 0.05,
           "smoothness": 0.3
@@ -4565,7 +4565,7 @@
         },
         {
           "name": "paint_acc",
-          "texture": "Textures/paint_offwhite_3.png",
+          "texture": "Textures/paint_brightwhite_3.png",
           "metresPerTile": 1.0,
           "metallic": 0.15,
           "smoothness": 0.35
@@ -4656,7 +4656,7 @@
             "idx": 7,
             "tower_h": 95.0,
             "rotor_r": 41.0,
-            "paint": "offwhite",
+            "paint": "brightwhite",
             "wear": 3,
             "notes": "Обслуживают редко: грязь по низу башни, трава у бетона, вода в лотке."
           }
@@ -5056,8 +5056,8 @@
       "model": "Models/WTG_08.dae",
       "notes": "Самый уставший: потемневшая краска, задиры на комлях, грязь и вода у фундамента. Форма и окрас — те же.",
       "wear": 3,
-      "paint": "offwhite",
-      "paint2": "offwhite",
+      "paint": "brightwhite",
+      "paint2": "brightwhite",
       "number": "8",
       "towerHeight": 95.0,
       "rotorDiameter": 82.0,
@@ -5132,21 +5132,21 @@
       "materials": [
         {
           "name": "tower",
-          "texture": "Textures/paint_offwhite_3.png",
+          "texture": "Textures/paint_brightwhite_3.png",
           "metresPerTile": 3.0,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle",
-          "texture": "Textures/paint_offwhite_3.png",
+          "texture": "Textures/paint_brightwhite_3.png",
           "metresPerTile": 2.5,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle_panel",
-          "texture": "Textures/panel_offwhite_3.png",
+          "texture": "Textures/panel_brightwhite_3.png",
           "metresPerTile": 1.6,
           "metallic": 0.2,
           "smoothness": 0.3
@@ -5160,7 +5160,7 @@
         },
         {
           "name": "blade_root",
-          "texture": "Textures/paint_offwhite_3.png",
+          "texture": "Textures/paint_brightwhite_3.png",
           "metresPerTile": 1.5,
           "metallic": 0.05,
           "smoothness": 0.3
@@ -5286,7 +5286,7 @@
         },
         {
           "name": "paint_acc",
-          "texture": "Textures/paint_offwhite_3.png",
+          "texture": "Textures/paint_brightwhite_3.png",
           "metresPerTile": 1.0,
           "metallic": 0.15,
           "smoothness": 0.35
@@ -5377,7 +5377,7 @@
             "idx": 8,
             "tower_h": 95.0,
             "rotor_r": 41.0,
-            "paint": "offwhite",
+            "paint": "brightwhite",
             "wear": 3,
             "notes": "Самый уставший: потемневшая краска, задиры на комлях, грязь и вода у фундамента. Форма и окрас — те же."
           }
@@ -5777,8 +5777,8 @@
       "model": "Models/WTG_09.dae",
       "notes": "Девятая машина парка: свежая краска, но площадка ещё не убрана после монтажа.",
       "wear": 0,
-      "paint": "offwhite",
-      "paint2": "offwhite",
+      "paint": "brightwhite",
+      "paint2": "brightwhite",
       "number": "9",
       "towerHeight": 95.0,
       "rotorDiameter": 82.0,
@@ -5853,21 +5853,21 @@
       "materials": [
         {
           "name": "tower",
-          "texture": "Textures/paint_offwhite_0.png",
+          "texture": "Textures/paint_brightwhite_0.png",
           "metresPerTile": 3.0,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle",
-          "texture": "Textures/paint_offwhite_0.png",
+          "texture": "Textures/paint_brightwhite_0.png",
           "metresPerTile": 2.5,
           "metallic": 0.15,
           "smoothness": 0.35
         },
         {
           "name": "nacelle_panel",
-          "texture": "Textures/panel_offwhite_0.png",
+          "texture": "Textures/panel_brightwhite_0.png",
           "metresPerTile": 1.6,
           "metallic": 0.2,
           "smoothness": 0.3
@@ -5881,7 +5881,7 @@
         },
         {
           "name": "blade_root",
-          "texture": "Textures/paint_offwhite_0.png",
+          "texture": "Textures/paint_brightwhite_0.png",
           "metresPerTile": 1.5,
           "metallic": 0.05,
           "smoothness": 0.3
@@ -6007,7 +6007,7 @@
         },
         {
           "name": "paint_acc",
-          "texture": "Textures/paint_offwhite_0.png",
+          "texture": "Textures/paint_brightwhite_0.png",
           "metresPerTile": 1.0,
           "metallic": 0.15,
           "smoothness": 0.35
@@ -6098,7 +6098,7 @@
             "idx": 9,
             "tower_h": 95.0,
             "rotor_r": 41.0,
-            "paint": "offwhite",
+            "paint": "brightwhite",
             "wear": 0,
             "notes": "Девятая машина парка: свежая краска, но площадка ещё не убрана после монтажа."
           }

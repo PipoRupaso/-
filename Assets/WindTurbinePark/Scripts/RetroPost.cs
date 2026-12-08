@@ -33,15 +33,17 @@ namespace WindTurbinePark
 
         [Header("Сила эффекта")]
         [Range(0f, 1f)] public float vignette = 0.62f;
-        [Tooltip("Мягкое размытие кадра, чуть сильнее по краям")]
-        [Range(0f, 1f)] public float edgeBlur = 0.35f;
+        [Tooltip("«Мыло» по краям кадра. По умолчанию выключено: на дальних планах " +
+                 "оно давало второй, смазанный контур объектов")]
+        [Range(0f, 1f)] public float edgeBlur = 0f;
         [Tooltip("Почти незаметное зерно; 0 — полностью выключить")]
         [Range(0f, 1f)] public float grain = 0.035f;
         [Range(0f, 0.02f)] public float aberration = 0f;
         [Range(0f, 1f)] public float scanlines = 0f;
         [Range(0f, 1f)] public float desaturate = 0f;
-        [Tooltip("Мягкое направленное размытие от движения и поворота камеры")]
-        [Range(0f, 1f)] public float motionBlur = 0.45f;
+        [Tooltip("Мягкое направленное размытие от движения и поворота камеры. " +
+                 "По умолчанию выключено: оно давало «второй контур» светлых объектов")]
+        [Range(0f, 1f)] public float motionBlur = 0f;
 
         // --- «настоящий» PS1: картинка собирается из крупных квадратов ---
         [Tooltip("Размер пикселя в текселях кадра: вместе с Render Scale даёт сторону квадрата " +
@@ -55,10 +57,11 @@ namespace WindTurbinePark
         [Range(0.1f, 1f)] public float renderScale = 0.6f;
 
         [Header("Блум (пересвет)")]
-        [Tooltip("Сила свечения ярких участков. Больше 3 — «выжженная» картинка")]
-        [Range(0f, 6f)] public float bloom = 2.4f;
-        [Tooltip("С какого уровня яркости начинается свечение (0 — всё подряд)")]
-        [Range(0f, 1.5f)] public float bloomThreshold = 0.62f;
+        [Tooltip("Сила свечения ярких участков. 1 — лёгкий ореол у лампы и солнца")]
+        [Range(0f, 6f)] public float bloom = 1f;
+        [Tooltip("С какого уровня яркости начинается свечение: 0.88 — только настоящий пересвет. " +
+                 "Меньше 0.7 — свечение расползается по всему горизонту")]
+        [Range(0f, 1.5f)] public float bloomThreshold = 0.88f;
 
         [Header("Поведение")]
         [Tooltip("Разрешить выключение фильтра клавишей F4. По умолчанию НЕТ: " +
@@ -126,11 +129,18 @@ namespace WindTurbinePark
             if (colorSteps < 2.5f || Mathf.Abs(colorSteps - 20f) < 0.01f) colorSteps = 28f;
             if (renderScale <= 0.05f || renderScale > 1f ||
                 Mathf.Abs(renderScale - 0.5f) < 0.001f) renderScale = 0.6f;
-            if (Mathf.Abs(edgeBlur - 1f) < 0.0001f) edgeBlur = 0.35f;
+            if (Mathf.Abs(edgeBlur - 1f) < 0.0001f) edgeBlur = 0f;   // старое «мыло» по краям
+            if (Mathf.Abs(edgeBlur - 0.35f) < 0.0001f) edgeBlur = 0f;
             if (Mathf.Abs(grain - 0.55f) < 0.0001f || Mathf.Abs(grain - 0.01f) < 0.0001f) grain = 0.035f;
             if (Mathf.Abs(aberration - 0.0028f) < 0.00001f) aberration = 0f;
             if (Mathf.Abs(scanlines - 0.12f) < 0.0001f) scanlines = 0f;
             if (Mathf.Abs(desaturate - 0.14f) < 0.0001f) desaturate = 0f;
+            // Свечение и «дубль» (см. v14c): старые 2.4/0.62 давали широкое
+            // белое пятно на горизонте и сдвинутые контуры. Переводим ровно
+            // эти значения; свои настройки не трогаем.
+            if (Mathf.Abs(bloom - 2.4f) < 0.01f) bloom = 1f;
+            if (Mathf.Abs(bloomThreshold - 0.62f) < 0.001f) bloomThreshold = 0.88f;
+            if (Mathf.Abs(motionBlur - 0.45f) < 0.001f) motionBlur = 0f;
         }
 
         void Awake()

@@ -33,6 +33,12 @@ PAINT = {
     "teal": ("#7ba6a2", "#5f8582", "#456463"),
     "lime": ("#b6bd62", "#939a4b", "#6d7237"),
 }
+# ЯРКО-БЕЛАЯ краска: по просьбе пользователя весь парк, кроме одной вышки,
+# перекрашен в белый. Значения выше «offwhite» намеренно: на закатном свете
+# белый читается белым, а не серым.
+PAINT["brightwhite"] = ("#fbfbf8", "#eeeee8", "#cfcfc6")
+PAINT["ivory"] = ("#f6efdd", "#e6dcc4", "#c3b79c")     # тёплая слоновая кость — для №4
+
 # тонкая акцентная полоса (одинаковая на всех машинах парка)
 ACCENT = "#a8503f"
 
@@ -434,7 +440,9 @@ def build_catalog(wear: int, paint_base: str, paint_second: str, number: str):
         "nacelle_panel": _spec(f"panel_{ps}",
                                lambda: paint_tex(paint_second, w, kind="panel"), 1.6, 0.2, 0.3),
         "blade": _spec(f"blade_{w}", lambda: blade_tex(w), 4.0, 0.0, 0.25),
-        "blade_root": _spec(f"paint_offwhite_{w}", lambda: paint_tex("offwhite", w), 1.5, 0.05, 0.3),
+        # комель лопасти — в цвет башни этой машины (раньше всегда offwhite,
+        # из-за чего у перекрашенных вышек комель выглядел «чужим»)
+        "blade_root": _spec(f"paint_{pf}", lambda: paint_tex(paint_base, w), 1.5, 0.05, 0.3),
         "concrete": _spec(f"concrete_{w}", lambda: concrete_tex(w), 3.0, 0.0, 0.2),
         "grass": _spec(f"grass_{w}", lambda: grass_tex(w), 2.5, 0.0, 0.15),
         "apron": _spec(f"apron_{w}", lambda: apron_tex(w), 2.0, 0.0, 0.2),

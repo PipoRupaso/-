@@ -300,13 +300,22 @@ namespace UazSim
             var post = go.AddComponent<RetroPost>();
             post.edgeBlur = 1f; post.grain = 0.55f; post.aberration = 0.0028f;
             post.scanlines = 0.12f; post.desaturate = 0.14f;
+            // v14c: «мыло» по краям, зерно и «дубль» от движения убраны совсем,
+            // поэтому 0.35 и 0.45 тоже считаются старыми значениями.
+            post.edgeBlur = 0.35f;
+            post.bloom = 2.4f; post.bloomThreshold = 0.62f; post.motionBlur = 0.45f;
             var migrate = typeof(RetroPost).GetMethod("MigrateLegacyDefaults", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             migrate.Invoke(post, null);
-            Check(Mathf.Abs(post.edgeBlur - 0.35f) < 0.001f && Mathf.Abs(post.grain - 0.035f) < 0.001f && post.aberration == 0f && post.scanlines == 0f && post.desaturate == 0f,
+            Check(Mathf.Abs(post.edgeBlur) < 0.001f && Mathf.Abs(post.grain - 0.035f) < 0.001f && post.aberration == 0f
+                  && post.scanlines == 0f && post.desaturate == 0f
+                  && Mathf.Abs(post.bloom - 1f) < 0.001f && Mathf.Abs(post.bloomThreshold - 0.88f) < 0.001f
+                  && Mathf.Abs(post.motionBlur) < 0.001f,
                   "старые настройки фильтра обновлены до мягких нейтральных");
             post.edgeBlur = 0.6f; post.grain = 0.03f; post.scanlines = 0.04f;
+            post.bloom = 3f; post.bloomThreshold = 0.5f; post.motionBlur = 0.2f;
             migrate.Invoke(post, null);
-            Check(post.edgeBlur == 0.6f && post.grain == 0.03f && post.scanlines == 0.04f,
+            Check(post.edgeBlur == 0.6f && post.grain == 0.03f && post.scanlines == 0.04f
+                  && post.bloom == 3f && post.bloomThreshold == 0.5f && post.motionBlur == 0.2f,
                   "индивидуальные настройки фильтра сохранены");
         }
 

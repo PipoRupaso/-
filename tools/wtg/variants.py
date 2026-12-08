@@ -35,15 +35,22 @@ SHAPE = dict(
     foundation="octagon", rotor_phase=95.0,
 )
 
-# общий окрас: светло-серый корпус, тот же цвет гондолы
-PAINT = "offwhite"
-PAINT2 = "offwhite"
+# Общий окрас парка: ЯРКО-БЕЛЫЙ корпус (и башня, и гондола).
+# Исключение — четвёртая вышка: у неё тёплая слоновая кость, чтобы она
+# читалась отдельно (см. EXCEPTION_PAINT).
+PAINT = "brightwhite"
+PAINT2 = "brightwhite"
+
+# Цвет «не как у всех» — четвёртая машина.
+EXCEPTION_IDX = 4
+EXCEPTION_PAINT = "ivory"
 
 
 def _v(idx: int, state: str, notes: str, **over) -> Variant:
     p = dict(SHAPE)
     p.update(over)
-    return Variant(idx=idx, name=f"NW-3 · {state}", paint=PAINT, paint2=PAINT2,
+    paint = EXCEPTION_PAINT if idx == EXCEPTION_IDX else PAINT
+    return Variant(idx=idx, name=f"NW-3 · {state}", paint=paint, paint2=paint,
                    number=str(idx), notes=notes, **p)
 
 
