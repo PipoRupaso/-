@@ -229,16 +229,55 @@ namespace WindTurbinePark
                 transform.position = p;
             }
 
-            _mat.SetVector(CloudOffsetId, new Vector4(-dir.x * _t, -dir.y * _t, 0f, 0f));
-            _mat.SetFloat(CoverageId, coverage);
-            _mat.SetFloat("_Night", night);
-            _mat.SetVector("_SunDir", new Vector4(sunDirection.x, sunDirection.y, sunDirection.z, 0f));
-            _mat.SetFloat(ScaleId, cloudScale);
-            _mat.SetColor(ZenithId, zenith);
-            _mat.SetColor(HorizonId, horizon);
-            _mat.SetColor(CloudLitId, cloudLit);
-            _mat.SetColor(CloudShadeId, cloudShade);
+            // ОПТИМИЗАЦИЯ: значения уходят в материал только когда реально
+            // изменились. Раньше каждый кадр пересылались все параметры неба
+            // (включая цвета), хотя они меняются раз в несколько кадров — это
+            // лишние аллокации и обновления материала.
+            SetVector(CloudOffsetId, new Vector4(-dir.x * _t, -dir.y * _t, 0f, 0f));
+            SetFloat(CoverageId, coverage);
+            SetFloat(NightId, night);
+            SetVector(SunDirId, new Vector4(sunDirection.x, sunDirection.y, sunDirection.z, 0f));
+            SetFloat(ScaleId, cloudScale);
+            SetColor(ZenithId, zenith);
+            SetColor(HorizonId, horizon);
+            SetColor(CloudLitId, cloudLit);
+            SetColor(CloudShadeId, cloudShade);
         }
+
+        // --- кэш последних значений материала -------------------------------
+        float _lastCoverage = float.NaN, _lastNight = float.NaN, _lastScale = float.NaN;
+        Vector4 _lastOffset, _lastSunDir;
+        Color _lastZenith, _lastHorizon, _lastCloudLit, _lastCloudShade;
+        static readonly int NightId = Shader.PropertyToID("_Night");
+        static readonly int SunDirId = Shader.PropertyToID("_SunDir");
+
+        void SetFloat(int id, float value)
+        {
+            if (id == CoverageId) { if (Mathf.Abs(_lastCoverage - value) < 1e-4f) return; _lastCoverage = value; }
+            else if (id == NightId) { if (Mathf.Abs(_lastNight - value) < 1e-4f) return; _lastNight = value; }
+            else if (id == ScaleId) { if (Mathf.Abs(_lastScale - value) < 1e-5f) return; _lastScale = value; }
+            _mat.SetFloat(id, value);
+        }
+
+        void SetVector(int id, Vector4 value)
+        {
+            if (id == CloudOffsetId) { if ((_lastOffset - value).sqrMagnitude < 1e-8f) return; _lastOffset = value; }
+            else if (id == SunDirId) { if ((_lastSunDir - value).sqrMagnitude < 1e-8f) return; _lastSunDir = value; }
+            _mat.SetVector(id, value);
+        }
+
+        void SetColor(int id, Color value)
+        {
+            if (id == ZenithId) { if (Same(_lastZenith, value)) return; _lastZenith = value; }
+            else if (id == HorizonId) { if (Same(_lastHorizon, value)) return; _lastHorizon = value; }
+            else if (id == CloudLitId) { if (Same(_lastCloudLit, value)) return; _lastCloudLit = value; }
+            else if (id == CloudShadeId) { if (Same(_lastCloudShade, value)) return; _lastCloudShade = value; }
+            _mat.SetColor(id, value);
+        }
+
+        static bool Same(Color a, Color b) =>
+            Mathf.Abs(a.r - b.r) < 1e-4f && Mathf.Abs(a.g - b.g) < 1e-4f &&
+            Mathf.Abs(a.b - b.b) < 1e-4f && Mathf.Abs(a.a - b.a) < 1e-4f;
 
         /// <summary>Создать небо в сцене, если его ещё нет.</summary>
         public static ParkSky Ensure()

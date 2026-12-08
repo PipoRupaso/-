@@ -172,6 +172,9 @@ namespace WindTurbinePark.EditorTools
                 if (mat.HasProperty("_Ambient")) mat.SetFloat("_Ambient", 0.20f);
                 if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", kv.Value.metallic);
                 if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", kv.Value.smoothness);
+                // Солнечный блик металла: вдвое слабее (было 1.0 — «выжигало»
+                // оцинковку). Значение берётся из одного места в ParkFind.
+                if (mat.HasProperty("_MetalBloom")) mat.SetFloat("_MetalBloom", ParkFind.MetalGlintStrength);
                 EditorUtility.SetDirty(mat);
                 made++;
             }
@@ -701,9 +704,9 @@ namespace WindTurbinePark.EditorTools
                 rp.startEnabled = true;
                 rp.allowToggle = false;
                 rp.enabled = true;          // после пункта 4д фильтр был выключен
-                // Сильная пикселизация: старые сцены хранят pixelSize = 4 и
-                // renderScale = 1, поэтому проставляем значения усилителем, а
-                // не надеемся на значения по умолчанию.
+                // Пикселизация: в старых сценах хранятся свои pixelSize и
+                // renderScale, поэтому проставляем значения усилителем, а не
+                // надеемся на значения по умолчанию из кода.
                 var boost = cam.GetComponent<RetroPixelBoost>();
                 if (boost == null) boost = cam.gameObject.AddComponent<RetroPixelBoost>();
                 boost.Apply();
@@ -1261,7 +1264,8 @@ namespace WindTurbinePark.EditorTools
             RenderSettings.fogEndDistance = 2600f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.52f, 0.58f, 0.66f);
-            RenderSettings.ambientEquatorColor = new Color(0.44f, 0.45f, 0.42f);
+            // нейтральный «экватор»: без зелёного сдвига (было 0.44, 0.45, 0.42)
+            RenderSettings.ambientEquatorColor = new Color(0.46f, 0.46f, 0.45f);
             RenderSettings.ambientGroundColor = new Color(0.20f, 0.19f, 0.15f);
 
             Directory.CreateDirectory(Root + "/Scenes");

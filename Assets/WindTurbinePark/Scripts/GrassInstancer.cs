@@ -103,6 +103,7 @@ namespace WindTurbinePark
         Material _material;
         Mesh _bladeMesh;
         readonly uint[] _args = new uint[5];
+        int _argsInstanceCount = -1;
         int _builtCap = -1;
 
         // --- данные поля --------------------------------------------------
@@ -148,6 +149,24 @@ namespace WindTurbinePark
             if (s_active == null) return;
             if (s_active._tracks == null) s_active._tracks = new GrassTracks();
             s_active._tracks.Mark(from, to, direction, Time.time);
+        }
+
+        // --- кэш uniform-значений материала ---------------------------------
+        static readonly int Lamp0Id = Shader.PropertyToID("_GrassLamp0");
+        static readonly int Lamp1Id = Shader.PropertyToID("_GrassLamp1");
+        static readonly int LampDirId = Shader.PropertyToID("_GrassLampDir");
+        static readonly int LodDistancesId = Shader.PropertyToID("_GrassLodDistances");
+        static readonly int LodDensitiesId = Shader.PropertyToID("_GrassLodDensities");
+        static readonly int GrassViewId = Shader.PropertyToID("_GrassView");
+        readonly System.Collections.Generic.Dictionary<int, Vector4> _lastVec =
+            new System.Collections.Generic.Dictionary<int, Vector4>(8);
+
+        void SetV(int id, Vector4 v)
+        {
+            Vector4 prev;
+            if (_lastVec.TryGetValue(id, out prev) && (prev - v).sqrMagnitude < 1e-8f) return;
+            _lastVec[id] = v;
+            _material.SetVector(id, v);
         }
 
         void UploadTracks()
@@ -497,22 +516,31 @@ namespace WindTurbinePark
             _lastVisible = n;
             if (n > 0) _instanceBuffer.SetData(_upload, 0, 0, n * 2);
 
-            _args[1] = (uint)n;
-            _argsBuffer.SetData(_args);
+            // ОПТИМИЗАЦИЯ: буфер аргументов пересылаем только при смене
+            // количества кустиков — при спокойной камере число не меняется
+            // кадр к кадру, а SetData каждый кадр стоит времени в горячем пути.
+            if (n != _argsInstanceCount)
+            {
+                _argsInstanceCount = n;
+                _args[1] = (uint)n;
+                _argsBuffer.SetData(_args);
+            }
 
             Vector3 pp = player != null ? player.position : focus;
-            _material.SetVector(PlayerPosId, new Vector4(pp.x, pp.y, pp.z, playerRadius));
-            _material.SetVector(CarAId, s_carA);
-            _material.SetVector(CarBId, s_carB);
-            _material.SetVector("_GrassLamp0", s_lamp0);
-            _material.SetVector("_GrassLamp1", s_lamp1);
-            _material.SetVector("_GrassLampDir", s_lampDir);
+            // ОПТИМИЗАЦИЯ: параметры материала обновляем только при изменении.
+            // Такие вещи, как плотности, дистанции и цвет фар, меняются редко,
+            // а SetVector каждый кадр — это лишняя работа в горячем пути.
+            SetV(PlayerPosId, new Vector4(pp.x, pp.y, pp.z, playerRadius));
+            SetV(CarAId, s_carA);
+            SetV(CarBId, s_carB);
+            SetV(Lamp0Id, s_lamp0);
+            SetV(Lamp1Id, s_lamp1);
+            SetV(LampDirId, s_lampDir);
             UploadTracks();
             // мягкий край поля: последние 12 м кустики уходят в землю
-            _material.SetVector("_GrassLodDistances", new Vector4(closeDistance, nearDistance, midDistance, 0f));
-            _material.SetVector("_GrassLodDensities", new Vector4(closeDensity, density, midDensity, farDensity));
-            _material.SetVector("_GrassView",
-                new Vector4(nearDistance, viewDistance, viewDistance, 12f));
+            SetV(LodDistancesId, new Vector4(closeDistance, nearDistance, midDistance, 0f));
+            SetV(LodDensitiesId, new Vector4(closeDensity, density, midDensity, farDensity));
+            SetV(GrassViewId, new Vector4(nearDistance, viewDistance, viewDistance, 12f));
 
             var bounds = new Bounds(focus, Vector3.one * viewDistance * 2f);
 
@@ -550,6 +578,7 @@ namespace WindTurbinePark
             _args[3] = 0;
             _args[4] = 0;
             _argsBuffer.SetData(_args);
+            _argsInstanceCount = 0;   // после пересоздания буфера значение всё равно уйдёт
 
             _material.SetBuffer(MatrixId, _instanceBuffer);
         }

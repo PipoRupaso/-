@@ -45,14 +45,14 @@ namespace WindTurbinePark
 
         // --- «настоящий» PS1: картинка собирается из крупных квадратов ---
         [Tooltip("Размер пикселя в текселях кадра: вместе с Render Scale даёт сторону квадрата " +
-                 "(5 при 0.5 — это квадрат ≈10 экранных пикселей)")]
-        [Range(1f, 32f)] public float pixelSize = 5f;
-        [Tooltip("Сдвиг красного и синего каналов по целым пикселям: цветная кайма у предметов")]
-        [Range(0f, 1f)] public float pixelChroma = 0.7f;
-        [Tooltip("Сколько уровней у каждого цветового канала: 20 — грубая палитра PS1 с дизерингом")]
-        [Range(2f, 64f)] public float colorSteps = 20f;
-        [Tooltip("Доля разрешения экрана, в котором рисуется кадр: 0.5 — честные крупные пиксели")]
-        [Range(0.1f, 1f)] public float renderScale = 0.5f;
+                 "(3 при 0.6 — квадрат ≈5 экранных пикселей, мягче, чем в v14)")]
+        [Range(1f, 32f)] public float pixelSize = 3f;
+        [Tooltip("Сдвиг красного и синего каналов по целым пикселям: лёгкая цветная кайма")]
+        [Range(0f, 1f)] public float pixelChroma = 0.4f;
+        [Tooltip("Сколько уровней у каждого цветового канала: 28 — палитра PS1 с дизерингом, без грубых ступеней")]
+        [Range(2f, 64f)] public float colorSteps = 28f;
+        [Tooltip("Доля разрешения экрана, в котором рисуется кадр: 0.6 — и пиксели видны, и картинка читается")]
+        [Range(0.1f, 1f)] public float renderScale = 0.6f;
 
         [Header("Блум (пересвет)")]
         [Tooltip("Сила свечения ярких участков. Больше 3 — «выжженная» картинка")]
@@ -118,10 +118,14 @@ namespace WindTurbinePark
             // Старые значения 1/2/4 (и нули у компонентов, сохранённых до
             // появления полей) давали «просто мутную» картинку без пикселей —
             // мигрируем их в новые значения по умолчанию.
-            if (pixelSize <= 0f || pixelSize < 4.5f) pixelSize = 5f;
-            if (pixelChroma <= 0f) pixelChroma = 0.7f;
-            if (colorSteps < 2.5f) colorSteps = 20f;
-            if (renderScale <= 0.05f || renderScale > 1f) renderScale = 0.5f;
+            // v14 ставила 5/0.5/20/0.7 — эффект был слишком грубым, поэтому
+            // ровно эти значения мигрируют в новые. Индивидуальные настройки
+            // пользователя (например 8 или 12) остаются как есть.
+            if (pixelSize <= 0f || pixelSize < 2.5f || Mathf.Abs(pixelSize - 5f) < 0.01f) pixelSize = 3f;
+            if (pixelChroma <= 0f || Mathf.Abs(pixelChroma - 0.7f) < 0.01f) pixelChroma = 0.4f;
+            if (colorSteps < 2.5f || Mathf.Abs(colorSteps - 20f) < 0.01f) colorSteps = 28f;
+            if (renderScale <= 0.05f || renderScale > 1f ||
+                Mathf.Abs(renderScale - 0.5f) < 0.001f) renderScale = 0.6f;
             if (Mathf.Abs(edgeBlur - 1f) < 0.0001f) edgeBlur = 0.35f;
             if (Mathf.Abs(grain - 0.55f) < 0.0001f || Mathf.Abs(grain - 0.01f) < 0.0001f) grain = 0.035f;
             if (Mathf.Abs(aberration - 0.0028f) < 0.00001f) aberration = 0f;
@@ -281,32 +285,73 @@ namespace WindTurbinePark
             _previousPosition = pos; _previousForward = fwd;
         }
 
+        // ОПТИМИЗАЦИЯ: настройки фильтра почти никогда не меняются от кадра к
+        // кадру, а SetFloat/SetVector каждый кадр — лишняя работа в горячем
+        // пути. Кэшируем последние отправленные значения.
+        int _pfKey = int.MinValue;
+        float _pfVignette, _pfBlur, _pfGrain, _pfAberration, _pfScanline, _pfDesat, _pfBloom, _pfBloomThreshold;
+        Vector4 _pfMotion, _pfTexel, _pfFrame;
+
         void PushParams()
         {
             if (_mat == null) return;
-            _mat.SetFloat("_PixelSize", Mathf.Max(1f, pixelSize));
-            _mat.SetFloat("_PixelChroma", Mathf.Clamp01(pixelChroma));
-            _mat.SetFloat("_ColorSteps", Mathf.Clamp(colorSteps, 2f, 64f));
-            _mat.SetFloat("_Vignette", vignette);
-            _mat.SetFloat("_Blur", edgeBlur);
-            _mat.SetFloat("_Grain", grain);
-            _mat.SetFloat("_Aberration", aberration);
-            _mat.SetFloat("_Scanline", scanlines);
-            _mat.SetFloat("_Desat", desaturate);
-            _mat.SetVector("_MotionBlur", new Vector4(_motionDirection.x * motionBlur, _motionDirection.y * motionBlur, _motionForward * motionBlur, 0f));
-            _mat.SetFloat("_Bloom", bloom);
-            _mat.SetFloat("_BloomThreshold", bloomThreshold);
+
+            // значения, зависящие от инспектора: сравниваем по «упакованному» ключу
+            int key = Mathf.RoundToInt(pixelSize * 10f) * 73856093
+                    ^ Mathf.RoundToInt(pixelChroma * 100f) * 19349663
+                    ^ Mathf.RoundToInt(colorSteps) * 83492791;
+
+            if (key != _pfKey ||
+                !Mathf.Approximately(_pfVignette, vignette) || !Mathf.Approximately(_pfBlur, edgeBlur) ||
+                !Mathf.Approximately(_pfGrain, grain) || !Mathf.Approximately(_pfAberration, aberration) ||
+                !Mathf.Approximately(_pfScanline, scanlines) || !Mathf.Approximately(_pfDesat, desaturate) ||
+                !Mathf.Approximately(_pfBloom, bloom) || !Mathf.Approximately(_pfBloomThreshold, bloomThreshold))
+            {
+                _pfKey = key;
+                _pfVignette = vignette; _pfBlur = edgeBlur; _pfGrain = grain; _pfAberration = aberration;
+                _pfScanline = scanlines; _pfDesat = desaturate; _pfBloom = bloom; _pfBloomThreshold = bloomThreshold;
+
+                _mat.SetFloat("_PixelSize", Mathf.Max(1f, pixelSize));
+                _mat.SetFloat("_PixelChroma", Mathf.Clamp01(pixelChroma));
+                _mat.SetFloat("_ColorSteps", Mathf.Clamp(colorSteps, 2f, 64f));
+                _mat.SetFloat("_Vignette", vignette);
+                _mat.SetFloat("_Blur", edgeBlur);
+                _mat.SetFloat("_Grain", grain);
+                _mat.SetFloat("_Aberration", aberration);
+                _mat.SetFloat("_Scanline", scanlines);
+                _mat.SetFloat("_Desat", desaturate);
+                _mat.SetFloat("_Bloom", bloom);
+                _mat.SetFloat("_BloomThreshold", bloomThreshold);
+            }
+
+            var motion = new Vector4(_motionDirection.x * motionBlur, _motionDirection.y * motionBlur,
+                                     _motionForward * motionBlur, 0f);
+            if ((_pfMotion - motion).sqrMagnitude > 1e-10f)
+            {
+                _pfMotion = motion;
+                _mat.SetVector("_MotionBlur", motion);
+            }
+
             // DrawTexture не выставляет _MainTex_TexelSize сам — задаём вручную.
             // Ноль здесь означает «блум и размытие не работают», поэтому берём
             // размер экрана как запасной вариант.
             int rw = _rt != null ? _rt.width : Screen.width;
             int rh = _rt != null ? _rt.height : Screen.height;
-            _mat.SetVector("_MainTex_TexelSize",
-                new Vector4(1f / Mathf.Max(1, rw), 1f / Mathf.Max(1, rh), rw, rh));
+            var texel = new Vector4(1f / Mathf.Max(1, rw), 1f / Mathf.Max(1, rh), rw, rh);
+            if ((_pfTexel - texel).sqrMagnitude > 1e-12f)
+            {
+                _pfTexel = texel;
+                _mat.SetVector("_MainTex_TexelSize", texel);
+            }
             // Размер кадра передаём отдельно: DrawTexture (URP-путь) не
             // заполняет _MainTex_TexelSize сам, и шейдер считал сетку
             // «1 пиксель на кадр» — пикселизация из-за этого не появлялась.
-            _mat.SetVector("_FrameSize", new Vector4(rw, rh, 1f / Mathf.Max(1, rw), 1f / Mathf.Max(1, rh)));
+            var frame = new Vector4(rw, rh, 1f / Mathf.Max(1, rw), 1f / Mathf.Max(1, rh));
+            if ((_pfFrame - frame).sqrMagnitude > 1e-6f)
+            {
+                _pfFrame = frame;
+                _mat.SetVector("_FrameSize", frame);
+            }
         }
 
         /// <summary>

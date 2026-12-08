@@ -24,9 +24,9 @@ Shader "WindTurbinePark/RetroPost"
         _BloomThreshold ("Порог блума", Range(0,1.5)) = 0.62
         _Tiling ("Растянуть текстуру по экрану (1 — да)", Float) = 1
         // --- «настоящий» PS1: кадр собирается из крупных квадратов ---
-        _PixelSize ("Размер пикселя, экранных пикселей", Range(1, 32)) = 10
-        _PixelChroma ("Сдвиг каналов по пикселям", Range(0, 1)) = 0.7
-        _ColorSteps ("Уровней цвета (2 — грубо, 64 — мягко)", Range(2, 64)) = 24
+        _PixelSize ("Размер пикселя, экранных пикселей", Range(1, 32)) = 4
+        _PixelChroma ("Сдвиг каналов по пикселям", Range(0, 1)) = 0.4
+        _ColorSteps ("Уровней цвета (2 — грубо, 64 — мягко)", Range(2, 64)) = 28
     }
 
     SubShader
@@ -123,16 +123,16 @@ Shader "WindTurbinePark/RetroPost"
                 // не трогаем.
                 if (col.a < 0.001)
                     return fixed4(0, 0, 0, 0);
+                // ОПТИМИЗАЦИЯ: было 8 выборок на каждый пиксель кадра, стало 4
+                // по диагоналям + центр. На крупной сетке разница не видна
+                // (соседние пиксели и так усредняются), а выборок вдвое меньше.
                 if (blurAmt > 0.001)
                 {
-                    fixed4 b = tex2D(_MainTex, uv + float2( d.x,  0.0)) * 0.125
-                             + tex2D(_MainTex, uv + float2(-d.x,  0.0)) * 0.125
-                             + tex2D(_MainTex, uv + float2( 0.0,  d.y)) * 0.125
-                             + tex2D(_MainTex, uv + float2( 0.0, -d.y)) * 0.125
-                             + tex2D(_MainTex, uv + float2( d.x,  d.y) * 0.7071) * 0.125
-                             + tex2D(_MainTex, uv + float2(-d.x,  d.y) * 0.7071) * 0.125
-                             + tex2D(_MainTex, uv + float2( d.x, -d.y) * 0.7071) * 0.125
-                             + tex2D(_MainTex, uv + float2(-d.x, -d.y) * 0.7071) * 0.125;
+                    fixed4 b = tex2D(_MainTex, uv + float2( d.x,  d.y) * 0.7071) * 0.20
+                             + tex2D(_MainTex, uv + float2(-d.x,  d.y) * 0.7071) * 0.20
+                             + tex2D(_MainTex, uv + float2( d.x, -d.y) * 0.7071) * 0.20
+                             + tex2D(_MainTex, uv + float2(-d.x, -d.y) * 0.7071) * 0.20
+                             + col * 0.20;
                     col = lerp(col, b, blurAmt);
                 }
 
@@ -162,9 +162,11 @@ Shader "WindTurbinePark/RetroPost"
                         // три радиуса: плотное ядро + средний ореол + широкий
                         // «дым». Одного радиуса мало — небо почти не светится,
                         // и блум выглядит как локальная кайма.
-                        float3 s1 = tex2D(_MainTex, uv + dir * px *  1.5).rgb;
-                        float3 s2 = tex2D(_MainTex, uv + dir * px *  6.0).rgb;
-                        float3 s3 = tex2D(_MainTex, uv + dir * px * 17.0).rgb;
+                        // ОПТИМИЗАЦИЯ: два радиуса вместо трёх (8 выборок на
+                        // пиксель вместо 12) — третий, самый широкий, почти не
+                        // влиял на вид, зато стоил дороже всех.
+                        float3 s1 = tex2D(_MainTex, uv + dir * px *  2.0).rgb;
+                        float3 s2 = tex2D(_MainTex, uv + dir * px * 11.0).rgb;
                         // непересвеченное вклада не даёт: светятся только
                         // солнце, блики и светлые вершины травы
                         // МЯГКИЙ порог: saturate(x - thr) отсекал всё, что ниже
@@ -173,14 +175,14 @@ Shader "WindTurbinePark/RetroPost"
                         // кривую: вклад появляется уже с половины порога.
                         float l1 = dot(s1, float3(0.2126, 0.7152, 0.0722));
                         float l2 = dot(s2, float3(0.2126, 0.7152, 0.0722));
-                        float l3 = dot(s3, float3(0.2126, 0.7152, 0.0722));
-                        // Ореол нейтрально-белый, исходные цвета сцены остаются цветными.
+                        // Ореол НЕЙТРАЛЬНО-БЕЛЫЙ: берём только яркость, цвет
+                        // сцены не подмешивается — иначе свечение над травой
+                        // выглядело зеленоватым.
                         bloom += (smoothstep(_BloomThreshold * 0.55, 1.05, l1) * l1 * 1.00).xxx;
-                        bloom += (smoothstep(_BloomThreshold * 0.55, 1.05, l2) * l2 * 0.85).xxx;
-                        bloom += (smoothstep(_BloomThreshold * 0.55, 1.05, l3) * l3 * 0.65).xxx;
+                        bloom += (smoothstep(_BloomThreshold * 0.55, 1.05, l2) * l2 * 0.75).xxx;
                     }
                     // те же веса, четыре направления
-                    bloom *= (1.0 / (4.0 * 2.5)) * _Bloom * 1.35;
+                    bloom *= (1.0 / (4.0 * 1.75)) * _Bloom * 1.35;
                     col.rgb += bloom;
                     // Тональная кривая с сохранением пересвета.
                     // Раньше здесь стояло 1 - exp(-x), и блум был незаметен:

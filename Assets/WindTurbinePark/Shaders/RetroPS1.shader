@@ -145,9 +145,17 @@ Shader "WindTurbinePark/RetroPS1"
 
                 float3 viewDir = normalize(_WorldSpaceCameraPos.xyz - i.worldPos);
                 float3 h = normalize(mainLight.direction + viewDir);
-                float spec = pow(saturate(dot(n, h)), _SpecPower) * _SpecIntensity;
-                float glint = pow(saturate(dot(n, h)), 48.0) * _MetalBloom * 2.5 * ndl;
-                diffuse += (spec + glint) * mainLight.color;
+                float ndh = saturate(dot(n, h));
+                float spec = pow(ndh, _SpecPower) * _SpecIntensity;
+                // Блики НЕЙТРАЛЬНО-БЕЛЫЕ: раньше они умножались на цвет солнца
+                // (на закате — оранжевый), из-за этого свечение выглядело
+                // цветным. Теперь цвет блика белый, цвет сцены не меняется.
+                // Сила солнечного блика металла вдвое меньше (было 2.5).
+                // блик тоже подбеливаем: на закате цвет солнца оранжевый,
+                // а блик по просьбе должен читаться белым
+                float3 specTint = lerp(mainLight.color, float3(1.0, 1.0, 1.0), 0.65);
+                float glint = pow(ndh, 48.0) * _MetalBloom * 1.25 * ndl;
+                diffuse += spec * specTint + glint.xxx;
 
                 half4 o = half4(diffuse, tex.a);
                 o.rgb = MixFog(o.rgb, i.fogCoord);
@@ -292,9 +300,12 @@ Shader "WindTurbinePark/RetroPS1"
 
                 float3 viewDir = normalize(_WorldSpaceCameraPos.xyz - i.worldPos);
                 float3 h = normalize(l + viewDir);
-                float spec = pow(saturate(dot(n, h)), _SpecPower) * _SpecIntensity;
-                float glint = pow(saturate(dot(n, h)), 48.0) * _MetalBloom * 2.5 * ndl;
-                diffuse += (spec + glint) * _LightColor0.rgb;
+                float ndh = saturate(dot(n, h));
+                float spec = pow(ndh, _SpecPower) * _SpecIntensity;
+                // белый блик и вдвое слабее металл — как в URP-проходе
+                float3 specTint = lerp(_LightColor0.rgb, float3(1.0, 1.0, 1.0), 0.65);
+                float glint = pow(ndh, 48.0) * _MetalBloom * 1.25 * ndl;
+                diffuse += spec * specTint + glint.xxx;
 
                 half4 o = half4(diffuse, tex.a);
                 UNITY_APPLY_FOG(i.fogCoord, o);

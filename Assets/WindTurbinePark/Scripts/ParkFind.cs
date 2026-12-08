@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace WindTurbinePark
@@ -29,9 +30,26 @@ namespace WindTurbinePark
 #endif
         }
 
-        public static void ConfigureMetalGlints(Renderer[] renderers)
+        /// <summary>
+        /// Сила солнечного блика на металлических поверхностях (0…1).
+        ///
+        /// Было 1.0 — блики «выжигали» оцинковку и краску. По просьбе сила
+        /// вдвое меньше; сам блик теперь ещё и белый (шейдер RetroPS1 больше
+        /// не умножает его на цвет солнца).
+        /// </summary>
+        public const float MetalGlintStrength = 0.5f;
+
+        public static void ConfigureMetalGlints(Renderer[] renderers) =>
+            ConfigureMetalGlints(renderers, MetalGlintStrength);
+
+        public static void ConfigureMetalGlints(Renderer[] renderers, float strength)
         {
+            // ОПТИМИЗАЦИЯ: раньше блок свойств создавался и на каждый материал
+            // вызывались Get/SetPropertyBlock даже там, где металла нет.
+            // Теперь блок один, а одинаковые материалы обрабатываются один раз.
             var block = new MaterialPropertyBlock();
+            // Ключ — сам материал: GetInstanceID в Unity 6.6 стал ошибкой компиляции (CS0619).
+            var seen = new HashSet<Material>();
             foreach (var renderer in renderers)
             {
                 if (renderer == null) continue;
@@ -44,9 +62,10 @@ namespace WindTurbinePark
                     bool metal = name.Contains("steel") || name.Contains("metal") || name.Contains("chrome")
                         || name.Contains("paint_") || name.Contains("galvan") || name.Contains("alumin");
                     if (!metal) continue;
+                    if (!seen.Add(mat)) continue;   // этот материал уже настроен
                     block.Clear();
                     renderer.GetPropertyBlock(block, i);
-                    block.SetFloat("_MetalBloom", 1f);
+                    block.SetFloat("_MetalBloom", strength);
                     renderer.SetPropertyBlock(block, i);
                 }
             }

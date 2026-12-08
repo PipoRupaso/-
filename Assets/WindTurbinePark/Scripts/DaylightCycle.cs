@@ -87,17 +87,39 @@ namespace WindTurbinePark
             Apply(force: true);
         }
 
+        // ОПТИМИЗАЦИЯ: Apply трогает RenderSettings, солнце и небо — это не
+        // бесплатно (перестройка ambient-проб, обновление материалов неба).
+        // Значения и так плавно догоняют целевые через Lerp, поэтому 20 раз
+        // в секунду картинка выглядит так же, а работы втрое меньше.
+        const float ApplyInterval = 1f / 20f;
+        float _nextApply;
+        float _lastApplyTime = -1f;
+        float _applyStep = 1f;   // сколько времени прошло с прошлого Apply в секундах
+
         void Update()
         {
-            if (ParkInput.Down(KeyCode.Alpha1)) SetTimePreset(7.5f);
-            else if (ParkInput.Down(KeyCode.Alpha2)) SetTimePreset(12f);
-            else if (ParkInput.Down(KeyCode.Alpha3)) SetTimePreset(18.6f);
-            else if (ParkInput.Down(KeyCode.Alpha4)) SetTimePreset(0f);
-            if (ParkInput.Down(KeyCode.Alpha5)) _fogOverride = _fogOverride == 1 ? 0 : 1;
+            // Реакция на клавиши не ждёт прореживания: иначе переключение
+            // тумана или время суток откликались бы с задержкой до 1/20 с.
+            bool input = false;
+            if (ParkInput.Down(KeyCode.Alpha1)) { SetTimePreset(7.5f); input = true; }
+            else if (ParkInput.Down(KeyCode.Alpha2)) { SetTimePreset(12f); input = true; }
+            else if (ParkInput.Down(KeyCode.Alpha3)) { SetTimePreset(18.6f); input = true; }
+            else if (ParkInput.Down(KeyCode.Alpha4)) { SetTimePreset(0f); input = true; }
+            if (ParkInput.Down(KeyCode.Alpha5)) { _fogOverride = _fogOverride == 1 ? 0 : 1; input = true; }
             // «Вечный закат»: солнце стоит низко над горизонтом, картинка
             // тёплая и контрастная. Никакой ночи — так просили.
             if (alwaysSunset && Mathf.Abs(_hour - sunsetHour) > 0.01f)
+            {
                 _hour = sunsetHour;
+                input = true;
+            }
+            float now = Time.time;
+            if (!input && now < _nextApply) return;
+            _applyStep = _lastApplyTime < 0f
+                ? Mathf.Max(1e-4f, Time.deltaTime)
+                : Mathf.Clamp(now - _lastApplyTime, 0.001f, 0.5f);
+            _lastApplyTime = now;
+            _nextApply = now + ApplyInterval;
             Apply(force: false);
         }
 
@@ -134,7 +156,10 @@ namespace WindTurbinePark
             }
             else
             {
-                _hour += Time.deltaTime * manualTimeScale * (24f / 86400f); // 1:1 с жизнью
+                // шаг берём из реального времени между вызовами Apply (а не
+                // Time.deltaTime), иначе ручной ход часов замедлился бы вместе
+                // с прореживанием Update
+                _hour += _applyStep * manualTimeScale * (24f / 86400f); // 1:1 с жизнью
                 h = Mathf.Repeat(_hour, 24f);
                 manualHour = h;
             }
@@ -212,10 +237,12 @@ namespace WindTurbinePark
             Color ambSky = Color.Lerp(new Color(0.06f, 0.09f, 0.16f),
                                       new Color(0.52f, 0.58f, 0.66f), dn);
             RenderSettings.ambientSkyColor = ambSky;
+            // НЕЙТРАЛЬНЫЙ подсвет: раньше «экватор» был зеленее красного
+            // (0.44, 0.46, 0.44) — металл и трава выглядели болотно-зелёными.
             RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.04f, 0.06f, 0.10f),
-                                      new Color(0.44f, 0.46f, 0.44f), dn);
+                                      new Color(0.46f, 0.46f, 0.45f), dn);
             RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.02f, 0.03f, 0.05f),
-                                      new Color(0.30f, 0.29f, 0.26f), dn);
+                                      new Color(0.30f, 0.29f, 0.27f), dn);
 
             // ---- небо и облака ---------------------------------------------
             if (_sky != null)

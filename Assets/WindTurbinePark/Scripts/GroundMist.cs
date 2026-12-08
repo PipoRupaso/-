@@ -55,6 +55,12 @@ namespace WindTurbinePark
             return tex;
         }
 
+        // ОПТИМИЗАЦИЯ: туман живёт секундами, а не кадрами. Считаем его 10 раз
+        // в секунду — HeightAt (выборка рельефа + площадки) и GetParticles
+        // заметно дороже, чем кажется, а визуально разницы нет.
+        const float TickInterval = 0.1f;
+        float _nextTick;
+
         void Update()
         {
             if (_particles == null) return;
@@ -64,14 +70,18 @@ namespace WindTurbinePark
                 _carry = 0f;
                 return;
             }
+            float now = Time.time;
+            if (now < _nextTick) return;
+            float dt = _nextTick <= 0f ? Time.deltaTime : Mathf.Clamp(now - (_nextTick - TickInterval), 0.001f, 0.5f);
+            _nextTick = now + TickInterval;
             if (_camera == null) _camera = Camera.main;
             if (_camera == null) return;
             Vector3 pos = _camera.transform.position;
             float ground = _grass != null ? _grass.HeightAt(pos.x, pos.z) : pos.y - 1.5f;
             if (pos.y - ground > 15f) return; // без облаков у камеры на вершине башни
-            _carRetry -= Time.deltaTime;
+            _carRetry -= dt;
             if (_carRetry <= 0f) { _car = ParkFind.First<UazVehicle>(); _carRetry = 2f; }
-            _carry += Mathf.Clamp01(strength) * Time.deltaTime * 3.0f;
+            _carry += Mathf.Clamp01(strength) * dt * 3.0f;
             int count = Mathf.Min(3, Mathf.FloorToInt(_carry)); _carry -= count;
             for (int i = 0; i < count; i++)
             {
@@ -86,7 +96,7 @@ namespace WindTurbinePark
                 e.startColor = new Color32(210, 218, 222, (byte)(Mathf.Clamp01(strength) * 38f));
                 _particles.Emit(e, 1);
             }
-            _pushTimer -= Time.deltaTime;
+            _pushTimer -= dt;
             if (_car == null || _car.Speed < 1f || _pushTimer > 0f) return;
             _pushTimer = 0.16f;
             int n = _particles.GetParticles(_buffer);

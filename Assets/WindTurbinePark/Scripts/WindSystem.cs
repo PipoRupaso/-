@@ -97,9 +97,20 @@ namespace WindTurbinePark
             Strength = 1f;
         }
 
+        // ОПТИМИЗАЦИЯ: порывы меняются медленно (периоды — десятки секунд),
+        // поэтому пересчитываем их 30 раз в секунду, а не каждый кадр.
+        // Роторы и трава читают Strength из свойства — значение просто чуть
+        // «задерживается» на кадр-два, глазом это не видно.
+        const float TickInterval = 1f / 30f;
+        float _nextTick;
+        Vector4 _lastWind;
+        float _lastWindTime = float.NaN;
+
         void Update()
         {
             float t = Time.time;
+            if (t < _nextTick) return;
+            _nextTick = t + TickInterval;
 
             // медленный порыв + быстрый: сумма не выходит за 0..1
             float gust = Mathf.Sin(t * Mathf.PI * 2f / Mathf.Max(1f, gustPeriodA)) * 0.62f
@@ -115,11 +126,19 @@ namespace WindTurbinePark
 
             if (pushToShaders)
             {
-                Vector3 dir = Direction;
+                Vector4 dir = Direction;
                 // xy — направление, z — сила, w — коэффициент порыва
-                Shader.SetGlobalVector(WindId,
-                    new Vector4(dir.x, dir.z, Strength, 0.75f + 0.25f * gust));
-                Shader.SetGlobalFloat(WindTimeId, t);
+                var wind = new Vector4(dir.x, dir.z, Strength, 0.75f + 0.25f * gust);
+                if ((wind - _lastWind).sqrMagnitude > 1e-6f)
+                {
+                    _lastWind = wind;
+                    Shader.SetGlobalVector(WindId, wind);
+                }
+                if (float.IsNaN(_lastWindTime) || Mathf.Abs(_lastWindTime - t) > 1e-4f)
+                {
+                    _lastWindTime = t;
+                    Shader.SetGlobalFloat(WindTimeId, t);
+                }
             }
         }
 

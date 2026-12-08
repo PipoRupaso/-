@@ -69,6 +69,30 @@ namespace WindTurbinePark
             _small.normal.textColor = new Color(1f, 1f, 1f, 0.65f);
         }
 
+        // ОПТИМИЗАЦИЯ: OnGUI вызывается несколько раз за кадр (Layout/Repaint).
+        // Раньше здесь каждый вызов шёл поиск травы по сцене (FindObjectOfType!)
+        // и собирались новые строки. Теперь поиск — раз в 2 секунды, а строка
+        // FPS пересобирается только когда счётчик реально обновился.
+        const string HelpText = "WASD — идти · Shift — бежать · ПКМ/ЛКМ — мышь · " +
+                                "E — лестница · F — машина · Esc — курсор";
+        string _fpsText;
+        float _fpsTextValue = float.NaN;
+        float _grassRetry;
+
+        string FpsText()
+        {
+            if (_grass == null && Time.unscaledTime >= _grassRetry)
+            {
+                _grass = ParkFind.First<GrassInstancer>();
+                _grassRetry = Time.unscaledTime + 2f;
+            }
+            if (_fpsText != null && Mathf.Abs(_fpsTextValue - _fps) < 0.5f) return _fpsText;
+            _fpsTextValue = _fps;
+            string extra = _grass != null ? " · трава " + _grass.Stats : "";
+            _fpsText = _fps.ToString("0") + " fps" + extra;
+            return _fpsText;
+        }
+
         void OnGUI()
         {
             if (!Application.isPlaying) return;
@@ -98,18 +122,10 @@ namespace WindTurbinePark
 
             // управление и FPS
             if (showControls)
-            {
-                string help = "WASD — идти · Shift — бежать · ПКМ/ЛКМ — мышь · " +
-                              "E — лестница · F — машина · Esc — курсор";
-                GUI.Label(new Rect(14f, Screen.height - 30f, 900f, 24f), help, _small);
-            }
+                GUI.Label(new Rect(14f, Screen.height - 30f, 900f, 24f), HelpText, _small);
             if (showFps)
             {
-                // FPS и сколько кустиков травы реально в кадре (после куллинга)
-                var grass = _grass != null ? _grass : (_grass = ParkFind.First<GrassInstancer>());
-                string extra = grass != null ? $" · трава {grass.Stats}" : "";
-                GUI.Label(new Rect(Screen.width - 230f, 10f, 220f, 24f),
-                          $"{_fps:0} fps{extra}", _small);
+                GUI.Label(new Rect(Screen.width - 230f, 10f, 220f, 24f), FpsText(), _small);
             }
         }
 
