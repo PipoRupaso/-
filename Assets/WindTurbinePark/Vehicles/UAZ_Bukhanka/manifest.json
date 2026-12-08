@@ -1,0 +1,631 @@
+{
+  "generated": "2026-12-07T07:40:43Z",
+  "name": "UAZ-452 «Буханка»",
+  "kind": "service_vehicle",
+  "wear": 1,
+  "units": "meters",
+  "upAxis": "Y",
+  "triangles": 29534,
+  "model": "Models/UAZ_Bukhanka.dae",
+  "textures": [
+    "uaz_paint_side.png",
+    "uaz_paint_top.png",
+    "uaz_paint_front.png",
+    "uaz_paint_rear.png",
+    "uaz_underbody.png",
+    "uaz_wheel_well.png",
+    "uaz_glass.png",
+    "uaz_tire_wall.png",
+    "uaz_tire_tread.png",
+    "uaz_rim_face.png",
+    "uaz_rim_back.png",
+    "uaz_headlight.png",
+    "uaz_taillight.png",
+    "uaz_signal.png",
+    "uaz_steel.png",
+    "uaz_trim.png",
+    "uaz_rubber.png",
+    "uaz_chrome.png",
+    "uaz_bumper.png",
+    "uaz_mirror.png",
+    "uaz_grille.png",
+    "uaz_plate.png",
+    "uaz_int_panel.png",
+    "uaz_int_roof.png",
+    "uaz_int_floor.png",
+    "uaz_int_fabric.png",
+    "uaz_int_door.png",
+    "uaz_int_gauges.png",
+    "uaz_int_needle.png"
+  ],
+  "materials": [
+    {
+      "name": "paint_side",
+      "texture": "Textures/uaz_paint_side.png",
+      "metresPerTile": 1.0
+    },
+    {
+      "name": "paint_top",
+      "texture": "Textures/uaz_paint_top.png",
+      "metresPerTile": 1.0
+    },
+    {
+      "name": "paint_front",
+      "texture": "Textures/uaz_paint_front.png",
+      "metresPerTile": 1.0
+    },
+    {
+      "name": "paint_rear",
+      "texture": "Textures/uaz_paint_rear.png",
+      "metresPerTile": 1.0
+    },
+    {
+      "name": "underbody",
+      "texture": "Textures/uaz_underbody.png",
+      "metresPerTile": 1.0
+    },
+    {
+      "name": "wheel_well",
+      "texture": "Textures/uaz_wheel_well.png",
+      "metresPerTile": 1.0
+    },
+    {
+      "name": "glass",
+      "texture": "Textures/uaz_glass.png",
+      "metresPerTile": 1.0
+    },
+    {
+      "name": "tire_wall",
+      "texture": "Textures/uaz_tire_wall.png",
+      "metresPerTile": 0.92
+    },
+    {
+      "name": "tire_tread",
+      "texture": "Textures/uaz_tire_tread.png",
+      "metresPerTile": 0.2
+    },
+    {
+      "name": "rim_face",
+      "texture": "Textures/uaz_rim_face.png",
+      "metresPerTile": 0.6
+    },
+    {
+      "name": "rim_back",
+      "texture": "Textures/uaz_rim_back.png",
+      "metresPerTile": 0.5
+    },
+    {
+      "name": "headlight",
+      "texture": "Textures/uaz_headlight.png",
+      "metresPerTile": 0.28
+    },
+    {
+      "name": "taillight",
+      "texture": "Textures/uaz_taillight.png",
+      "metresPerTile": 1.0
+    },
+    {
+      "name": "signal",
+      "texture": "Textures/uaz_signal.png",
+      "metresPerTile": 0.1
+    },
+    {
+      "name": "steel",
+      "texture": "Textures/uaz_steel.png",
+      "metresPerTile": 1.0
+    },
+    {
+      "name": "trim",
+      "texture": "Textures/uaz_trim.png",
+      "metresPerTile": 0.5
+    },
+    {
+      "name": "rubber",
+      "texture": "Textures/uaz_rubber.png",
+      "metresPerTile": 0.5
+    },
+    {
+      "name": "chrome",
+      "texture": "Textures/uaz_chrome.png",
+      "metresPerTile": 0.3
+    },
+    {
+      "name": "bumper",
+      "texture": "Textures/uaz_bumper.png",
+      "metresPerTile": 0.5
+    },
+    {
+      "name": "mirror",
+      "texture": "Textures/uaz_mirror.png",
+      "metresPerTile": 0.5
+    },
+    {
+      "name": "grille",
+      "texture": "Textures/uaz_grille.png",
+      "metresPerTile": 0.25
+    },
+    {
+      "name": "plate",
+      "texture": "Textures/uaz_plate.png",
+      "metresPerTile": 1.0
+    },
+    {
+      "name": "int_panel",
+      "texture": "Textures/uaz_int_panel.png",
+      "metresPerTile": 0.5
+    },
+    {
+      "name": "int_roof",
+      "texture": "Textures/uaz_int_roof.png",
+      "metresPerTile": 0.5
+    },
+    {
+      "name": "int_floor",
+      "texture": "Textures/uaz_int_floor.png",
+      "metresPerTile": 0.4
+    },
+    {
+      "name": "int_fabric",
+      "texture": "Textures/uaz_int_fabric.png",
+      "metresPerTile": 0.3
+    },
+    {
+      "name": "int_door",
+      "texture": "Textures/uaz_int_door.png",
+      "metresPerTile": 0.5
+    },
+    {
+      "name": "int_gauges",
+      "texture": "Textures/uaz_int_gauges.png",
+      "metresPerTile": 1.0
+    },
+    {
+      "name": "int_needle",
+      "texture": "Textures/uaz_int_needle.png",
+      "metresPerTile": 0.1
+    }
+  ],
+  "wheels": {
+    "wheel_FL": [
+      0.78,
+      0.46,
+      1.15
+    ],
+    "wheel_FR": [
+      -0.78,
+      0.46,
+      1.15
+    ],
+    "wheel_RL": [
+      0.78,
+      0.46,
+      -1.15
+    ],
+    "wheel_RR": [
+      -0.78,
+      0.46,
+      -1.15
+    ]
+  },
+  "wheelRadius": 0.46,
+  "wheelWidth": 0.36,
+  "track": 1.56,
+  "wheelbase": 2.3,
+  "nodes": [
+    {
+      "name": "UAZ_Bukhanka",
+      "role": "vehicle",
+      "triangles": 0
+    },
+    {
+      "name": "body",
+      "role": "body",
+      "triangles": 8216
+    },
+    {
+      "name": "door_front_L",
+      "role": "door",
+      "triangles": 568
+    },
+    {
+      "name": "handle_front_L",
+      "role": "handle",
+      "triangles": 120
+    },
+    {
+      "name": "handle_inside_L",
+      "role": "handle_inside",
+      "triangles": 132
+    },
+    {
+      "name": "hinge_front_L_0",
+      "role": "hinge",
+      "triangles": 44
+    },
+    {
+      "name": "hinge_front_L_1",
+      "role": "hinge",
+      "triangles": 44
+    },
+    {
+      "name": "door_front_R",
+      "role": "door",
+      "triangles": 568
+    },
+    {
+      "name": "handle_front_R",
+      "role": "handle",
+      "triangles": 120
+    },
+    {
+      "name": "handle_inside_R",
+      "role": "handle_inside",
+      "triangles": 132
+    },
+    {
+      "name": "hinge_front_R_0",
+      "role": "hinge",
+      "triangles": 44
+    },
+    {
+      "name": "hinge_front_R_1",
+      "role": "hinge",
+      "triangles": 44
+    },
+    {
+      "name": "door_rear_L",
+      "role": "door",
+      "triangles": 182
+    },
+    {
+      "name": "handle_rear_L",
+      "role": "handle",
+      "triangles": 88
+    },
+    {
+      "name": "hinge_rear_L_0",
+      "role": "hinge",
+      "triangles": 44
+    },
+    {
+      "name": "hinge_rear_L_1",
+      "role": "hinge",
+      "triangles": 44
+    },
+    {
+      "name": "door_rear_R",
+      "role": "door",
+      "triangles": 182
+    },
+    {
+      "name": "handle_rear_R",
+      "role": "handle",
+      "triangles": 88
+    },
+    {
+      "name": "hinge_rear_R_0",
+      "role": "hinge",
+      "triangles": 44
+    },
+    {
+      "name": "hinge_rear_R_1",
+      "role": "hinge",
+      "triangles": 44
+    },
+    {
+      "name": "windshield",
+      "role": "windshield",
+      "triangles": 128
+    },
+    {
+      "name": "wiper_L",
+      "role": "wiper",
+      "triangles": 56
+    },
+    {
+      "name": "wiper_R",
+      "role": "wiper",
+      "triangles": 56
+    },
+    {
+      "name": "window_L1",
+      "role": "window",
+      "triangles": 48
+    },
+    {
+      "name": "window_L2",
+      "role": "window",
+      "triangles": 48
+    },
+    {
+      "name": "window_L3",
+      "role": "window",
+      "triangles": 64
+    },
+    {
+      "name": "window_R1",
+      "role": "window",
+      "triangles": 48
+    },
+    {
+      "name": "window_R2",
+      "role": "window",
+      "triangles": 48
+    },
+    {
+      "name": "window_R3",
+      "role": "window",
+      "triangles": 64
+    },
+    {
+      "name": "roof_ribs",
+      "role": "",
+      "triangles": 456
+    },
+    {
+      "name": "rain_gutters",
+      "role": "",
+      "triangles": 504
+    },
+    {
+      "name": "sun_visor",
+      "role": "",
+      "triangles": 76
+    },
+    {
+      "name": "roof_vent",
+      "role": "vent",
+      "triangles": 88
+    },
+    {
+      "name": "fuel_hatch",
+      "role": "",
+      "triangles": 128
+    },
+    {
+      "name": "chassis",
+      "role": "chassis",
+      "triangles": 604
+    },
+    {
+      "name": "interior_lining",
+      "role": "interior",
+      "triangles": 7386
+    },
+    {
+      "name": "seat_driver",
+      "role": "seat",
+      "triangles": 264
+    },
+    {
+      "name": "seat_passenger",
+      "role": "seat",
+      "triangles": 264
+    },
+    {
+      "name": "bench_middle",
+      "role": "seat",
+      "triangles": 132
+    },
+    {
+      "name": "bench_rear",
+      "role": "seat",
+      "triangles": 276
+    },
+    {
+      "name": "engine_tunnel",
+      "role": "tunnel",
+      "triangles": 256
+    },
+    {
+      "name": "dashboard",
+      "role": "dash",
+      "triangles": 436
+    },
+    {
+      "name": "gauges",
+      "role": "gauges",
+      "triangles": 2
+    },
+    {
+      "name": "speedo_needle",
+      "role": "needle",
+      "triangles": 34
+    },
+    {
+      "name": "steering_column",
+      "role": "column",
+      "triangles": 128
+    },
+    {
+      "name": "steering_wheel",
+      "role": "steering",
+      "triangles": 548
+    },
+    {
+      "name": "pedal_gas",
+      "role": "pedal",
+      "triangles": 68
+    },
+    {
+      "name": "pedal_brake",
+      "role": "pedal",
+      "triangles": 92
+    },
+    {
+      "name": "pedal_clutch",
+      "role": "pedal",
+      "triangles": 92
+    },
+    {
+      "name": "handbrake_lever",
+      "role": "handbrake",
+      "triangles": 56
+    },
+    {
+      "name": "ceiling_fit",
+      "role": "interior",
+      "triangles": 246
+    },
+    {
+      "name": "bumper_front",
+      "role": "bumper",
+      "triangles": 268
+    },
+    {
+      "name": "bumper_rear",
+      "role": "bumper",
+      "triangles": 230
+    },
+    {
+      "name": "headlight_L",
+      "role": "headlight",
+      "triangles": 220
+    },
+    {
+      "name": "turn_signal_L",
+      "role": "signal",
+      "triangles": 84
+    },
+    {
+      "name": "side_marker_L",
+      "role": "signal",
+      "triangles": 70
+    },
+    {
+      "name": "taillight_L",
+      "role": "taillight",
+      "triangles": 160
+    },
+    {
+      "name": "headlight_R",
+      "role": "headlight",
+      "triangles": 220
+    },
+    {
+      "name": "turn_signal_R",
+      "role": "signal",
+      "triangles": 84
+    },
+    {
+      "name": "side_marker_R",
+      "role": "signal",
+      "triangles": 70
+    },
+    {
+      "name": "taillight_R",
+      "role": "taillight",
+      "triangles": 160
+    },
+    {
+      "name": "grille",
+      "role": "grille",
+      "triangles": 108
+    },
+    {
+      "name": "plate_front",
+      "role": "plate",
+      "triangles": 46
+    },
+    {
+      "name": "plate_rear",
+      "role": "plate",
+      "triangles": 46
+    },
+    {
+      "name": "mirror_L",
+      "role": "mirror",
+      "triangles": 138
+    },
+    {
+      "name": "mirror_R",
+      "role": "mirror",
+      "triangles": 138
+    },
+    {
+      "name": "towbar",
+      "role": "towbar",
+      "triangles": 304
+    },
+    {
+      "name": "wheel_FL",
+      "role": "wheel",
+      "triangles": 0
+    },
+    {
+      "name": "tire_FL",
+      "role": "tire",
+      "triangles": 448
+    },
+    {
+      "name": "rim_FL",
+      "role": "rim",
+      "triangles": 256
+    },
+    {
+      "name": "hub_FL",
+      "role": "hub",
+      "triangles": 232
+    },
+    {
+      "name": "wheel_FR",
+      "role": "wheel",
+      "triangles": 0
+    },
+    {
+      "name": "tire_FR",
+      "role": "tire",
+      "triangles": 448
+    },
+    {
+      "name": "rim_FR",
+      "role": "rim",
+      "triangles": 256
+    },
+    {
+      "name": "hub_FR",
+      "role": "hub",
+      "triangles": 232
+    },
+    {
+      "name": "wheel_RL",
+      "role": "wheel",
+      "triangles": 0
+    },
+    {
+      "name": "tire_RL",
+      "role": "tire",
+      "triangles": 448
+    },
+    {
+      "name": "rim_RL",
+      "role": "rim",
+      "triangles": 256
+    },
+    {
+      "name": "hub_RL",
+      "role": "hub",
+      "triangles": 232
+    },
+    {
+      "name": "wheel_RR",
+      "role": "wheel",
+      "triangles": 0
+    },
+    {
+      "name": "tire_RR",
+      "role": "tire",
+      "triangles": 448
+    },
+    {
+      "name": "rim_RR",
+      "role": "rim",
+      "triangles": 256
+    },
+    {
+      "name": "hub_RR",
+      "role": "hub",
+      "triangles": 232
+    }
+  ]
+}

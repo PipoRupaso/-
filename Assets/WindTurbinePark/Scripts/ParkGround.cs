@@ -41,9 +41,15 @@ namespace WindTurbinePark
         /// Насколько точка занята дорогой или площадкой: 0 — чистая трава,
         /// 1 — полотно/бетон. Используется GrassInstancer, чтобы трава не
         /// прорастала сквозь дорогу и плиту под турбиной.
+        ///
+        /// ВАЖНО: Mathf.SmoothStep(from, to, t) в Unity — это интерполяция между
+        /// from и to (а не GLSL-smoothstep(e0, e1, x)). Раньше здесь стояло
+        /// Mathf.SmoothStep(край0, край1, d): аргумент d упирался в 1, результат
+        /// всегда был «край1», маска выходила отрицательной — и трава росла прямо
+        /// на дорогах и площадках. Теперь — собственный Smooth01.
         /// </summary>
         /// <param name="roads">Полилинии дорог из field.json (x, z в метрах).</param>
-        /// <param name="pads">Площадки ВЭУ: x, z, y.</param>
+        /// <param name="pads">Площадки ВЭУ: (x, высота, z) — как в GrassInstancer.pads.</param>
         public static float RoadMask(float x, float z, List<Vector2[]> roads, Vector3[] pads)
         {
             float mask = 0f;
@@ -56,10 +62,7 @@ namespace WindTurbinePark
                     if (line == null || line.Length < 2) continue;
                     for (int k = 0; k < line.Length - 1; k++)
                     {
-                        float d = DistToSegment(x, z, line[k], line[k + 1]);
-                        // 70 см мягкой кромки: у края полотна трава редеет плавно
-                        float m = 1f - Mathf.SmoothStep(RoadHalfWidth - 0.2f,
-                                                       RoadHalfWidth + 0.7f, d);
+                        float m = SegmentMask(x, z, line[k].x, line[k].y, line[k + 1].x, line[k + 1].y);
                         if (m > mask) mask = m;
                         if (mask >= 1f) return 1f;
                     }
@@ -70,9 +73,7 @@ namespace WindTurbinePark
             {
                 for (int i = 0; i < pads.Length; i++)
                 {
-                    float dx = x - pads[i].x, dz = z - pads[i].z;
-                    float d = Mathf.Sqrt(dx * dx + dz * dz);
-                    float m = 1f - Mathf.SmoothStep(PadRadius, PadRadius + 1.6f, d);
+                    float m = PadMask(x, z, pads[i].x, pads[i].z);
                     if (m > mask) mask = m;
                 }
             }
@@ -80,11 +81,39 @@ namespace WindTurbinePark
             return mask;
         }
 
-        /// <summary>Расстояние от точки до отрезка в плоскости XZ.</summary>
-        static float DistToSegment(float px, float pz, Vector2 a, Vector2 b)
+        /// <summary>Гладкая ступенька 0…1 между краями e0 и e1 (как smoothstep в HLSL).</summary>
+        public static float Smooth01(float e0, float e1, float x)
         {
-            float vx = b.x - a.x, vz = b.y - a.y;
-            float wx = px - a.x, wz = pz - a.y;
+            float t = Mathf.Clamp01((x - e0) / (e1 - e0));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>Маска одного отрезка дороги: 1 на полотне, 0 дальше 70 см от кромки (мягкий край).</summary>
+        public static float SegmentMask(float x, float z, float ax, float az, float bx, float bz)
+        {
+            float d = DistToSegment(x, z, ax, az, bx, bz);
+            return 1f - Smooth01(RoadHalfWidth - 0.2f, RoadHalfWidth + 0.7f, d);
+        }
+
+        /// <summary>Маска круглой площадки с центром (cx, cz).</summary>
+        public static float PadMask(float x, float z, float cx, float cz)
+        {
+            float dx = x - cx, dz = z - cz;
+            float d = Mathf.Sqrt(dx * dx + dz * dz);
+            return 1f - Smooth01(PadRadius, PadRadius + 1.6f, d);
+        }
+
+        /// <summary>Дальше этого расстояния от оси дороги маска гарантированно равна нулю.</summary>
+        public const float RoadReach = 3.31f;
+
+        /// <summary>Дальше этого расстояния от центра площадки маска гарантированно равна нулю.</summary>
+        public const float PadReach = 16.61f;
+
+        /// <summary>Расстояние от точки до отрезка в плоскости XZ.</summary>
+        public static float DistToSegment(float px, float pz, float ax, float az, float bx, float bz)
+        {
+            float vx = bx - ax, vz = bz - az;
+            float wx = px - ax, wz = pz - az;
             float len2 = vx * vx + vz * vz;
             float t = len2 > 1e-6f ? Mathf.Clamp01((wx * vx + wz * vz) / len2) : 0f;
             float dx = wx - vx * t, dz = wz - vz * t;

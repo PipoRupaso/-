@@ -460,6 +460,13 @@ def type_members(files):
                 continue
             m = decl_re.match(stripped)
             if m:
+                if stripped.count("{") > 0 and stripped.count("{") == stripped.count("}"):
+                    # однострочный тип (`public enum Mode { A, B }`): тело закрыто на этой же строке,
+                    # на стек его класть нельзя — иначе все члены ниже припишутся ему
+                    out.setdefault(m.group(1), set())
+                    if stack:
+                        out[stack[-1][0]].add(m.group(1))
+                    continue
                 while stack and stack[-1][1] >= indent:
                     stack.pop()
                 stack.append((m.group(1), indent))
@@ -543,6 +550,8 @@ def type_members(files):
                 depth = stripped.count("{") - stripped.count("}")
                 if depth > 0:
                     body = (indent, depth)
+            elif stripped.count("{") > 0 and stripped.count("{") == stripped.count("}"):
+                pass        # однострочный метод `void F() { … }`: тело уже закрыто
             else:
                 body = (indent, 0)
 
@@ -1159,6 +1168,8 @@ def check_shader_locals(problems):
                     r"([a-zA-Z_]\w*)", block))
                 # SAMPLER(name) и объявления через запятую: float s, c;
                 declared |= set(re.findall(r"SAMPLER\s*\(\s*(\w+)\s*\)", block))
+                # имена структур: приведение к структуре «v2f o = (v2f)0;» — обычный HLSL, это не переменная
+                declared |= set(re.findall(r"\bstruct\s+([A-Za-z_]\w*)", block))
                 for decl in re.findall(
                         r"\b(?:float[234]?|half[234]?|int|uint)\s+([^;()]+);", block):
                     for part in decl.split(","):

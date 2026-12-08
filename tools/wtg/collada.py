@@ -254,7 +254,7 @@ def write_dae(root: Node, path: str, catalogue: dict, tex_dir_rel="./Textures",
                                {"url": f"#{geo_of_node[node.name]}"})
             bm = ET.SubElement(ig, "bind_material")
             tm = ET.SubElement(bm, "technique_common")
-            for mname in sorted({p.material for p in node.parts}):
+            for mname in sorted({mat_name(p.material) for p in node.parts}):
                 im = ET.SubElement(tm, "instance_material", {"symbol": mname,
                                                             "target": f"#mat_{mname}"})
                 ET.SubElement(im, "bind_vertex_input", {"semantic": "UVMap",

@@ -59,6 +59,9 @@ namespace WindTurbinePark
                 player.view.fieldOfView = fieldOfView;
             }
 
+            if (Application.isPlaying && GetComponent<FirstPersonBody>() == null)
+                gameObject.AddComponent<FirstPersonBody>();
+
             // ретро-фильтр на камере игрока: виньетка, зерно, «мыло» по краям
             if (player.view != null)
             {

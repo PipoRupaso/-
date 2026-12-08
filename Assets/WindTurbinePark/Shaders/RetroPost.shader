@@ -14,15 +14,16 @@ Shader "WindTurbinePark/RetroPost"
     {
         [PerRendererData] _MainTex ("Кадр", 2D) = "white" {}
         _Vignette ("Виньетка", Range(0,1)) = 0.55
-        _Blur ("Размытие по краям", Range(0,1)) = 1.0
-        _Grain ("Зерно", Range(0,1)) = 0.55
-        _Aberration ("Сдвиг каналов", Range(0,0.02)) = 0.0028
-        _Scanline ("Полосы развёртки", Range(0,1)) = 0.12
-        _Desat ("Выцветание", Range(0,1)) = 0.14
+        _Blur ("Мягкое размытие", Range(0,1)) = 0.35
+        _Grain ("Зерно", Range(0,1)) = 0.035
+        _Aberration ("Сдвиг каналов", Range(0,0.02)) = 0
+        _Scanline ("Полосы развёртки", Range(0,1)) = 0
+        _Desat ("Выцветание", Range(0,1)) = 0
         // мощный блум: всё светлее порога «пересвечивается» и светится
         _Bloom ("Сила блума", Range(0,8)) = 3.6
         _BloomThreshold ("Порог блума", Range(0,1.5)) = 0.62
         _Tiling ("Растянуть текстуру по экрану (1 — да)", Float) = 1
+        _PixelSize ("Размер пикселя", Range(1, 8)) = 4
     }
 
     SubShader
@@ -49,6 +50,8 @@ Shader "WindTurbinePark/RetroPost"
             float _Tiling;
             float _Bloom;
             float _BloomThreshold;
+            float4 _MotionBlur;
+            float _PixelSize;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -69,15 +72,16 @@ Shader "WindTurbinePark/RetroPost"
 
             fixed4 frag (v2f i) : SV_Target
             {
-                float2 uv = i.uv;
+                float2 grid = max(float2(1, 1), _ScreenParams.xy / max(1.0, _PixelSize));
+                float2 uv = (floor(i.uv * grid) + 0.5) / grid;
                 float2 c = uv - 0.5;
                 float r = length(c) * 1.4142;    // 0 в центре, 1 в углу
 
                 // --- «мыло» по краям: 8 выборок по кругу, радиус растёт к краю.
                 // Было 4 выборки: на максимуме картинка по краям не мылилась,
                 // а просто двоилась.
-                float blurAmt = smoothstep(0.22, 1.0, r) * _Blur;
-                float2 d = _MainTex_TexelSize.xy * (1.0 + 7.0 * blurAmt);
+                float blurAmt = (0.35 + 0.65 * smoothstep(0.22, 1.0, r)) * _Blur;
+                float2 d = _MainTex_TexelSize.xy * (1.0 + 3.0 * blurAmt);
                 fixed4 col = tex2D(_MainTex, uv);
                 // В самый первый кадр RenderTexture ещё пуст — если показать
                 // его как есть, экран моргает чёрным. Пустой кадр фильтром
@@ -97,6 +101,17 @@ Shader "WindTurbinePark/RetroPost"
                     col = lerp(col, b, blurAmt);
                 }
 
+                // Однокадровое направленное размытие от перемещения камеры,
+                // без истории кадров и без дополнительной полноэкранной текстуры.
+                float2 m = _MotionBlur.xy + c * _MotionBlur.z;
+                if (dot(m, m) > 0.00000001)
+                {
+                    fixed4 motion = (tex2D(_MainTex, uv - m) + tex2D(_MainTex, uv + m)) * 0.18
+                                  + (tex2D(_MainTex, uv - m * 0.5) + tex2D(_MainTex, uv + m * 0.5)) * 0.22
+                                  + col * 0.20;
+                    col = motion;
+                }
+
                 // --- БЛУМ: два кольца выборок, ярче порога — светится и
                 // пересвечивается в белый. Кольца разного радиуса дают мягкий
                 // ореол, а не «мыло» из одного пятна.
@@ -105,9 +120,9 @@ Shader "WindTurbinePark/RetroPost"
                     float2 px = _MainTex_TexelSize.xy;
                     float3 bloom = 0;
                     [unroll]
-                    for (int i = 0; i < 8; i++)
+                    for (int i = 0; i < 4; i++)
                     {
-                        float a = (float)i * 0.7853982;          // 45°
+                        float a = (float)i * 1.5707963;          // 90°: вдвое меньше выборок
                         float2 dir = float2(cos(a), sin(a));
                         // три радиуса: плотное ядро + средний ореол + широкий
                         // «дым». Одного радиуса мало — небо почти не светится,
@@ -121,12 +136,16 @@ Shader "WindTurbinePark/RetroPost"
                         // порога, резко — при thr 0.55 не светилось даже небо
                         // (0.85 давало вспышку, 0.5 — ничего). Берём плавную
                         // кривую: вклад появляется уже с половины порога.
-                        bloom += smoothstep(_BloomThreshold * 0.55, 1.05, s1) * 1.00 * s1;
-                        bloom += smoothstep(_BloomThreshold * 0.55, 1.05, s2) * 0.85 * s2;
-                        bloom += smoothstep(_BloomThreshold * 0.55, 1.05, s3) * 0.65 * s3;
+                        float l1 = dot(s1, float3(0.2126, 0.7152, 0.0722));
+                        float l2 = dot(s2, float3(0.2126, 0.7152, 0.0722));
+                        float l3 = dot(s3, float3(0.2126, 0.7152, 0.0722));
+                        // Ореол нейтрально-белый, исходные цвета сцены остаются цветными.
+                        bloom += (smoothstep(_BloomThreshold * 0.55, 1.05, l1) * l1 * 1.00).xxx;
+                        bloom += (smoothstep(_BloomThreshold * 0.55, 1.05, l2) * l2 * 0.85).xxx;
+                        bloom += (smoothstep(_BloomThreshold * 0.55, 1.05, l3) * l3 * 0.65).xxx;
                     }
-                    // веса 1.0+0.85+0.65 = 2.5 на 8 направлений → делим на 8*2.5
-                    bloom *= (1.0 / (8.0 * 2.5)) * _Bloom * 1.35;
+                    // те же веса, четыре направления
+                    bloom *= (1.0 / (4.0 * 2.5)) * _Bloom * 1.35;
                     col.rgb += bloom;
                     // Тональная кривая с сохранением пересвета.
                     // Раньше здесь стояло 1 - exp(-x), и блум был незаметен:
@@ -140,12 +159,15 @@ Shader "WindTurbinePark/RetroPost"
 
                 // --- сдвиг каналов (как у старой ЭЛТ)
                 float ab = _Aberration * r;
-                col.r = lerp(col.r, tex2D(_MainTex, uv + c * ab).r, 0.75);
-                col.b = lerp(col.b, tex2D(_MainTex, uv - c * ab).b, 0.75);
+                if (ab > 0.000001)
+                {
+                    col.r = lerp(col.r, tex2D(_MainTex, uv + c * ab).r, 0.75);
+                    col.b = lerp(col.b, tex2D(_MainTex, uv - c * ab).b, 0.75);
+                }
 
                 // --- выцветание: к тёплой палитре
                 float lum = dot(col.rgb, float3(0.299, 0.587, 0.114));
-                col.rgb = lerp(col.rgb, lum * float3(1.05, 1.0, 0.92), _Desat);
+                col.rgb = lerp(col.rgb, lum.xxx, _Desat);
 
                 // --- полосы развёртки и зерно
                 float scan = 1.0 - _Scanline * 0.5

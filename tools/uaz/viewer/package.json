@@ -1,0 +1,17 @@
+{
+  "name": "uaz-bukhanka-viewer",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Просмотр модели «буханки» (УАЗ-452) в браузере: вращение, детали по одной, разнос, скачивание",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=iife --target=es2020 --minify --outfile=js/viewer.js",
+    "check": "node test/check.mjs"
+  },
+  "dependencies": {
+    "three": "0.160.1"
+  },
+  "devDependencies": {
+    "@xmldom/xmldom": "^0.9.12",
+    "esbuild": "0.20.2"
+  }
+}

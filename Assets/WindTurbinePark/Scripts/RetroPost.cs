@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace WindTurbinePark
 {
@@ -34,13 +33,18 @@ namespace WindTurbinePark
 
         [Header("Сила эффекта")]
         [Range(0f, 1f)] public float vignette = 0.62f;
-        [Tooltip("Размытие к краям экрана — выкручено на максимум")]
-        [Range(0f, 1f)] public float edgeBlur = 1.0f;
-        [Tooltip("Зерно — выкручено на максимум (0.55 = 55% от полной амплитуды)")]
-        [Range(0f, 1f)] public float grain = 0.55f;
-        [Range(0f, 0.02f)] public float aberration = 0.0028f;
-        [Range(0f, 1f)] public float scanlines = 0.12f;
-        [Range(0f, 1f)] public float desaturate = 0.14f;
+        [Tooltip("Мягкое размытие кадра, чуть сильнее по краям")]
+        [Range(0f, 1f)] public float edgeBlur = 0.35f;
+        [Tooltip("Почти незаметное зерно; 0 — полностью выключить")]
+        [Range(0f, 1f)] public float grain = 0.035f;
+        [Range(0f, 0.02f)] public float aberration = 0f;
+        [Range(0f, 1f)] public float scanlines = 0f;
+        [Range(0f, 1f)] public float desaturate = 0f;
+        [Tooltip("Мягкое направленное размытие от движения и поворота камеры")]
+        [Range(0f, 1f)] public float motionBlur = 0.45f;
+
+        [Tooltip("Размер экранного пикселя в физических пикселях")]
+        [Range(1f, 8f)] public float pixelSize = 4f;
 
         [Header("Блум (пересвет)")]
         [Tooltip("Сила свечения ярких участков. Больше 3 — «выжженная» картинка")]
@@ -62,12 +66,15 @@ namespace WindTurbinePark
 
         Material _mat;
         bool _on;
+        Vector3 _previousPosition, _previousForward;
+        Vector2 _motionDirection;
+        float _motionForward;
+        bool _motionReady;
 
         // путь для URP
         Camera _cam;
         RenderTexture _rt;
         Canvas _canvas;         // оставлено для совместимости сцены
-        RawImage _image;
         Material _guiMaterial;
         bool _warnedNoCamera;
         bool _urp;
@@ -96,8 +103,21 @@ namespace WindTurbinePark
             Debug.Log("[ВЭУ] ретро-фильтр выключен, камера рисует напрямую");
         }
 
+        void MigrateLegacyDefaults()
+        {
+            // Unity хранит значения компонента в сцене. Обновляем только старые
+            // значения по умолчанию, пользовательские настройки не перезаписываем.
+            if (pixelSize <= 0f || Mathf.Abs(pixelSize - 2f) < 0.001f) pixelSize = 4f;
+            if (Mathf.Abs(edgeBlur - 1f) < 0.0001f) edgeBlur = 0.35f;
+            if (Mathf.Abs(grain - 0.55f) < 0.0001f || Mathf.Abs(grain - 0.01f) < 0.0001f) grain = 0.035f;
+            if (Mathf.Abs(aberration - 0.0028f) < 0.00001f) aberration = 0f;
+            if (Mathf.Abs(scanlines - 0.12f) < 0.0001f) scanlines = 0f;
+            if (Mathf.Abs(desaturate - 0.14f) < 0.0001f) desaturate = 0f;
+        }
+
         void Awake()
         {
+            MigrateLegacyDefaults();
             _cam = GetComponent<Camera>();
             _on = startEnabled;
             var sh = Shader.Find(ShaderName);
@@ -110,6 +130,7 @@ namespace WindTurbinePark
             }
             _mat = new Material(sh) { name = "M_retro_post", hideFlags = HideFlags.DontSave };
             _mat.SetFloat("_Tiling", 1f);
+            _mat.SetFloat("_PixelSize", Mathf.Max(1f, pixelSize));
 
             _urp = IsScriptablePipeline();
             BuildOverlay();          // материал для OnGUI нужен в любом пайплайне
@@ -142,7 +163,6 @@ namespace WindTurbinePark
             // через OnGUI: он идёт после всех камер и работает в любом
             // пайплайне без пакетов постобработки.
             _canvas = null;
-            _image = null;
             _guiMaterial = _mat;
         }
 
@@ -204,19 +224,50 @@ namespace WindTurbinePark
                 Debug.Log($"[ВЭУ] ретро-фильтр: {(_on ? "включён" : "выключен")}");
             }
             if (_urp) UpdateTarget();
+            UpdateMotion();
             PushParams();
             _warnedNoCamera = false;
+        }
+
+        void UpdateMotion()
+        {
+            if (_cam == null) return;
+            Transform t = _cam.transform;
+            Vector3 pos = t.position, fwd = t.forward;
+            if (!_motionReady || Time.deltaTime <= 0f)
+            {
+                _previousPosition = pos; _previousForward = fwd; _motionDirection = Vector2.zero; _motionForward = 0f;
+                _motionReady = true; return;
+            }
+            Vector3 travel = pos - _previousPosition;
+            Vector3 turn = fwd - _previousForward;
+            // A teleport/camera cut is not a continuous movement.
+            if (travel.magnitude > 4f || Vector3.Dot(fwd, _previousForward) < 0.5f)
+            {
+                _motionDirection = Vector2.zero;
+                _motionForward = 0f;
+            }
+            else
+            {
+                float x = Vector3.Dot(turn, t.right) * 0.45f + Vector3.Dot(travel, t.right) * 0.006f;
+                float y = Vector3.Dot(turn, t.up) * 0.45f + Vector3.Dot(travel, t.up) * 0.006f;
+                _motionDirection = new Vector2(Mathf.Clamp(x, -0.02f, 0.02f), Mathf.Clamp(y, -0.02f, 0.02f));
+                _motionForward = Mathf.Clamp(Vector3.Dot(travel, fwd) * 0.012f, -0.012f, 0.012f);
+            }
+            _previousPosition = pos; _previousForward = fwd;
         }
 
         void PushParams()
         {
             if (_mat == null) return;
+            _mat.SetFloat("_PixelSize", Mathf.Max(1f, pixelSize));
             _mat.SetFloat("_Vignette", vignette);
             _mat.SetFloat("_Blur", edgeBlur);
             _mat.SetFloat("_Grain", grain);
             _mat.SetFloat("_Aberration", aberration);
             _mat.SetFloat("_Scanline", scanlines);
             _mat.SetFloat("_Desat", desaturate);
+            _mat.SetVector("_MotionBlur", new Vector4(_motionDirection.x * motionBlur, _motionDirection.y * motionBlur, _motionForward * motionBlur, 0f));
             _mat.SetFloat("_Bloom", bloom);
             _mat.SetFloat("_BloomThreshold", bloomThreshold);
             // DrawTexture не выставляет _MainTex_TexelSize сам — задаём вручную.

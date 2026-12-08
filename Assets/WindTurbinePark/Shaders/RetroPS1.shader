@@ -13,10 +13,14 @@ Shader "WindTurbinePark/RetroPS1"
     {
         _MainTex ("Albedo", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
-        _Snap ("Vertex Snap Resolution", Range(20, 640)) = 180
-        _Ambient ("Ambient Boost", Range(0, 1)) = 0.35
+        [HDR] _EmissionColor ("Emission", Color) = (0,0,0,0)
+        _Snap ("Vertex Snap Resolution (640 = off)", Range(20, 640)) = 180
+        [Toggle] _VertexJitter ("PS1 Vertex Jitter", Float) = 0
+        _Ambient ("Ambient Boost", Range(0, 1)) = 0.20
         _SpecPower ("Spec Power", Range(1, 64)) = 8
         _SpecIntensity ("Spec Intensity", Range(0, 1)) = 0.15
+        _MetalBloom ("Sun glint", Range(0, 1)) = 0
+        _DistantMeadow ("Distant meadow", Range(0, 1)) = 0
     }
 
     // ---------------- URP ----------------
@@ -39,6 +43,8 @@ Shader "WindTurbinePark/RetroPS1"
             #pragma multi_compile_fog
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile _ _SHADOWS_SOFT
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
@@ -46,10 +52,35 @@ Shader "WindTurbinePark/RetroPS1"
             SAMPLER(sampler_MainTex);
             float4 _MainTex_ST;
             half4 _Color;
+            half4 _EmissionColor;
             float _Snap;
+            float _VertexJitter;
             float _Ambient;
             float _SpecPower;
             float _SpecIntensity;
+            float _MetalBloom;
+            float _DistantMeadow;
+
+            // Мягкий узор без дополнительной геометрии или генерации чанков.
+            float meadowHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+            float meadowNoise(float2 p)
+            {
+                float2 cell = floor(p), f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return lerp(lerp(meadowHash(cell), meadowHash(cell + float2(1, 0)), f.x),
+                            lerp(meadowHash(cell + float2(0, 1)), meadowHash(cell + 1.0), f.x), f.y);
+            }
+            float3 distantMeadow(float3 color, float3 pos)
+            {
+                float distanceToEye = distance(_WorldSpaceCameraPos.xyz, pos);
+                float fade = smoothstep(70.0, 150.0, distanceToEye) * _DistantMeadow;
+                if (fade <= 0.001) return color;
+                float patch = smoothstep(0.40, 0.68, meadowNoise(pos.xz * 0.021));
+                float grass = meadowNoise(pos.xz * 0.48);
+                float flecks = smoothstep(0.61, 0.78, meadowNoise(pos.xz * 0.7)) * patch;
+                float3 green = color * lerp(0.72, 1.35, grass);
+                return lerp(color, lerp(green, float3(0.65, 0.67, 0.37), flecks * 0.27), fade);
+            }
 
             struct appdata
             {
@@ -71,9 +102,13 @@ Shader "WindTurbinePark/RetroPS1"
             {
                 v2f o;
                 float4 clip = TransformObjectToHClip(v.vertex.xyz);
-                // снап в «низкое» разрешение по экрану — дрожащий край PS1
-                float2 grid = float2(_Snap, _Snap * 0.75);
-                clip.xy = floor(clip.xy / clip.w * grid) / grid * clip.w;
+                // снап в «низкое» разрешение по экрану — дрожащий край PS1.
+                // _Snap ≥ 639 (правый край ползунка) выключает снап: машина с ним «плыла», а накладки на ней рябили
+                if (_VertexJitter > 0.5 && _Snap < 639.0)
+                {
+                    float2 grid = float2(_Snap, _Snap * 0.75);
+                    clip.xy = floor(clip.xy / clip.w * grid) / grid * clip.w;
+                }
                 o.pos = clip;
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.nrm = TransformObjectToWorldNormal(v.normal);
@@ -95,12 +130,24 @@ Shader "WindTurbinePark/RetroPS1"
                 float3 amb = SampleSH(n) * _Ambient + unity_AmbientSky.rgb * 0.25;
                 amb = max(amb, unity_AmbientEquator.rgb * 0.18);
 
+                tex.rgb = distantMeadow(tex.rgb, i.worldPos);
                 float3 diffuse = tex.rgb * (ndl * mainLight.color + amb + _Ambient * 0.35);
+                #if defined(_ADDITIONAL_LIGHTS)
+                uint lightCount = GetAdditionalLightsCount();
+                for (uint li = 0u; li < lightCount; ++li)
+                {
+                    Light extra = GetAdditionalLight(li, i.worldPos, half4(1, 1, 1, 1));
+                    diffuse += tex.rgb * extra.color * extra.distanceAttenuation
+                             * extra.shadowAttenuation * saturate(dot(n, extra.direction));
+                }
+                #endif
+                diffuse += _EmissionColor.rgb;
 
                 float3 viewDir = normalize(_WorldSpaceCameraPos.xyz - i.worldPos);
                 float3 h = normalize(mainLight.direction + viewDir);
                 float spec = pow(saturate(dot(n, h)), _SpecPower) * _SpecIntensity;
-                diffuse += spec * mainLight.color;
+                float glint = pow(saturate(dot(n, h)), 48.0) * _MetalBloom * 2.5 * ndl;
+                diffuse += (spec + glint) * mainLight.color;
 
                 half4 o = half4(diffuse, tex.a);
                 o.rgb = MixFog(o.rgb, i.fogCoord);
@@ -169,10 +216,35 @@ Shader "WindTurbinePark/RetroPS1"
             sampler2D _MainTex;
             float4 _MainTex_ST;
             fixed4 _Color;
+            half4 _EmissionColor;
             float _Snap;
+            float _VertexJitter;
             float _Ambient;
             float _SpecPower;
             float _SpecIntensity;
+            float _MetalBloom;
+            float _DistantMeadow;
+
+            // Мягкий узор без дополнительной геометрии или генерации чанков.
+            float meadowHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+            float meadowNoise(float2 p)
+            {
+                float2 cell = floor(p), f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return lerp(lerp(meadowHash(cell), meadowHash(cell + float2(1, 0)), f.x),
+                            lerp(meadowHash(cell + float2(0, 1)), meadowHash(cell + 1.0), f.x), f.y);
+            }
+            float3 distantMeadow(float3 color, float3 pos)
+            {
+                float distanceToEye = distance(_WorldSpaceCameraPos.xyz, pos);
+                float fade = smoothstep(70.0, 150.0, distanceToEye) * _DistantMeadow;
+                if (fade <= 0.001) return color;
+                float patch = smoothstep(0.40, 0.68, meadowNoise(pos.xz * 0.021));
+                float grass = meadowNoise(pos.xz * 0.48);
+                float flecks = smoothstep(0.61, 0.78, meadowNoise(pos.xz * 0.7)) * patch;
+                float3 green = color * lerp(0.72, 1.35, grass);
+                return lerp(color, lerp(green, float3(0.65, 0.67, 0.37), flecks * 0.27), fade);
+            }
 
             struct appdata
             {
@@ -194,9 +266,12 @@ Shader "WindTurbinePark/RetroPS1"
             {
                 v2f o;
                 float4 clip = UnityObjectToClipPos(v.vertex);
-                // снап в «низкое» разрешение по экрану — дрожащий край PS1
-                float2 grid = float2(_Snap, _Snap * 0.75);
-                clip.xy = floor(clip.xy / clip.w * grid) / grid * clip.w;
+                // снап в «низкое» разрешение по экрану — дрожащий край PS1 (_Snap ≥ 639 — выключен, см. URP-ветку)
+                if (_VertexJitter > 0.5 && _Snap < 639.0)
+                {
+                    float2 grid = float2(_Snap, _Snap * 0.75);
+                    clip.xy = floor(clip.xy / clip.w * grid) / grid * clip.w;
+                }
                 o.pos = clip;
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.nrm = UnityObjectToWorldNormal(v.normal);
@@ -205,21 +280,23 @@ Shader "WindTurbinePark/RetroPS1"
                 return o;
             }
 
-            fixed4 frag (v2f i) : SV_Target
+            half4 frag (v2f i) : SV_Target
             {
                 fixed4 tex = tex2D(_MainTex, i.uv) * _Color;
                 float3 n = normalize(i.nrm);
                 float3 l = normalize(_WorldSpaceLightPos0.xyz);
                 float ndl = saturate(dot(n, l));
                 float3 amb = ShadeSH9(float4(n, 1.0)) * _Ambient;
-                float3 diffuse = tex.rgb * (ndl * _LightColor0.rgb + amb + _Ambient * 0.35);
+                tex.rgb = distantMeadow(tex.rgb, i.worldPos);
+                float3 diffuse = tex.rgb * (ndl * _LightColor0.rgb + amb + _Ambient * 0.35) + _EmissionColor.rgb;
 
                 float3 viewDir = normalize(_WorldSpaceCameraPos.xyz - i.worldPos);
                 float3 h = normalize(l + viewDir);
                 float spec = pow(saturate(dot(n, h)), _SpecPower) * _SpecIntensity;
-                diffuse += spec * _LightColor0.rgb;
+                float glint = pow(saturate(dot(n, h)), 48.0) * _MetalBloom * 2.5 * ndl;
+                diffuse += (spec + glint) * _LightColor0.rgb;
 
-                fixed4 o = fixed4(diffuse, tex.a);
+                half4 o = half4(diffuse, tex.a);
                 UNITY_APPLY_FOG(i.fogCoord, o);
                 return o;
             }

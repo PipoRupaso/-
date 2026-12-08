@@ -35,8 +35,35 @@ namespace WindTurbinePark
         private Vector3 _approachFrom;
         private LadderClimbZone _approachZone;
 
-        public bool IsClimbing => _ladder != null;
+        public bool IsClimbing => _ladder != null || _approachZone != null;
         public string CurrentPrompt { get; private set; }
+
+        /// <summary>Поворот тела по горизонтали, градусы.</summary>
+        public float Yaw => _yaw;
+        /// <summary>Наклон головы, градусы (вниз +).</summary>
+        public float Pitch => _pitch;
+
+        /// <summary>
+        /// Поставить взгляд. Нужно после высадки из машины: пока игрок сидел за рулём, этот скрипт был выключен,
+        /// и без вызова первый же кадр вернул бы взгляд туда, куда игрок смотрел до посадки.
+        /// </summary>
+        public void SetLook(float yaw, float pitch)
+        {
+            _yaw = yaw;
+            _pitch = Mathf.Clamp(pitch, -80f, 80f);
+            transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
+            if (view != null) view.transform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+        }
+
+        /// <summary>Сбросить скорость падения и состояние лестницы (при посадке в машину и после высадки).</summary>
+        public void ResetMotion()
+        {
+            _velocity = Vector3.zero;
+            _ladder = null;
+            _approachZone = null;
+            _approachFromTop = false;
+            CurrentPrompt = null;
+        }
 
         private void Awake()
         {
@@ -100,7 +127,7 @@ namespace WindTurbinePark
         {
             var zone = FindLadder(transform.position);
             if (zone == null) { CurrentPrompt = null; return; }
-            bool atTop = transform.position.y > zone.basePoint.y + zone.climbHeight - 2.0f;
+            bool atTop = transform.position.y > zone.Top.y - 2.0f;
             CurrentPrompt = atTop ? "E — спуститься по лестнице" : "E — взобраться";
         }
 
@@ -111,7 +138,7 @@ namespace WindTurbinePark
         /// </summary>
         private void StartApproach(LadderClimbZone zone)
         {
-            bool fromTop = transform.position.y > zone.basePoint.y + zone.climbHeight - 2.0f;
+            bool fromTop = transform.position.y > zone.Top.y - 2.0f;
             _approachZone = zone;
             _approachFrom = transform.position;
             _approachT = 0f;
@@ -131,15 +158,15 @@ namespace WindTurbinePark
 
             var z = _approachZone;
             Vector3 goal = _approachFromTop
-                ? z.SamplePoint(z.climbHeight) + z.faceDir.normalized * 0.35f
+                ? z.SamplePoint(z.climbHeight) + z.Face * 0.35f
                 : z.SamplePoint(0f);
             Vector3 pos = Vector3.Lerp(_approachFrom, goal, s);
-            _cc.enabled = false;
+            // Перемещение transform не пересоздаёт CharacterController каждый кадр.
             transform.position = pos;
-            _cc.enabled = true;
 
-            Quaternion face = Quaternion.LookRotation(-z.faceDir.normalized, Vector3.up);
+            Quaternion face = Quaternion.LookRotation(-z.Face, Vector3.up);
             transform.rotation = Quaternion.Slerp(transform.rotation, face, 8f * Time.deltaTime);
+            _yaw = transform.eulerAngles.y;
 
             if (t >= 1f)
             {
@@ -173,10 +200,11 @@ namespace WindTurbinePark
             }
             if (Cursor.lockState == CursorLockMode.Locked)
             {
-                _yaw += ParkInput.MouseX * mouseSensitivity;
+                // На лестнице тело направлено к ней: мышь управляет только высотой взгляда.
+                if (!IsClimbing) _yaw += ParkInput.MouseX * mouseSensitivity;
                 _pitch = Mathf.Clamp(_pitch - ParkInput.MouseY * mouseSensitivity, -80f, 80f);
             }
-            transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
+            if (!IsClimbing) transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
             view.transform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
         }
 
@@ -199,7 +227,6 @@ namespace WindTurbinePark
             motion.y = _velocity.y * Time.deltaTime;
             _cc.Move(motion);
 
-            CurrentPrompt = FindLadder(transform.position) != null ? "E — взобраться" : null;
         }
 
         private void ClimbUpdate()
@@ -209,13 +236,12 @@ namespace WindTurbinePark
             _climbH = Mathf.Clamp(_climbH, 0f, _ladder.climbHeight);
 
             Vector3 target = _ladder.SamplePoint(_climbH);
-            _cc.enabled = false;
             transform.position = Vector3.Lerp(transform.position, target, 12f * Time.deltaTime);
-            _cc.enabled = true;
 
             // лицом к лестнице
-            Quaternion face = Quaternion.LookRotation(-_ladder.faceDir.normalized, Vector3.up);
+            Quaternion face = Quaternion.LookRotation(-_ladder.Face, Vector3.up);
             transform.rotation = Quaternion.Slerp(transform.rotation, face, 10f * Time.deltaTime);
+            _yaw = transform.eulerAngles.y;
 
             CurrentPrompt = "W/S — вверх/вниз, E — отпустить";
             if (ParkInput.Down(interractKey) || ParkInput.JumpDown())
@@ -230,7 +256,7 @@ namespace WindTurbinePark
             // Шагаем наружу от башни (на настил) и чуть вперёд по площадке.
             if (_climbH >= _ladder.climbHeight - 0.02f && v > 0.05f)
             {
-                Vector3 n = _ladder.faceDir.normalized;
+                Vector3 n = _ladder.Face;
                 Vector3 step = _ladder.Top
                              + Vector3.up * (0.35f)
                              + n * 1.15f;
@@ -248,7 +274,7 @@ namespace WindTurbinePark
             // отходим от неё на шаг, чтобы не «прилипнуть» снова.
             if (_climbH <= 0.02f && v < -0.05f)
             {
-                Vector3 n = _ladder.faceDir.normalized;
+                Vector3 n = _ladder.Face;
                 Vector3 step = _ladder.SamplePoint(0f) + n * 0.85f;
                 _ladder = null;
                 _exitCooldown = 0.6f;

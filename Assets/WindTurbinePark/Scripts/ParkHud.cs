@@ -20,6 +20,12 @@ namespace WindTurbinePark
         [Tooltip("Показывать счётчик FPS")]
         public bool showFps = true;
 
+        /// <summary>
+        /// Подсказка от другой системы (например «F — сесть в машину»). Выставляется каждый кадр тем, кто её
+        /// показывает, и сбрасывается в null; лестничная подсказка PlayerClimber важнее.
+        /// </summary>
+        public static string ExtraPrompt;
+
         PlayerClimber _player;
         GrassInstancer _grass;
         GUIStyle _prompt, _small;
@@ -80,6 +86,7 @@ namespace WindTurbinePark
 
             // центральная подсказка «E — взобраться»
             string p = _player != null ? _player.CurrentPrompt : null;
+            if (string.IsNullOrEmpty(p)) p = ExtraPrompt;
             if (!string.IsNullOrEmpty(p))
             {
                 var size = _prompt.CalcSize(new GUIContent(p));
@@ -93,7 +100,7 @@ namespace WindTurbinePark
             if (showControls)
             {
                 string help = "WASD — идти · Shift — бежать · ПКМ/ЛКМ — мышь · " +
-                              "E — лестница · Esc — курсор";
+                              "E — лестница · F — машина · Esc — курсор";
                 GUI.Label(new Rect(14f, Screen.height - 30f, 900f, 24f), help, _small);
             }
             if (showFps)

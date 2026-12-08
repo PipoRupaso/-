@@ -74,9 +74,19 @@ Shader "WindTurbinePark/Grass"
             float4 _GrassWind;        // xy — направление, z — сила, w — порыв
             float  _GrassWindTime;
             float4 _PlayerPos;        // xyz — игрок, w — радиус приминания
+            float4 _GrassLodDistances;
+            float4 _GrassLodDensities;
             float4 _GrassView;        // x — ближний радиус, y — дальний,
                                       // z — дальний радиус, w — ширина фейда
+            float4 _GrassCarA;        // «лысый» прямоугольник под машиной: x, y — центр (x, z), z, w — куда смотрит нос
+            float4 _GrassCarB;        // x — полуширина, y — полудлина (0 — прямоугольника нет)
 
+            TEXTURE2D(_GrassTracks);
+            SAMPLER(sampler_GrassTracks);
+            float4 _GrassTrackArea;
+            float4 _GrassLamp0;
+            float4 _GrassLamp1;
+            float4 _GrassLampDir;
             StructuredBuffer<float4> _GrassMatrix;   // 2 float4 на кустик
 
             struct appdata
@@ -96,7 +106,19 @@ Shader "WindTurbinePark/Grass"
                 float  fogCoord   : TEXCOORD3;
                 float  distCam    : TEXCOORD4;
                 float  ring       : TEXCOORD5;   // 0 — крупный ярус, 1 — мелкий
+                float3 worldPos   : TEXCOORD6;
             };
+
+            // Для indirect-травы — собственная пара мягких конусов фар, без теней.
+            float GrassHeadlight(float3 pos, float4 lamp)
+            {
+                float3 delta = pos - lamp.xyz;
+                float d = length(delta);
+                float range = max(_GrassLampDir.w, 0.01);
+                float cone = smoothstep(0.72, 0.96, dot(delta / max(d, 0.001), normalize(_GrassLampDir.xyz + 0.00001)));
+                float edge = saturate(1.0 - d / range);
+                return lamp.w * cone * edge * edge / (1.0 + d * d * 0.025);
+            }
 
             float3 RotateY(float3 v, float a)
             {
@@ -107,7 +129,7 @@ Shader "WindTurbinePark/Grass"
 
             v2f vert (appdata v)
             {
-                v2f o;
+                v2f o = (v2f)0;
 
                 // буфер: 2 float4 на кустик
                 //   m0 = (позиция.xyz, высота_в_см * 8 + вариант)
@@ -133,14 +155,40 @@ Shader "WindTurbinePark/Grass"
                 // вершины и выборки текстуры — именно это и «пролагивало».
                 // Дальний ярус вблизи не рисуем, ближний вдали — тоже.
                 float distCam0 = distance(origin, _WorldSpaceCameraPos);
-                if (ring < 0.5 && distCam0 > _GrassView.x * 1.35) return o;
-                if (ring > 0.5 && distCam0 < _GrassView.x * 0.80) return o;
+                float lodDistance = distance(origin.xz, _PlayerPos.xz);
+                float transition = 2.0;
+                float targetDensity = lerp(_GrassLodDensities.x, _GrassLodDensities.y,
+                    smoothstep(_GrassLodDistances.x - transition, _GrassLodDistances.x + transition, lodDistance));
+                targetDensity = lerp(targetDensity, _GrassLodDensities.z,
+                    smoothstep(_GrassLodDistances.y - transition, _GrassLodDistances.y + transition, lodDistance));
+                targetDensity = lerp(targetDensity, _GrassLodDensities.w,
+                    smoothstep(_GrassLodDistances.z - transition, _GrassLodDistances.z + transition, lodDistance));
+                float lodFade = saturate((targetDensity - ring) * 0.75);
+
+                // Растительность остаётся под игроком и машиной; деформация ниже.
 
                 float h = saturate(v.vertex.y);       // 0 корень .. 1 кончик
                 // xz — половина ширины в единицах меша; множим на метры
                 float3 p = float3(v.vertex.x * width, v.vertex.y * height,
                                   v.vertex.z * width);
                 p = RotateY(p, rot);
+                // Прижимаем, но не удаляем растения под кузовом.
+                float2 carRel = origin.xz - _GrassCarA.xy;
+                float carAcross = carRel.x * _GrassCarA.w - carRel.y * _GrassCarA.z;
+                float carAlong = carRel.x * _GrassCarA.z + carRel.y * _GrassCarA.w;
+                float carPress = _GrassCarB.x > 0.0 && abs(carAcross) < _GrassCarB.x && abs(carAlong) < _GrassCarB.y ? 0.65 : 0.0;
+                p.y *= 1.0 - carPress;
+                p.xz += float2(_GrassCarA.z, _GrassCarA.w) * carPress * h * height * 0.65;
+                // Текстура — только недавние отпечатки в окне вокруг машины.
+                float2 trackOffset = abs(origin.xz - _GrassTrackArea.xy);
+                if (_GrassTrackArea.w > 0.5 && max(trackOffset.x, trackOffset.y) < _GrassTrackArea.z)
+                {
+                    float4 track = SAMPLE_TEXTURE2D_LOD(_GrassTracks, sampler_GrassTracks, frac(origin.xz / 64.0), 0);
+                    float amount = track.b;
+                    float2 direction = track.rg * 2.0 - 1.0;
+                    p.y *= 1.0 - amount * 0.78;
+                    p.xz += direction * amount * h * height * 0.72;
+                }
 
                 // ---- ветер: сдвиг растёт к кончику, корень стоит на месте
                 float2 windDir = normalize(_GrassWind.xy + float2(0.0001, 0.0001));
@@ -163,17 +211,19 @@ Shader "WindTurbinePark/Grass"
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                float sink = (1.0 - fade) * height * 1.05;
+                float sink = (1.0 - fade * lodFade) * height * 1.05;
 
                 float3 world = origin + p + wind + bend + float3(0, -sink, 0);
 
                 o.pos = TransformWorldToHClip(world);
-                o.uv = v.uv;
+                // Цветочные карточки — атлас 4 вариантов; трава использует полную текстуру.
+                o.uv = variant >= 4.0 ? float2((v.uv.x + floor(phase * (4.0 / 6.2831853))) * 0.25, v.uv.y) : v.uv;
                 o.heightFade = h;
                 o.variant = variant;
                 o.fogCoord = ComputeFogFactor(o.pos.z);
                 o.distCam = distCam;      // для сгущения цвета вдали
                 o.ring = ring;
+                o.worldPos = world;
                 return o;
             }
 
@@ -231,6 +281,10 @@ Shader "WindTurbinePark/Grass"
                 half3 rgb = albedo * (mainLight.color * ndl + amb) * ao
                           + albedo * mainLight.color * rim;
 
+                // При выключенных фарах вообще не считаем два конуса для каждого пикселя травы.
+                if (_GrassLamp0.w > 0.001)
+                    rgb += albedo * (GrassHeadlight(i.worldPos, _GrassLamp0) + GrassHeadlight(i.worldPos, _GrassLamp1)) * ao;
+
                 // лёгкая «фотографичность»: подъём тёмных мест
                 rgb = rgb / (1.0 + rgb * 0.18);
 
@@ -281,8 +335,17 @@ Shader "WindTurbinePark/Grass"
             float4 _GrassWind;
             float  _GrassWindTime;
             float4 _PlayerPos;
+            float4 _GrassLodDistances;
+            float4 _GrassLodDensities;
             float4 _GrassView;
+            float4 _GrassCarA;
+            float4 _GrassCarB;
 
+            sampler2D _GrassTracks;
+            float4 _GrassTrackArea;
+            float4 _GrassLamp0;
+            float4 _GrassLamp1;
+            float4 _GrassLampDir;
             StructuredBuffer<float4> _GrassMatrix;
 
             struct appdata
@@ -301,8 +364,20 @@ Shader "WindTurbinePark/Grass"
                 float variant : TEXCOORD2;
                 float distCam : TEXCOORD4;
                 float ring : TEXCOORD5;
+                float3 worldPos : TEXCOORD6;
                 UNITY_FOG_COORDS(3)
             };
+
+            // Для indirect-травы — собственная пара мягких конусов фар, без теней.
+            float GrassHeadlight(float3 pos, float4 lamp)
+            {
+                float3 delta = pos - lamp.xyz;
+                float d = length(delta);
+                float range = max(_GrassLampDir.w, 0.01);
+                float cone = smoothstep(0.72, 0.96, dot(delta / max(d, 0.001), normalize(_GrassLampDir.xyz + 0.00001)));
+                float edge = saturate(1.0 - d / range);
+                return lamp.w * cone * edge * edge / (1.0 + d * d * 0.025);
+            }
 
             float3 RotateY(float3 v, float a)
             {
@@ -313,7 +388,7 @@ Shader "WindTurbinePark/Grass"
 
             v2f vert (appdata v)
             {
-                v2f o;
+                v2f o = (v2f)0;
                 float4 m0 = _GrassMatrix[v.iid * 2 + 0];
                 float4 m1 = _GrassMatrix[v.iid * 2 + 1];
 
@@ -330,13 +405,39 @@ Shader "WindTurbinePark/Grass"
 
                 // ярус (см. URP-ветку): 0 — крупный ближний, 1 — мелкий дальний
                 float distCam0 = distance(origin, _WorldSpaceCameraPos);
-                if (ring < 0.5 && distCam0 > _GrassView.x * 1.35) return o;
-                if (ring > 0.5 && distCam0 < _GrassView.x * 0.80) return o;
+                float lodDistance = distance(origin.xz, _PlayerPos.xz);
+                float transition = 2.0;
+                float targetDensity = lerp(_GrassLodDensities.x, _GrassLodDensities.y,
+                    smoothstep(_GrassLodDistances.x - transition, _GrassLodDistances.x + transition, lodDistance));
+                targetDensity = lerp(targetDensity, _GrassLodDensities.z,
+                    smoothstep(_GrassLodDistances.y - transition, _GrassLodDistances.y + transition, lodDistance));
+                targetDensity = lerp(targetDensity, _GrassLodDensities.w,
+                    smoothstep(_GrassLodDistances.z - transition, _GrassLodDistances.z + transition, lodDistance));
+                float lodFade = saturate((targetDensity - ring) * 0.75);
+
+                // Растительность остаётся под игроком и машиной; деформация ниже.
 
                 float h = saturate(v.vertex.y);
                 float3 p = float3(v.vertex.x * width, v.vertex.y * height,
                                   v.vertex.z * width);
                 p = RotateY(p, rot);
+                // Прижимаем, но не удаляем растения под кузовом.
+                float2 carRel = origin.xz - _GrassCarA.xy;
+                float carAcross = carRel.x * _GrassCarA.w - carRel.y * _GrassCarA.z;
+                float carAlong = carRel.x * _GrassCarA.z + carRel.y * _GrassCarA.w;
+                float carPress = _GrassCarB.x > 0.0 && abs(carAcross) < _GrassCarB.x && abs(carAlong) < _GrassCarB.y ? 0.65 : 0.0;
+                p.y *= 1.0 - carPress;
+                p.xz += float2(_GrassCarA.z, _GrassCarA.w) * carPress * h * height * 0.65;
+                // Текстура — только недавние отпечатки в окне вокруг машины.
+                float2 trackOffset = abs(origin.xz - _GrassTrackArea.xy);
+                if (_GrassTrackArea.w > 0.5 && max(trackOffset.x, trackOffset.y) < _GrassTrackArea.z)
+                {
+                    float4 track = tex2Dlod(_GrassTracks, float4(frac(origin.xz / 64.0), 0, 0));
+                    float amount = track.b;
+                    float2 direction = track.rg * 2.0 - 1.0;
+                    p.y *= 1.0 - amount * 0.78;
+                    p.xz += direction * amount * h * height * 0.72;
+                }
 
                 float2 windDir = normalize(_GrassWind.xy + float2(0.0001, 0.0001));
                 float windStr = _GrassWind.z * _GrassWind.w;
@@ -356,15 +457,17 @@ Shader "WindTurbinePark/Grass"
                 // в землю — так круг травы не выглядит «проплешиной»
                 float distCam = distCam0;
                 float fade = saturate((_GrassView.z - distCam) / max(0.01, _GrassView.w));
-                float sink = (1.0 - fade) * height * 1.05;
+                float sink = (1.0 - fade * lodFade) * height * 1.05;
 
                 float3 world = origin + p + wind + bend + float3(0, -sink, 0);
                 o.pos = UnityWorldToClipPos(world);
-                o.uv = v.uv;
+                // Цветочные карточки — атлас 4 вариантов; трава использует полную текстуру.
+                o.uv = variant >= 4.0 ? float2((v.uv.x + floor(phase * (4.0 / 6.2831853))) * 0.25, v.uv.y) : v.uv;
                 o.heightFade = h;
                 o.variant = variant;
                 o.distCam = distCam;      // для сгущения цвета вдали
                 o.ring = ring;
+                o.worldPos = world;
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
@@ -407,6 +510,9 @@ Shader "WindTurbinePark/Grass"
                 fixed3 rgb = albedo * (_LightColor0.rgb * ndl +
                                        ShadeSH9(float4(0, 1, 0, 1)) * _Ambient) * ao
                            + albedo * _LightColor0.rgb * rim;
+                // При выключенных фарах вообще не считаем два конуса для каждого пикселя травы.
+                if (_GrassLamp0.w > 0.001)
+                    rgb += albedo * (GrassHeadlight(i.worldPos, _GrassLamp0) + GrassHeadlight(i.worldPos, _GrassLamp1)) * ao;
                 rgb = rgb / (1.0 + rgb * 0.18);
 
                 fixed4 result = fixed4(rgb, 1);
