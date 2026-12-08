@@ -122,7 +122,13 @@ Shader "WindTurbinePark/Grass"
 
             // Гасит насыщенность, сохраняя яркость: цвет «пыльный», как у травы
             // на солнце, а не кислотно-зелёный.
-            float3 Desaturate(float3 c, float keep)
+            // ВАЖНО: имя НЕ Desaturate. URP объявляет real3 Desaturate(real3, real)
+            // в Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl,
+            // и он попадает сюда по цепочке Core.hlsl -> ShaderVariablesFunctions.hlsl
+            // -> Debug/DebuggingCommon.hlsl -> Color.hlsl. Второе определение функции —
+            // ошибка компиляции шейдера, и ТРАВА НЕ РИСОВАЛАСЬ ВООБЩЕ (так вышло в v14e).
+            // Свои функции в шейдерах проекта называем с префиксом (Grass.../Park...).
+            float3 GrassDull(float3 c, float keep)
             {
                 float l = dot(c, float3(0.299, 0.587, 0.114));
                 return lerp(l.xxx, c, keep);
@@ -274,7 +280,7 @@ Shader "WindTurbinePark/Grass"
                 baseCol = lerp(baseCol * 1.12, baseCol, dense);
                 // НАСЫЩЕННОСТЬ: текстура травы и так зелёная, а поверх работают
                 // ещё блум и квантование — получался «зелёный перебор».
-                baseCol = Desaturate(baseCol, 0.78);
+                baseCol = GrassDull(baseCol, 0.78);
                 half3 albedo = tex.rgb * (isFlower ? _Color.rgb : baseCol);
 
                 // --- объём: нормаль «в стороны», поэтому свет лепит кустик
@@ -392,7 +398,13 @@ Shader "WindTurbinePark/Grass"
 
             // Гасит насыщенность, сохраняя яркость: цвет «пыльный», как у травы
             // на солнце, а не кислотно-зелёный.
-            float3 Desaturate(float3 c, float keep)
+            // ВАЖНО: имя НЕ Desaturate. URP объявляет real3 Desaturate(real3, real)
+            // в Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl,
+            // и он попадает сюда по цепочке Core.hlsl -> ShaderVariablesFunctions.hlsl
+            // -> Debug/DebuggingCommon.hlsl -> Color.hlsl. Второе определение функции —
+            // ошибка компиляции шейдера, и ТРАВА НЕ РИСОВАЛАСЬ ВООБЩЕ (так вышло в v14e).
+            // Свои функции в шейдерах проекта называем с префиксом (Grass.../Park...).
+            float3 GrassDull(float3 c, float keep)
             {
                 float l = dot(c, float3(0.299, 0.587, 0.114));
                 return lerp(l.xxx, c, keep);
@@ -519,7 +531,7 @@ Shader "WindTurbinePark/Grass"
                                       smoothstep(0.0, 1.0, h));
                 float dense = saturate(1.0 - i.distCam / 90.0);
                 baseCol = lerp(baseCol * 1.12, baseCol, dense);
-                baseCol = Desaturate(baseCol, 0.78);      // см. URP-ветку
+                baseCol = GrassDull(baseCol, 0.78);      // см. URP-ветку
                 fixed3 albedo = tex.rgb * (isFlower ? _Color.rgb : baseCol);
 
                 float3 up = float3(0.35, 0.9, 0.35);

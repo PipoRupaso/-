@@ -233,6 +233,7 @@ def must_have(names: set[str]) -> list[str]:
         ROOT + "/Shaders/GrassTuft.shader",
         ROOT + "/Scripts/GrassCells.cs",
         ROOT + "/Scripts/GrassInstancer.cs",
+        ROOT + "/Scripts/ParkMaterialGuard.cs",
         ROOT + "/Scripts/ParkGround.cs",
         ROOT + "/Editor/UazBuilder.cs",
         ROOT + "/Editor/WtgTools.cs",

@@ -41,7 +41,7 @@ export const SETS = [
 const REAL_PARK = [
   'ParkInput.cs', 'ParkFind.cs', 'DaylightCycle.cs', 'GroundMist.cs', 'RetroPost.cs', 'PlayerClimber.cs', 'LadderClimbZone.cs', 'ParkHud.cs',
   'FirstPersonRig.cs', 'RetroPixelBoost.cs', 'TerrainField.cs', 'DoorController.cs',
-  'ParkGround.cs', 'GrassCells.cs', 'GrassInstancer.cs',
+  'ParkGround.cs', 'GrassCells.cs', 'GrassInstancer.cs', 'ParkMaterialGuard.cs',
 ];
 
 const ENTRY = `class __CheckEntry { static void Main() { } }\n`;

@@ -1202,6 +1202,58 @@ def check_shader_locals(problems):
                         f"но не объявлена — шейдер не скомпилируется"))
 
 
+# Функции из HLSL-библиотеки Unity (URP/Core), которые приходят в шейдер проекта
+# по цепочке #include. Своя функция с таким же именем — ПОВТОРНОЕ ОПРЕДЕЛЕНИЕ
+# и ошибка компиляции: шейдер не собирается, материал рисуется внутренним
+# ErrorShader'ом Unity, то есть ярко-розовым, а геометрия пропадает.
+#
+# Реальный случай (v14e): в GrassTuft.shader появилась своя функция Desaturate,
+# а URP объявляет real3 Desaturate(real3, real) в core/Color.hlsl, который
+# приходит туда через Core.hlsl -> ShaderVariablesFunctions.hlsl ->
+# Debug/DebuggingCommon.hlsl. Итог: трава не рисовалась вообще, под машиной
+# висело розовое пятно, и по скриншоту причину не видно.
+# Список собран по ShaderLibrary пакетов com.unity.render-pipelines.core и
+# universal (164 файла). Свои функции в шейдерах проекта называем с префиксом.
+UNITY_HLSL_FUNCS = set("""
+Desaturate Saturate LinearToSRGB SRGBToLinear SRGBToLinearFloat
+RotateAroundY RotateAroundAxis TransformObjectToWorld TransformWorldToObject
+GetMainLight GetAdditionalLight GetShadowCoord SampleSH ShadeSH9
+BlendNormalize BlendScreen BlendOverlay BlendSoftLight BlendHardLight
+ComputeFogFactor MixFog TransformWorldToHClip TransformObjectToHClip
+SafeNormalize ApplyDecalToSurfaceData EncodeBSDF Luminance Max3 Min3 Avg3
+WhiteComplement PositivePow Pow4 Pow5 Pow22 Log2 Log10 FastSRGBLinearConversion
+""".split())
+
+SHADER_FUNC_DEF = re.compile(
+    r"^\s*(?:half|float|real|fixed|void|uint|int|bool)[1-4]?"
+    r"(?:x[1-4])?\s+([A-Za-z_]\w*)\s*\(", re.M)
+
+
+def check_shader_name_clash(problems):
+    """Своя функция шейдера с именем из HLSL-библиотеки Unity = не компилируется.
+
+    Ловится ДО Unity: иначе пользователь видит только «трава пропала» и розовое
+    пятно, а настоящая причина — строка «Shader error ... redefinition» в Console.
+    """
+    for path in sorted(glob.glob(os.path.join(REPO, "Assets", "**", "*.shader"),
+                                 recursive=True)):
+        src = re.sub(r"//[^\n]*", "", open(path, encoding="utf-8-sig").read())
+        seen = set()
+        for m in SHADER_FUNC_DEF.finditer(src):
+            name = m.group(1)
+            if name in ("vert", "frag", "main", "vertShadow", "fragShadow"):
+                continue                     # так называются точки входа — это норма
+            if name in seen:
+                continue
+            seen.add(name)
+            if name in UNITY_HLSL_FUNCS:
+                line = src[:m.start()].count("\n") + 1
+                problems.append((path,
+                    f"строка ~{line}: своя функция «{name}» совпадает с именем из "
+                    f"HLSL-библиотеки Unity — будет повторное определение, шейдер "
+                    f"не скомпилируется (переименуйте, например в Grass{name})"))
+
+
 def main():
     files = read_files()
     problems = []
@@ -1225,6 +1277,7 @@ def main():
     check_static_class_members(files, problems)
     check_shaders(problems)
     check_shader_locals(problems)
+    check_shader_name_clash(problems)
 
     seen, uniq = set(), []
     for p in problems:

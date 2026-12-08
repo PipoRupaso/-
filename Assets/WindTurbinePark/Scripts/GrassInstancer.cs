@@ -263,15 +263,28 @@ namespace WindTurbinePark
         public void Build()
         {
             ResolveRefs();
-            if (grassShader == null || !grassShader.isSupported)
+            // ДИАГНОСТИКА. Раньше эти два случая писали LogWarning, который в
+            // бурном потоке Console легко пропустить, — и «трава пропала» выглядело
+            // необъяснимо. Теперь это LogError с точным адресом причины.
+            if (grassShader == null)
             {
-                Debug.LogWarning("[ВЭУ] шейдер травы WindTurbinePark/Grass не скомпилировался — " +
-                                 "трава не рисуется. Ищите в Console строку «Shader error».");
+                Debug.LogError("[ВЭУ] шейдер травы WindTurbinePark/Grass НЕ НАЙДЕН — трава не рисуется. " +
+                               "Проверьте, что Assets/WindTurbinePark/Shaders/GrassTuft.shader импортирован.");
+                return;
+            }
+            if (!grassShader.isSupported)
+            {
+                // именно отсюда берётся «розовое пятно вместо травы»: Unity рисует
+                // материал внутренним ErrorShader'ом. Нужен текст из Console.
+                Debug.LogError("[ВЭУ] шейдер травы WindTurbinePark/Grass НЕ СКОМПИЛИРОВАЛСЯ — травы не будет. " +
+                               "В Console найдите строку «Shader error in 'WindTurbinePark/Grass'»: " +
+                               "в ней указан номер строки — пришлите её, и причина уйдёт за минуту.");
+                _built = true;
                 return;
             }
             if (bladeTextures == null || bladeTextures.Length == 0)
             {
-                Debug.LogWarning("[ВЭУ] нет текстур травинок (Textures/tuft_*.png)");
+                Debug.LogError("[ВЭУ] нет текстур травинок (Resources/Grass/tuft_*.png) — трава не рисуется.");
                 return;
             }
 
