@@ -120,6 +120,14 @@ Shader "WindTurbinePark/Grass"
                 return lamp.w * cone * edge * edge / (1.0 + d * d * 0.025);
             }
 
+            // Гасит насыщенность, сохраняя яркость: цвет «пыльный», как у травы
+            // на солнце, а не кислотно-зелёный.
+            float3 Desaturate(float3 c, float keep)
+            {
+                float l = dot(c, float3(0.299, 0.587, 0.114));
+                return lerp(l.xxx, c, keep);
+            }
+
             float3 RotateY(float3 v, float a)
             {
                 float s, c;
@@ -264,6 +272,9 @@ Shader "WindTurbinePark/Grass"
                 // «растворяется» и поле выглядит лысым
                 float dense = saturate(1.0 - i.distCam / 90.0);
                 baseCol = lerp(baseCol * 1.12, baseCol, dense);
+                // НАСЫЩЕННОСТЬ: текстура травы и так зелёная, а поверх работают
+                // ещё блум и квантование — получался «зелёный перебор».
+                baseCol = Desaturate(baseCol, 0.78);
                 half3 albedo = tex.rgb * (isFlower ? _Color.rgb : baseCol);
 
                 // --- объём: нормаль «в стороны», поэтому свет лепит кустик
@@ -279,7 +290,7 @@ Shader "WindTurbinePark/Grass"
                 float ao = lerp(0.32, 1.0, smoothstep(0.0, 0.85, h));
 
                 half3 rgb = albedo * (mainLight.color * ndl + amb) * ao
-                          + albedo * mainLight.color * rim;
+                          + albedo * mainLight.color * rim * 0.6;
 
                 // При выключенных фарах вообще не считаем два конуса для каждого пикселя травы.
                 if (_GrassLamp0.w > 0.001)
@@ -377,6 +388,14 @@ Shader "WindTurbinePark/Grass"
                 float cone = smoothstep(0.72, 0.96, dot(delta / max(d, 0.001), normalize(_GrassLampDir.xyz + 0.00001)));
                 float edge = saturate(1.0 - d / range);
                 return lamp.w * cone * edge * edge / (1.0 + d * d * 0.025);
+            }
+
+            // Гасит насыщенность, сохраняя яркость: цвет «пыльный», как у травы
+            // на солнце, а не кислотно-зелёный.
+            float3 Desaturate(float3 c, float keep)
+            {
+                float l = dot(c, float3(0.299, 0.587, 0.114));
+                return lerp(l.xxx, c, keep);
             }
 
             float3 RotateY(float3 v, float a)
@@ -500,6 +519,7 @@ Shader "WindTurbinePark/Grass"
                                       smoothstep(0.0, 1.0, h));
                 float dense = saturate(1.0 - i.distCam / 90.0);
                 baseCol = lerp(baseCol * 1.12, baseCol, dense);
+                baseCol = Desaturate(baseCol, 0.78);      // см. URP-ветку
                 fixed3 albedo = tex.rgb * (isFlower ? _Color.rgb : baseCol);
 
                 float3 up = float3(0.35, 0.9, 0.35);
@@ -509,7 +529,7 @@ Shader "WindTurbinePark/Grass"
 
                 fixed3 rgb = albedo * (_LightColor0.rgb * ndl +
                                        ShadeSH9(float4(0, 1, 0, 1)) * _Ambient) * ao
-                           + albedo * _LightColor0.rgb * rim;
+                           + albedo * _LightColor0.rgb * rim * 0.6;
                 // При выключенных фарах вообще не считаем два конуса для каждого пикселя травы.
                 if (_GrassLamp0.w > 0.001)
                     rgb += albedo * (GrassHeadlight(i.worldPos, _GrassLamp0) + GrassHeadlight(i.worldPos, _GrassLamp1)) * ao;

@@ -495,18 +495,28 @@ namespace WindTurbinePark
             // Проверяем не 300 кустиков по отдельности, а одну ячейку 12×12 м.
             // Видимые ячейки копируются в массив подряд (Array.Copy — это memcpy), а DrawMeshInstancedIndirect
             // рисует ровно столько инстансов, сколько реально в кадре.
+            // ПЛАВНОЕ ПОЯВЛЕНИЕ. Раньше ячейка появлялась сразу целиком: пока
+            // её считали, травы не было, потом раз — 300 кустиков. На шаге
+            // игрока это читалось как дёргание. Теперь у каждой ячейки есть
+            // «проявленная» доля, которая догоняет настоящую за ~0.35 с, а
+            // хвост кустиков плавно приподнимается из земли (см. _GrassReveal).
+            // сглаживание по времени, а не «+N за кадр»: при просадке FPS доля
+            // всё равно догоняет цель плавно, без рывка
+            float grow = Mathf.Clamp01(Time.deltaTime * 6f);
             int n = 0;
             List<GrassCells.Cell> order = _cells.Order;
             for (int c = 0; c < order.Count; c++)
             {
                 GrassCells.Cell cell = order[c];
                 if (cell.count <= 0 || cell.data == null) continue;
+                if (cell.shown < cell.count - 0.5f)
+                    cell.shown = Mathf.Lerp(cell.shown, cell.count, grow);
                 // ВАЖНО: y — реальная высота земли в этой ячейке, а не 0!
                 // Игрок стоит на 100+ м, и проверка точки на y=0 отсекала все
                 // ячейки нижней плоскостью камеры: трава появлялась только
                 // когда смотришь вниз.
                 if (!CellVisible(new Vector3(cell.x, cell.groundY, cell.z), cellSize * 0.75f + 2f)) continue;
-                int take = Mathf.Min(cell.count, budget - n);
+                int take = Mathf.Min(Mathf.FloorToInt(cell.shown), budget - n);
                 if (take <= 0) break;
                 Array.Copy(cell.data, 0, _upload, n * 2, take * 2);
                 n += take;

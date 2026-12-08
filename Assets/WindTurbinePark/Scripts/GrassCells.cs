@@ -70,6 +70,7 @@ namespace WindTurbinePark
             public float dist;              // расстояние до игрока на момент последнего плана, м
             public Vector4[] data;          // 2 float4 на кустик: (x, y, z, высота·8+вариант), (поворот, фаза, ярус, ширина)
             public int count;               // сколько кустиков уже можно показывать
+            public float shown;             // сколько из них уже «проявилось» (плавное появление)
             public int code = -1;           // код кольца, под который заполнены данные (-1 — пусто)
             public bool complete;           // набор доделан
             internal Job job;               // активное задание (или null)
@@ -440,11 +441,15 @@ namespace WindTurbinePark
             {
                 Put(cell.data);
                 cell.data = j.buf;
+                // смена плотности: набор уже был виден, второй раз проявлять
+                // его не надо — иначе при каждом шаге трава «мигает»
+                cell.shown = j.n;
             }
             cell.code = j.code;
             cell.count = j.n;
             cell.complete = true;
             cell.job = null;
+            if (cell.shown > cell.count) cell.shown = cell.count;
         }
 
         void Prepare(Job j)
@@ -455,6 +460,7 @@ namespace WindTurbinePark
             if (j.direct)
             {
                 cell.data = j.buf; cell.count = 0; cell.code = j.code; cell.complete = false;
+                cell.shown = 0f;                       // новая ячейка проявляется плавно
             }
             if (!_p.cutRoads) return;
             if (cell.maskReady)

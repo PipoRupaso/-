@@ -1175,6 +1175,51 @@ namespace UazSim
             Check(!float.IsNaN(car.transform.position.y), "числа конечны");
         }
 
+        /// <summary>
+        /// Стоп-сигналы должны не только светиться, но и освещать сцену:
+        /// у каждого фонаря обязателен источник света, который включается на
+        /// тормозе и светит назад.
+        /// </summary>
+        static void TailLights()
+        {
+            Say("== стоп-сигналы: светят на землю и кузов сзади");
+            World.Reset();
+            var g = new Ground("M_field_grass");
+            var car = BuildCar(g, new Vector3(0, 0.0f, 0), 0f);
+            car.keyboardInput = false;
+            car.gameObject.AddComponent<UazVehicleVisuals>();
+            Step(120);                       // ждём готовности машины (Start визуала)
+            car.SetDriver(true);
+            Step(20);
+
+            var visuals = car.GetComponent<UazVehicleVisuals>();
+            Check(visuals != null, "визуал машины есть");
+            var lights = new List<Light>();
+            foreach (var l in World.FindAll<Light>()) if (l.name.StartsWith("Taillight_")) lights.Add(l);
+            Say("   источников стоп-сигналов: " + lights.Count);
+            Check(lights.Count == 2, "у обеих задних фар есть источник света");
+            foreach (var l in lights)
+            {
+                Check(l.type == LightType.Spot && l.spotAngle > 80f && l.range > 4f,
+                      "стоп-сигнал «" + l.name + "» — широкий конус с запасом дальности");
+                float z = Vector3.Dot(l.transform.forward, car.transform.forward);
+                Check(z < -0.7f, "стоп-сигнал «" + l.name + "» светит назад, а не вперёд");
+                Check(l.color.r > 0.8f && l.color.g < 0.4f, "цвет стоп-сигнала красный");
+                Check(!l.enabled, "на стоянке без тормоза свет выключен");
+            }
+
+            car.cmdBrake = 1f;
+            Step(3);
+            int on = 0;
+            foreach (var l in lights) if (l.enabled && l.intensity > 0.5f) on++;
+            Check(on == 2, "нажали тормоз — оба стоп-сигнала светят");
+            car.cmdBrake = 0f;
+            Step(60);
+            on = 0;
+            foreach (var l in lights) if (l.enabled) on++;
+            Check(on == 0, "отпустили тормоз — свет погас");
+        }
+
         public static int Main()
         {
             string input = (Console.In.ReadToEnd() ?? "").Trim();
@@ -1211,6 +1256,7 @@ namespace UazSim
                 new KeyValuePair<string, Action>("wheelgrass", WheelGrass),
                 new KeyValuePair<string, Action>("ladderworld", LadderWorld),
                 new KeyValuePair<string, Action>("postdefaults", PostDefaults),
+                new KeyValuePair<string, Action>("taillights", TailLights),
                 new KeyValuePair<string, Action>("daypresets", DayPresets),
                 new KeyValuePair<string, Action>("grassstart", GrassStartBudget),
                 new KeyValuePair<string, Action>("grassstablelod", GrassStableLod),

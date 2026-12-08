@@ -59,6 +59,9 @@ namespace WindTurbinePark
 
         ParkSky _sky;
         GroundMist _mist;
+        Camera _cam;
+        Color _camBgDay = new Color(0.66f, 0.71f, 0.72f);
+        bool _camBgSaved;
         float _hour;
         // -1: автоматическое утро, 0: выключено, 1: включено клавишей 5.
         int _fogOverride = -1;
@@ -145,6 +148,19 @@ namespace WindTurbinePark
             Apply(force: true);
         }
 
+        /// <summary>
+        /// Коэффициент догоняющей интерполяции за один вызов Apply.
+        ///
+        /// Раньше везде стояло жёсткое 0.08 «на вызов», а Apply вызывается
+        /// 20 раз в секунду — значит переход занимал около секунды И шёл
+        /// ступеньками по 20 Гц: глаз видел именно рывки света. Теперь шаг
+        /// считается от времени между вызовами (постоянная времени 0.45 с),
+        /// поэтому картинка меняется линейно во времени и одинаково плавно
+        /// при любом FPS. Само прореживание оставлено: RenderSettings дёшево
+        /// не обновлять каждый кадр.
+        /// </summary>
+        float Smooth => 1f - Mathf.Exp(-Mathf.Max(1e-4f, _applyStep) / 0.45f);
+
         public void Apply(bool force)
         {
             float h;
@@ -198,11 +214,14 @@ namespace WindTurbinePark
                 {
                     c = Color.Lerp(sunColorLow, new Color(1f, 0.82f, 0.62f), 0.35f);
                 }
-                sun.color = force ? c : Color.Lerp(sun.color, c, 0.08f);
+                sun.color = force ? c : Color.Lerp(sun.color, c, Smooth);
+                // НОЧЬ ЧЁРНАЯ: раньше минимум был 0.06 от дневной яркости —
+                // на 1.25 это 0.075, и с мягким ambient поле оставалось
+                // серым. Теперь ночью света почти нет: только тусклая луна.
                 float target = alwaysSunset
                     ? Mathf.Max(sunIntensity * 0.95f, 1.15f)     // ярко, но по-тёплому
-                    : Mathf.Lerp(0.06f, sunIntensity, t);
-                sun.intensity = force ? target : Mathf.Lerp(sun.intensity, target, 0.08f);
+                    : Mathf.Lerp(0.008f, sunIntensity, Mathf.Pow(t, 0.6f));
+                sun.intensity = force ? target : Mathf.Lerp(sun.intensity, target, Smooth);
 
                 // тени тоже делаем мягкими и длинными, как на закате
                 sun.shadows = LightShadows.Soft;
@@ -212,7 +231,9 @@ namespace WindTurbinePark
             float dn = alwaysSunset ? 0.75f
                 : Mathf.Clamp01(Mathf.Sin(Mathf.Clamp01(Mathf.InverseLerp(5f, 19.5f, h)) * Mathf.PI) * 1.3f);
             Color fogDay = new Color(0.66f, 0.71f, 0.72f);
-            Color fogNight = new Color(0.05f, 0.07f, 0.12f);
+            // ночной туман почти чёрный: именно он «подсвечивал» дали и делал
+            // ночь серой вместо чёрной
+            Color fogNight = new Color(0.004f, 0.005f, 0.008f);
             Color fogDusk = new Color(0.86f, 0.58f, 0.42f);
             Color fogCol = Color.Lerp(fogNight, fogDay, dn);
             float dusk = alwaysSunset ? 0.85f
@@ -224,7 +245,7 @@ namespace WindTurbinePark
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.Linear;
                 RenderSettings.fogColor = force ? fogCol
-                    : Color.Lerp(RenderSettings.fogColor, fogCol, 0.08f);
+                    : Color.Lerp(RenderSettings.fogColor, fogCol, Smooth);
                 // на большой карте дальность тумана тоже большая
                 float morningFog = _fogOverride >= 0 ? _fogOverride :
                     (alwaysSunset ? 0f : Mathf.Clamp01(1f - Mathf.Abs(h - 7.5f) / 2f));
@@ -233,15 +254,26 @@ namespace WindTurbinePark
                 RenderSettings.fogEndDistance = Mathf.Lerp(Mathf.Lerp(2600f, 7000f, dn), 250f, morningFog);
             }
 
+            // Фон камеры (clear) тоже чернеет: за куполом неба иначе видна
+            // серая заливка по краям кадра.
+            if (_cam == null) _cam = Camera.main;
+            if (_cam != null)
+            {
+                if (!_camBgSaved) { _camBgDay = _cam.backgroundColor; _camBgSaved = true; }
+                _cam.backgroundColor = Color.Lerp(Color.black, _camBgDay, dn);
+            }
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            Color ambSky = Color.Lerp(new Color(0.06f, 0.09f, 0.16f),
+            // Ночь: ambient почти нулевой. Раньше «небо» ambient было
+            // 0.06/0.09/0.16 — на тёмных материалах это давало серую дымку,
+            // и чёрная ночь не получалась.
+            Color ambSky = Color.Lerp(new Color(0.006f, 0.008f, 0.014f),
                                       new Color(0.52f, 0.58f, 0.66f), dn);
             RenderSettings.ambientSkyColor = ambSky;
             // НЕЙТРАЛЬНЫЙ подсвет: раньше «экватор» был зеленее красного
             // (0.44, 0.46, 0.44) — металл и трава выглядели болотно-зелёными.
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.04f, 0.06f, 0.10f),
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.004f, 0.005f, 0.009f),
                                       new Color(0.46f, 0.46f, 0.45f), dn);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.02f, 0.03f, 0.05f),
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.002f, 0.002f, 0.003f),
                                       new Color(0.30f, 0.29f, 0.27f), dn);
 
             // ---- небо и облака ---------------------------------------------
@@ -249,13 +281,14 @@ namespace WindTurbinePark
             {
                 _sky.night = 1f - dn;
                 if (sun != null) _sky.sunDirection = -sun.transform.forward;
-                Color zen = Color.Lerp(new Color(0.001f, 0.002f, 0.004f),
-                                       new Color(0.20f, 0.42f, 0.78f), dn);
-                Color hor = Color.Lerp(new Color(0.004f, 0.006f, 0.012f),
-                                       new Color(0.68f, 0.79f, 0.90f), dn);
+                // НОЧЬ: небо ровно чёрное (0, 0, 0). Раньше в зените было
+                // 0.001/0.002/0.004, а у горизонта 0.004/0.006/0.012 — на
+                // тёмном экране это и читалось как «серое» небо.
+                Color zen = Color.Lerp(Color.black, new Color(0.20f, 0.42f, 0.78f), dn);
+                Color hor = Color.Lerp(Color.black, new Color(0.68f, 0.79f, 0.90f), dn);
                 hor = Color.Lerp(hor, new Color(0.95f, 0.62f, 0.42f), dusk * 0.5f);
-                _sky.zenith = force ? zen : Color.Lerp(_sky.zenith, zen, 0.08f);
-                _sky.horizon = force ? hor : Color.Lerp(_sky.horizon, hor, 0.08f);
+                _sky.zenith = force ? zen : Color.Lerp(_sky.zenith, zen, Smooth);
+                _sky.horizon = force ? hor : Color.Lerp(_sky.horizon, hor, Smooth);
                 if (alwaysSunset)
                 {
                     // закат: тёмно-синий верх, золотая полоса у горизонта,
@@ -268,16 +301,18 @@ namespace WindTurbinePark
                     // присваиваются ПОСЛЕ выбора режима.
                     Color zenSunset = new Color(0.13f, 0.17f, 0.38f);
                     Color horSunset = new Color(1.00f, 0.62f, 0.36f);
-                    _sky.zenith = Color.Lerp(_sky.zenith, zenSunset, force ? 1f : 0.10f);
-                    _sky.horizon = Color.Lerp(_sky.horizon, horSunset, force ? 1f : 0.10f);
+                    _sky.zenith = Color.Lerp(_sky.zenith, zenSunset, force ? 1f : Smooth);
+                    _sky.horizon = Color.Lerp(_sky.horizon, horSunset, force ? 1f : Smooth);
                     _sky.cloudLit = new Color(1f, 0.78f, 0.58f);
                     _sky.cloudShade = new Color(0.42f, 0.36f, 0.48f);
                 }
                 else
                 {
-                    _sky.cloudLit = Color.Lerp(new Color(0.008f, 0.01f, 0.018f),
+                    // ночью облака тоже в ноль: иначе по чёрному небу плывут
+                    // серые клочья и «чёрная ночь» не получается
+                    _sky.cloudLit = Color.Lerp(Color.black,
                                                new Color(0.97f, 0.97f, 0.99f), dn);
-                    _sky.cloudShade = Color.Lerp(new Color(0.003f, 0.004f, 0.008f),
+                    _sky.cloudShade = Color.Lerp(Color.black,
                                                  new Color(0.62f, 0.66f, 0.74f), dn);
                 }
             }

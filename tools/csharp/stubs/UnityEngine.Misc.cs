@@ -9,6 +9,7 @@ namespace UnityEngine
     public class Camera : Behaviour
     {
         public CameraClearFlags clearFlags;
+        public Color backgroundColor = new Color(0.19f, 0.30f, 0.47f, 1f);
         public bool useOcclusionCulling;
         public float fieldOfView = 60f;
         public float nearClipPlane = 0.3f;
@@ -53,6 +54,9 @@ namespace UnityEngine
         public void Release() { }
     }
 
+    /// <summary>Как источник света обсчитывается: пиксельный, вершинный или авто.</summary>
+    public enum LightRenderMode { Auto = 0, ForcePixel = 1, ForceVertex = 2 }
+
     public class Light : Behaviour
     {
         public LightType type;
@@ -62,6 +66,7 @@ namespace UnityEngine
         public float spotAngle = 30f;
         public float innerSpotAngle = 21.8f;
         public LightShadows shadows;
+        public LightRenderMode renderMode;
     }
 
     public class Shader : Object

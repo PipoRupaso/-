@@ -24,6 +24,16 @@ namespace WindTurbinePark
         public float headlightAngle = 64f;
         [Tooltip("Динамические тени двух фар дороги для видеокарты; включайте вручную после проверки производительности")]
         public bool headlightShadows = false;
+        [Header("Стоп-сигналы")]
+        [Tooltip("Дальность света стоп-сигналов, м")]
+        public float tailLightRange = 7.5f;
+        [Tooltip("Яркость стоп-сигналов: светят на землю и кузов сзади")]
+        public float tailLightIntensity = 2.4f;
+        [Tooltip("Угол конуса стоп-сигнала, градусы (широкий — светятся оба фонаря)")]
+        public float tailLightAngle = 110f;
+        [Tooltip("Габариты (задний свет при включённых фарах) тоже светят, но слабее")]
+        public bool tailAsSidelights = true;
+
         [Tooltip("Мягкий ореол и расходящиеся лучи, когда камера смотрит на включённые фары")]
         [Range(0f, 2f)] public float headlightGlare = 0.55f;
 
@@ -50,6 +60,10 @@ namespace WindTurbinePark
 
         // свет
         Light[] _head = new Light[2];
+        // Стоп-сигналы: два широких «фонаря» светят назад и подсвечивают
+        // землю, траву и кузов сзади, когда нажат тормоз.
+        Light[] _tail = new Light[2];
+        float _tailFade;
         Renderer[] _headR = new Renderer[0];
         Renderer[] _tailR = new Renderer[0];
         MaterialPropertyBlock _mpb;
@@ -145,7 +159,48 @@ namespace WindTurbinePark
                 l.enabled = false;
                 _head[i] = l;
             }
+            BuildTailLights();
             BuildGlare();
+        }
+
+        /// <summary>
+        /// Два источника света в задних фонарях.
+        ///
+        /// Зачем: раньше стоп-сигналы были только «светящимися квадратиками»
+        /// (эмиссия в текстуре) — они ничего не освещали. Нажал тормоз ночью,
+        /// а земля и трава за машиной остаются чёрными. Теперь у каждого
+        /// фонаря есть широкий конус назад: он подсвечивает землю, траву и
+        /// корму кузова. Тени у них выключены — два лишних теневых источника
+        /// дороги, а разница не видна.
+        /// </summary>
+        void BuildTailLights()
+        {
+            string[] names = { "taillight_L", "taillight_R" };
+            for (int i = 0; i < 2; i++)
+            {
+                Transform node = UazVehicle.FindDeep(_car.model, names[i]);
+                Vector3 lp = node != null ? _car.LocalCenterOf(node)
+                          : new Vector3(i == 0 ? 0.62f : -0.62f, 0.98f, -2.2f);
+                var go = new GameObject("Taillight_" + (i == 0 ? "L" : "R"));
+                go.transform.SetParent(_car.transform, false);
+                go.transform.localPosition = lp + new Vector3(0f, 0f, -0.10f);
+                // Конус НАЗАД и немного вниз: разворот на 180° вокруг Y, иначе
+                // конус смотрел бы вперёд, как у фар. Небольшой наклон вниз —
+                // чтобы свет ложился на землю за кормой.
+                go.transform.localRotation = Quaternion.Euler(14f, 180f + (i == 0 ? 8f : -8f), 0f);
+                var l = go.AddComponent<Light>();
+                l.type = LightType.Spot;
+                l.range = tailLightRange;
+                l.spotAngle = tailLightAngle;
+                l.innerSpotAngle = tailLightAngle * 0.55f;
+                l.intensity = tailLightIntensity;
+                // красный стоп-сигнал: свет именно красный, не белый
+                l.color = new Color(1f, 0.16f, 0.10f);
+                l.shadows = LightShadows.None;
+                l.renderMode = LightRenderMode.ForcePixel;   // вперёд по умолчанию — свет виден на всех поверхностях
+                l.enabled = false;
+                _tail[i] = l;
+            }
         }
 
         void BuildGlare()
@@ -238,6 +293,19 @@ namespace WindTurbinePark
             // Яркость линз, бликов и светильников меняется синхронно.
             float glow = 2.2f * _headlightFade;
             SetTint(_headR, Color.white, new Color(glow, glow, glow, 1f));
+
+            // ---- стоп-сигналы: светят, пока горит стоп (или габарит)
+            float want = 0f;
+            if (_car.BrakeLights) want = 1f;
+            else if (tailAsSidelights && _car.Headlights) want = 0.35f;   // габаритный огонь
+            float speed = want > _tailFade ? 18f : 9f;                    // вспыхивает быстро, гаснет мягче
+            _tailFade = Mathf.MoveTowards(_tailFade, want, speed * Time.deltaTime);
+            for (int i = 0; i < 2; i++)
+            {
+                if (_tail[i] == null) continue;
+                _tail[i].enabled = _tailFade > 0.02f;
+                _tail[i].intensity = tailLightIntensity * _tailFade;
+            }
             if (state == _lightState) return;
             _lightState = state;
             Color tail = _car.BrakeLights ? new Color(2.8f, 0.55f, 0.5f, 1f)
