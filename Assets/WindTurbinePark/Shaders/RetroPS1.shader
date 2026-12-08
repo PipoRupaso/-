@@ -78,8 +78,14 @@ Shader "WindTurbinePark/RetroPS1"
                 float patch = smoothstep(0.40, 0.68, meadowNoise(pos.xz * 0.021));
                 float grass = meadowNoise(pos.xz * 0.48);
                 float flecks = smoothstep(0.61, 0.78, meadowNoise(pos.xz * 0.7)) * patch;
-                float3 green = color * lerp(0.72, 1.35, grass);
-                return lerp(color, lerp(green, float3(0.65, 0.67, 0.37), flecks * 0.27), fade);
+                // ДАЛЬНИЙ ЛУГ: раньше здесь стояло color * 0.72…1.35 — это
+                // умножение всех каналов сразу, но трава на текстуре уже
+                // зелёная, поэтому дальний план превращался в сплошную
+                // зелёную стену. Теперь только лёгкая вариация ЯРКОСТИ
+                // (без усиления зелёного) и редкие соломенные пятнышки.
+                float3 green = color * lerp(0.86, 1.12, grass);
+                return lerp(color, lerp(green, float3(0.52, 0.50, 0.34), flecks * 0.22),
+                            fade * 0.55);
             }
 
             struct appdata
@@ -250,8 +256,14 @@ Shader "WindTurbinePark/RetroPS1"
                 float patch = smoothstep(0.40, 0.68, meadowNoise(pos.xz * 0.021));
                 float grass = meadowNoise(pos.xz * 0.48);
                 float flecks = smoothstep(0.61, 0.78, meadowNoise(pos.xz * 0.7)) * patch;
-                float3 green = color * lerp(0.72, 1.35, grass);
-                return lerp(color, lerp(green, float3(0.65, 0.67, 0.37), flecks * 0.27), fade);
+                // ДАЛЬНИЙ ЛУГ: раньше здесь стояло color * 0.72…1.35 — это
+                // умножение всех каналов сразу, но трава на текстуре уже
+                // зелёная, поэтому дальний план превращался в сплошную
+                // зелёную стену. Теперь только лёгкая вариация ЯРКОСТИ
+                // (без усиления зелёного) и редкие соломенные пятнышки.
+                float3 green = color * lerp(0.86, 1.12, grass);
+                return lerp(color, lerp(green, float3(0.52, 0.50, 0.34), flecks * 0.22),
+                            fade * 0.55);
             }
 
             struct appdata

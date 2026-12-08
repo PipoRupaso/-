@@ -259,9 +259,17 @@ namespace WindTurbinePark
                 if (alwaysSunset)
                 {
                     // закат: тёмно-синий верх, золотая полоса у горизонта,
-                    // облака подсвечены снизу оранжевым
-                    zen = new Color(0.16f, 0.26f, 0.52f);
-                    hor = new Color(0.99f, 0.62f, 0.34f);
+                    // облака подсвечены снизу оранжевым.
+                    //
+                    // ИСПРАВЛЕНО: раньше zen и hor пересчитывались здесь, но
+                    // в небо уже были отправлены дневные значения (строки
+                    // выше) — «вечный закат» в небе не появлялся вообще, а
+                    // зенит оставался дневным голубым. Теперь закатные цвета
+                    // присваиваются ПОСЛЕ выбора режима.
+                    Color zenSunset = new Color(0.13f, 0.17f, 0.38f);
+                    Color horSunset = new Color(1.00f, 0.62f, 0.36f);
+                    _sky.zenith = Color.Lerp(_sky.zenith, zenSunset, force ? 1f : 0.10f);
+                    _sky.horizon = Color.Lerp(_sky.horizon, horSunset, force ? 1f : 0.10f);
                     _sky.cloudLit = new Color(1f, 0.78f, 0.58f);
                     _sky.cloudShade = new Color(0.42f, 0.36f, 0.48f);
                 }
