@@ -15,6 +15,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createRoslyn, readCs, REPO, ASSETS, STUBS } from './roslyn.mjs';
 
 // Unity 6.6 (6000.6.0f1 — версия, на которой проверяется проект, см. AGENTS.md): определены все UNITY_6000_x_OR_NEWER до 6.6
@@ -48,6 +49,7 @@ export const SETS = [
 const SHADERS = [
   'Assets/WindTurbinePark/Shaders/ParkSky.shader',
   'Assets/WindTurbinePark/Shaders/GrassTuft.shader',
+  'Assets/WindTurbinePark/Shaders/GrassCarpet.shader',
   'Assets/WindTurbinePark/Shaders/RetroPS1.shader',
   'Assets/WindTurbinePark/Shaders/RetroGlass.shader',
   'Assets/WindTurbinePark/Resources/GrassEffects/MistCloud.shader',
@@ -122,11 +124,81 @@ export function skyProblems() {
   return out;
 }
 
+// ================================================================ трава, даль
+// Проверки того, что видно глазом и что уже ломалось:
+//   • ковёр дальней травы существует, компилируется и читает текстуру луга
+//     из Resources (по пути "Textures/..." Resources.Load всегда null);
+//   • кустики появляются и исчезают ПЛАВНО (окно lodFade с запасом), а не
+//     щёлкают одним кадром, и растут из земли, а не выскакивают;
+//   • край ПОЛЯ сглажен smoothstep, а не срезан линейно ровным кольцом;
+//   • обе ветки шейдера ковра на месте (URP и Built-in).
+export function grassProblems() {
+  const out = [];
+  const tuftPath = path.join(ASSETS, 'Shaders', 'GrassTuft.shader');
+  const carpetPath = path.join(ASSETS, 'Shaders', 'GrassCarpet.shader');
+  const carpetCs = path.join(ASSETS, 'Scripts', 'GrassCarpet.cs');
+  if (!fs.existsSync(tuftPath)) return ['нет Assets/WindTurbinePark/Shaders/GrassTuft.shader'];
+  const tuft = fs.readFileSync(tuftPath, 'utf8');
+
+  const lod = (tuft.match(/float lodFade = saturate\(\(targetDensity - ring\) \* ([\d.]+)\);/g) || []);
+  if (lod.length !== 2) out.push(`окно плавного появления lodFade найдено ${lod.length} раз, нужно 2 (URP и Built-in)`);
+  for (const m of lod) {
+    const k = parseFloat(m.match(/\* ([\d.]+)\)/)[1]);
+    // 0.75 — прежнее «резкое» значение: при нём окно уже шага плотности,
+    // и кустик возникает одним кадром
+    if (!(k >= 1.2)) out.push(`lodFade считается с коэффициентом ${k}: окно уже шага плотности, появление снова будет резким`);
+  }
+  if (!/float growScale = sqrt\(saturate\(lodFade\)\)/.test(tuft))
+    out.push('нет плавного роста кустика (growScale): новые кустики будут выскакивать');
+  const fadeSmooth = (tuft.match(/float fade = smoothstep\(0\.0, 1\.0, saturate\(\(_GrassEdge\.y - distField\)/g) || []).length;
+  if (fadeSmooth !== 2) out.push('край поля сглажен не в обеих ветках: будет ровное срезанное кольцо');
+
+  if (!fs.existsSync(carpetPath)) out.push('нет Assets/WindTurbinePark/Shaders/GrassCarpet.shader — дальше радиуса кустиков поле лысое');
+  else {
+    const c = fs.readFileSync(carpetPath, 'utf8');
+    const h = (c.match(/HLSLPROGRAM/g) || []).length, g = (c.match(/CGPROGRAM/g) || []).length;
+    if (h < 1) out.push('GrassCarpet.shader: нет ветки URP (HLSLPROGRAM)');
+    if (g < 1) out.push('GrassCarpet.shader: нет ветки Built-in (CGPROGRAM)');
+    for (const need of ['_GrassHeight', '_CarpetNear', '_CarpetFar', 'smoothstep(_CarpetView.x, _CarpetView.y, d)']) {
+      if (!c.includes(need)) out.push(`GrassCarpet.shader: нет ${need}`);
+    }
+    // в шейдере нельзя объявлять глобальные _GrassWind/_GrassWindTime — они
+    // приходят от WindSystem через Shader.SetGlobalVector
+    if (/^\s*(?:float4|half4|float)\s+_GrassWind/m.test(c))
+      out.push('GrassCarpet.shader: своё объявление _GrassWind — двойное определение, шейдер не соберётся');
+  }
+  if (!fs.existsSync(carpetCs)) out.push('нет Assets/WindTurbinePark/Scripts/GrassCarpet.cs');
+  else {
+    const cs = fs.readFileSync(carpetCs, 'utf8');
+    if (!cs.includes('Resources.Load<Texture2D>("Grass/field_meadow_far")'))
+      out.push('GrassCarpet.cs не читает плитку из Resources/Grass — в собранной игре ковра не будет');
+    if (!cs.includes('DrawMeshInstancedIndirect'))
+      out.push('GrassCarpet.cs ничего не рисует: нет DrawMeshInstancedIndirect');
+  }
+  const tile = path.join(ASSETS, 'Textures', 'field_meadow_far.png');
+  if (!fs.existsSync(tile)) out.push('нет Textures/field_meadow_far.png — прогоните tools/wtg/field.py');
+  // Покрытие поля травой на всём пути от кустиков к ковру — численно.
+  // Формулы берутся из самого шейдера (см. tools/wtg/check_grass_far.py):
+  // проверено подсадкой — возврат старой формы far-полосы даёт «дыру на 160 м».
+  try {
+    // интерпретатор — тот же, каким запускают остальные проверки: .venv, а
+    // если его нет — системный python3 (нужен только сам Python, без пакетов)
+    const venv = path.join(REPO, '.venv/bin/python');
+    const py = fs.existsSync(venv) ? venv : 'python3';
+    const r = spawnSync(py, [path.join(REPO, 'tools/wtg/check_grass_far.py')], { encoding: 'utf8' });
+    if (r.error) out.push('покрытие дальней травы: не запустился ' + py + ': ' + r.error.message);
+    else if (r.status !== 0) out.push('покрытие дальней травы: ' + (r.stdout || r.stderr || 'нет вывода').trim().split('\n').slice(-3).join(' / '));
+  } catch (e) {
+    out.push('покрытие дальней травы: ' + e.message);
+  }
+  return out;
+}
+
 /** Скрипты парка, которые подключаются как есть (остальные, тяжёлые, заменены ширмами из stubs/ParkShims.cs). */
 const REAL_PARK = [
   'ParkInput.cs', 'ParkFind.cs', 'DaylightCycle.cs', 'GroundMist.cs', 'WindSystem.cs', 'RetroPost.cs', 'PlayerClimber.cs', 'LadderClimbZone.cs', 'ParkHud.cs',
   'FirstPersonRig.cs', 'RetroPixelBoost.cs', 'TerrainField.cs', 'DoorController.cs',
-  'ParkGround.cs', 'GrassCells.cs', 'GrassInstancer.cs', 'ParkMaterialGuard.cs',
+  'ParkGround.cs', 'GrassCells.cs', 'GrassInstancer.cs', 'GrassCarpet.cs', 'ParkMaterialGuard.cs',
 ];
 
 const ENTRY = `class __CheckEntry { static void Main() { } }\n`;
@@ -263,6 +335,11 @@ async function main() {
   console.log(`[${sky.length ? 'FAIL' : ' ok '}] небо                  проблем ${sky.length}`);
   for (const p of sky) console.log('    sky ' + p);
   bad += sky.length;
+
+  const grass = grassProblems();
+  console.log(`[${grass.length ? 'FAIL' : ' ok '}] трава/даль            проблем ${grass.length}`);
+  for (const p of grass) console.log('    grass ' + p);
+  bad += grass.length;
 
   const shp = shaderProblems();
   console.log(`[${shp.length ? 'FAIL' : ' ok '}] шейдеры               файлов ${SHADERS.length}, проблем ${shp.length}`);

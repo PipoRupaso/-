@@ -152,6 +152,7 @@ namespace WindTurbinePark
         }
         static GrassInstancer s_active;
         GrassTracks _tracks;
+        GrassCarpet _carpet;
         Texture2D _trackTexture;
         float _nextTrackUpload;
 
@@ -328,6 +329,22 @@ namespace WindTurbinePark
             if (_heightFn == null) _heightFn = HeightAt;
             _cells.Clear();
             _built = true;
+            EnsureCarpet();
+        }
+
+        /// <summary>
+        /// Дальний луг (GrassCarpet) на этом же объекте.
+        ///
+        /// Ставится сам, а не только пунктом меню 6: сцены, собранные прошлыми
+        /// версиями, уже лежат на диске, и без этого ковёр появился бы лишь
+        /// после повторной сборки сцены — а «трава снова обрывается» выглядело
+        /// бы как регресс.
+        /// </summary>
+        void EnsureCarpet()
+        {
+            if (_carpet == null) _carpet = GetComponent<GrassCarpet>();
+            if (_carpet == null) _carpet = gameObject.AddComponent<GrassCarpet>();
+            _carpet.AdoptFrom(this);
         }
 
         static string SlotName(int index)

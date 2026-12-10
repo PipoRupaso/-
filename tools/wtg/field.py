@@ -355,12 +355,112 @@ def rock_field_tex(seed=7301):
     return T.add_noise(img, 4.0, seed=43)
 
 
+def far_meadow_tex(seed=7400):
+    """Дальний луг: ЗАПЕЧЁННАЯ и РАЗМЫТАЯ плитка 8×8 м для дальней травы.
+
+    Зачем. Настоящий кустик на 200–700 м занимает меньше пикселя, а стоит
+    столько же, сколько ближний: вершины, выборка текстуры, альфа-отсечка.
+    Поэтому дальше ~200 м трава превращается в редкую рябь, а поле за ней —
+    в плоскую заливку земли с резкой границей.
+
+    Здесь тот же луг, но нарисованный ЗАРАНЕЕ: 256 px на 8 м (1 px ≈ 3 см),
+    травинки и куртины 0.5–2 м, мягкие пятна густоты. Рисуется крупно (1024)
+    и уменьшается Ланцошем — это и есть запечённое размытие: альфа-края
+    перемешаны с фоном. Вдали плитка ложится ровным ковром, и её не отличить
+    от instanced-травы рядом (усреднённый цвет совпадает с тайлом земли,
+    иначе на стыке будет шов).
+
+    Плитка бесшовная: всё, что выходит за край, переносится на другую сторону.
+    Генерируется здесь, а не в grass_tex.py, потому что это текстура ПОЛЯ:
+    та же палитра, что у field_grass (иначе ковёр и земля разного тона).
+    """
+    rng = np.random.default_rng(seed)
+    S = 1024
+    from PIL import ImageDraw, ImageFilter
+    base = Image.new("RGB", (S, S), (74, 112, 44))
+    # пятна густоты рисуем НА ОТДЕЛЬНОМ СЛОЕ с полупрозрачностью и размываем:
+    # иначе после уменьшения видны отдельные кружки («пузыри»), а нам нужен
+    # именно запечённый, мягкий переход между густой и редкой травой
+    layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+
+    # 1. пятна густоты: каждое собрано из десятка наложенных кружков — край
+    #    рваный, как у куртины
+    for _ in range(46):
+        cx, cy = rng.uniform(0, S), rng.uniform(0, S)
+        brighter = rng.random() > 0.45
+        col_base = (100, 144, 60) if brighter else (50, 82, 31)
+        alpha = int(rng.uniform(120, 210))
+        for _k in range(int(rng.integers(7, 15))):
+            a = rng.uniform(0, 6.2832)
+            dist = rng.uniform(0, 0.055) * S
+            bx, by = cx + math.cos(a) * dist, cy + math.sin(a) * dist * 0.8
+            r = rng.uniform(0.02, 0.06) * S
+            shade = rng.uniform(0.94, 1.06)
+            col = tuple(min(255, int(c * shade)) for c in col_base) + (alpha,)
+            for ox in (-S, 0, S):
+                for oy in (-S, 0, S):
+                    x, y = bx + ox, by + oy
+                    if x < -r or x > S + r or y < -r or y > S + r:
+                        continue
+                    d.ellipse((x - r, y - r * 0.8, x + r, y + r * 0.8), fill=col)
+    layer = layer.filter(ImageFilter.GaussianBlur(14))
+    base = Image.alpha_composite(base.convert("RGBA"), layer).convert("RGB")
+    d = ImageDraw.Draw(base)
+
+    # 2. травинки: короткие штрихи 0.3–0.8 м с переносом через край
+    for _ in range(520):
+        x, y = rng.uniform(0, S), rng.uniform(0, S)
+        hgt = rng.uniform(0.03, 0.10) * S
+        lean = rng.uniform(-0.02, 0.02) * S
+        w = rng.uniform(0.003, 0.009) * S
+        straw = rng.random() < 0.12
+        low = (56, 90, 37)
+        high = (166, 168, 106) if straw else (134, 178, 86)
+        prev = None
+        for j in range(6):
+            t = j / 5.0
+            px, py = x + lean * t * t, y - hgt * t
+            pw = max(1.0, w * (1.0 - 0.7 * t))
+            col = tuple(int(low[c] + (high[c] - low[c]) * t) for c in range(3))
+            if prev is not None:
+                x0, y0, pw0 = prev
+                for ox in (0, -S, S):
+                    for oy in (0, -S, S):
+                        d.polygon([(x0 + ox - pw0, y0 + oy), (x0 + ox + pw0, y0 + oy),
+                                   (px + ox + pw, py + oy), (px + ox - pw, py + oy)], fill=col)
+            prev = (px, py, pw)
+
+    # 3. редкие светлые точки: вдали кончики «рябят» на солнце — без них ковёр
+    #    выглядит крашеным в один цвет
+    for _ in range(420):
+        x, y = rng.uniform(0, S), rng.uniform(0, S)
+        r = rng.uniform(0.002, 0.005) * S
+        d.ellipse((x - r, y - r, x + r, y + r), fill=(152, 188, 106))
+
+    # лёгкое размытие ПЕРЕД уменьшением: у травинок нет резкой кромки, и на
+    # дальнем плане плитка сливается, а не «звенит» пикселями
+    base = base.filter(ImageFilter.GaussianBlur(2.5))
+    img = np.asarray(base.resize((256, 256), Image.LANCZOS)).astype(np.float32)
+
+    # ТОН ПОД ЗЕМЛЮ. На стыке ковра и земли (а он проходит прямо через кадр)
+    # разница среднего цвета в 10 % читается полосой. Поэтому приводим
+    # средний цвет плитки к среднему цвету тайла земли той же карты: тон
+    # совпадает по построению, а не «на глаз по скриншоту».
+    ground = grass_field_tex()
+    a = img.reshape(-1, 3).mean(axis=0)
+    b = ground.reshape(-1, 3).mean(axis=0)
+    gain = np.clip(b / np.maximum(a, 1.0), 0.75, 1.35)
+    return np.clip(img * gain, 0, 255)
+
+
 def write_textures():
     os.makedirs(TEX, exist_ok=True)
     out = {}
     for name, fn in (("field_grass", grass_field_tex),
                      ("field_track", track_field_tex),
-                     ("field_rock", rock_field_tex)):
+                     ("field_rock", rock_field_tex),
+                     ("field_meadow_far", far_meadow_tex)):
         img = T.quantize(fn())
         Image.fromarray(img, "RGB").save(os.path.join(TEX, name + ".png"))
         out[name] = f"Textures/{name}.png"

@@ -41,5 +41,32 @@ namespace WindTurbinePark
             float h11 = heights[(iz + 1) * n + ix + 1] * heightScale;
             return Mathf.Lerp(Mathf.Lerp(h00, h10, tx), Mathf.Lerp(h01, h11, tx), tz);
         }
+
+        /// <summary>Есть ли готовые высоты (без них ковёр дальней травы не построить).</summary>
+        public bool Ready { get { return heights != null && heights.Length >= grid * grid; } }
+
+        /// <summary>
+        /// Высоты в текстуру для вершинного шейдера ковра (GrassCarpet).
+        ///
+        /// Зачем не меш рельефа: у земли есть свой меш, но у него шаг 20 м, и
+        /// ковёр, положенный на него, повторял бы рельеф грубее, чем он есть.
+        /// Кроме того, пришлось бы тащить меш в C#. Одна R8-текстура 321×321
+        /// (~100 КБ, читается только в вершинном шейдере при сборке ковра)
+        /// решает это без геометрии: высота берётся билинейно, ровно как в
+        /// HeightAt.
+        /// </summary>
+        public Texture2D HeightTexture(float noise)
+        {
+            if (!Ready) return null;
+            var tex = new Texture2D(grid, grid, TextureFormat.RFloat, false, true);
+            var px = new Color[heights.Length];
+            for (int i = 0; i < heights.Length; i++)
+                px[i] = new Color(heights[i] * heightScale + noise, 0f, 0f, 1f);
+            tex.SetPixels(px);
+            tex.Apply(false, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            return tex;
+        }
     }
 }

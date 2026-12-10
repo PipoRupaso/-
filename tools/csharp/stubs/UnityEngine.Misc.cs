@@ -88,12 +88,13 @@ namespace UnityEngine
     }
     public enum FilterMode { Point = 0, Bilinear = 1, Trilinear = 2 }
     public enum TextureWrapMode { Repeat = 0, Clamp = 1 }
-    public enum TextureFormat { RGBA32 = 4 }
+    public enum TextureFormat { RGBA32 = 4, RFloat = 14, RHalf = 15 }
     public class Texture2D : Texture
     {
         public Texture2D(int width, int height) { }
         public Texture2D(int width, int height, TextureFormat textureFormat, bool mipChain, bool linear) { }
         public void SetPixels32(Color32[] colors) { }
+        public void SetPixels(Color[] colors) { }
         public void Apply(bool updateMipmaps, bool makeNoLongerReadable) { }
         public static Texture2D whiteTexture { get; } = new Texture2D(1, 1);
         public void SetPixel(int x, int y, Color color) { }

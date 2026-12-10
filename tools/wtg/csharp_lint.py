@@ -1069,6 +1069,11 @@ def check_shaders(problems):
         "_WorldSpaceCameraPos", "_ProjectionParams", "_ScreenParams",
         "_ScaledScreenParams", "_ZBufferParams", "_ScreenSize", "_SinTime",
         "_CosTime", "_LightPosition0", "_LightColor", "_GrassWind",
+        # _GrassWind/_GrassWindTime публикует WindSystem (Shader.SetGlobal*),
+        # _PlayerPos — GrassInstancer и GrassCarpet (ковёр дальней травы читает
+        # его как глобальный). Объявлять их в шейдере нельзя: те же имена уже
+        # приходят из C#, второе объявление — двойное определение.
+        "_PlayerPos",
         "_GrassWindTime", "_MainTex", "_Color", "_Cutoff", "_Glossiness",
         "_Metallic", "_BaseMap", "_BaseColor", "_ScreenSpaceCameraPos",
     }

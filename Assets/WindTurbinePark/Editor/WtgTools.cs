@@ -993,6 +993,37 @@ namespace WindTurbinePark.EditorTools
             grass.player = ParkFind.First<PlayerClimber>()?.transform;
             // в редакторе строим сразу, чтобы трава была видна без Play
             grass.Build();
+
+            AddCarpet(grassGo, grass);
+        }
+
+        /// <summary>
+        /// Дальний луг: «ковёр» на 8192 квада до горизонта (см. GrassCarpet).
+        ///
+        /// Ставится на тот же объект, что и трава, и берёт у неё рельеф и
+        /// игрока — так не бывает рассинхрона «ковёр на одном рельефе, кустики
+        /// на другом». Если в сцене объект Grass уже есть (повторный пункт 6),
+        /// второй ковёр не добавляем.
+        /// </summary>
+        static void AddCarpet(GameObject grassGo, GrassInstancer grass)
+        {
+            if (grassGo.GetComponent<GrassCarpet>() != null) return;
+            var carpet = grassGo.AddComponent<GrassCarpet>();
+            carpet.terrain = grass.terrain;
+            carpet.player = grass.player;
+            // 40…70 м — зона, где кустики уже мельче пикселя на глаз, но ещё
+            // читаются отдельными силуэтами: там ковёр и подхватывает поле.
+            // Дальше 1450 м он тает в тумане (fogEnd 2600/7000 — ковёр уходит
+            // раньше, поэтому границы не видно).
+            carpet.appearFrom = 40f;
+            carpet.appearTo = 70f;
+            // дальняя полоса гаснет у собственного края (1536 м = farSide/2),
+            // уже в тумане: резкой черты на горизонте не видно
+            carpet.fadeFrom = 1300f;
+            carpet.fadeTo = 1530f;
+            carpet.carpetShader = Shader.Find("WindTurbinePark/GrassCarpet");
+            carpet.meadowTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(
+                $"{Root}/Textures/field_meadow_far.png");
         }
 
         /// <summary>Карточки tuft_<first>…tuft_<first+count-1> (0…3 трава, 4…7 цветы).</summary>
@@ -1059,7 +1090,9 @@ namespace WindTurbinePark.EditorTools
                 "Scripts/WindTurbineController.cs", "Scripts/DoorController.cs",
                 "Scripts/PlayerClimber.cs", "Scripts/ParkInput.cs",
                 "Scripts/TurbineParkSpawner.cs", "Scripts/ParkSky.cs",
-                "Scripts/DaylightCycle.cs", "Shaders/GrassTuft.shader",
+                "Scripts/DaylightCycle.cs", "Scripts/GrassCarpet.cs",
+                "Shaders/GrassTuft.shader", "Shaders/GrassCarpet.shader",
+                "Textures/field_meadow_far.png",
                 "Shaders/ParkSky.shader",
                 "field.json", "wtg_manifest.json",
             };

@@ -186,8 +186,14 @@ def _readme_name() -> bytes:
     return README.encode("utf-8")
 
 
+# Плитки, которые читаются из Resources в рантайме (иначе их не найти ни в
+# собранной игре, ни в редакторе по пути "Textures/...").
+RESOURCE_COPIES = ("field_meadow_far.png",)
+
+
 def sync_resources():
-    """Копия tuft_*.png в Resources/Grass: трава подхватывает их сама."""
+    """Копия tuft_*.png и плитки дальнего луга в Resources/Grass. Трава
+    подхватывает травинки сама, ковёр — плитку луга."""
     src = os.path.join(SRC, "Textures")
     dst = os.path.join(SRC, "Resources", "Grass")
     if not os.path.isdir(src):
@@ -195,7 +201,7 @@ def sync_resources():
     os.makedirs(dst, exist_ok=True)
     n = 0
     for f in sorted(os.listdir(src)):
-        if f.startswith("tuft_") and f.endswith(".png"):
+        if (f.startswith("tuft_") and f.endswith(".png")) or f in RESOURCE_COPIES:
             with open(os.path.join(src, f), "rb") as a, \
                  open(os.path.join(dst, f), "wb") as b:
                 b.write(a.read())
