@@ -43,6 +43,7 @@ namespace WindTurbinePark
         }
 
         UazVehicle _car;
+        UazVehicleAudio _audio;
         UazVehicleCamera _camCtl;
         PlayerClimber _player;
         CharacterController _cc;
@@ -69,6 +70,7 @@ namespace WindTurbinePark
         void Start()
         {
             _car = GetComponent<UazVehicle>();
+            _audio = GetComponent<UazVehicleAudio>();
             _camCtl = GetComponent<UazVehicleCamera>();
             BuildDoors();
         }
@@ -200,7 +202,12 @@ namespace WindTurbinePark
             if (_closeDoorAt > 0f && Time.time > _closeDoorAt)
             {
                 _closeDoorAt = 0f;
+                bool closing = false;
+                for (int i = 0; i < 2; i++)
+                    if (_doors[i] != null && _doors[i].target > 0.5f) closing = true;
                 for (int i = 0; i < 2; i++) if (_doors[i] != null) _doors[i].target = 0f;
+                // скрип, лязг замка и бум кузова — только если дверь реально закрывается
+                if (closing && _audio != null) _audio.DoorClosing();
             }
             UpdateDoors(dt);
         }
@@ -226,6 +233,8 @@ namespace WindTurbinePark
             ClearPrompt();
             _activeDoor = NearestDoor(localPlayer);
             if (_activeDoor != null) _activeDoor.target = 1f;
+            // щелчок замка и скрип петель: звук синтезируется, файлов в проекте нет
+            if (_audio != null) _audio.DoorOpening();
 
             Transform pt = _player.transform;
             _playerParent = pt.parent;
@@ -295,6 +304,7 @@ namespace WindTurbinePark
             if (door == null) door = _doors[0] != null ? _doors[0] : _doors[1];
             if (door != null) door.target = 1f;
             _activeDoor = door;
+            if (_audio != null) _audio.DoorOpening();
 
             _car.SetDriver(false);
             if (_camCtl != null) _camCtl.Detach();

@@ -38,6 +38,18 @@ namespace WindTurbinePark
         [Tooltip("Период смены погоды, секунды (60 = минута на полный цикл)")]
         public float weatherPeriod = 180f;
 
+        [Header("Качество неба")]
+        [Tooltip("Дымка у горизонта: 1 — как есть, больше — плотнее воздух у земли")]
+        [Range(0f, 2f)] public float haze = 1f;
+        [Tooltip("Яркость солнечного диска и ореола")]
+        [Range(0f, 3f)] public float sunStrength = 1f;
+        [Tooltip("Яркость звёзд ночью")]
+        [Range(0f, 3f)] public float starBrightness = 1f;
+        [Tooltip("Плотность звёзд: 0 — редкие, 1 — густое небо")]
+        [Range(0f, 1f)] public float starDensity = 0.55f;
+        [Tooltip("Яркость Млечного Пути (0 — выключить)")]
+        [Range(0f, 2f)] public float milkyWay = 1f;
+
         [Header("Цвета (обновляет DaylightCycle)")]
         [Range(0f, 1f)] public float night;
         public Vector3 sunDirection = Vector3.up;
@@ -55,6 +67,11 @@ namespace WindTurbinePark
         static readonly int CloudOffsetId = Shader.PropertyToID("_CloudOffset");
         static readonly int CoverageId = Shader.PropertyToID("_CloudCoverage");
         static readonly int ScaleId = Shader.PropertyToID("_CloudScale");
+        static readonly int HazeId = Shader.PropertyToID("_SkyHaze");
+        static readonly int SunStrengthId = Shader.PropertyToID("_SunStrength");
+        static readonly int StarBrightnessId = Shader.PropertyToID("_StarBrightness");
+        static readonly int StarDensityId = Shader.PropertyToID("_StarDensity");
+        static readonly int MilkyWayId = Shader.PropertyToID("_MilkyWay");
 
         Texture2D _clouds;
         Material _mat;
@@ -252,10 +269,17 @@ namespace WindTurbinePark
             SetColor(HorizonId, horizon);
             SetColor(CloudLitId, cloudLit);
             SetColor(CloudShadeId, cloudShade);
+            SetFloat(HazeId, haze);
+            SetFloat(SunStrengthId, sunStrength);
+            SetFloat(StarBrightnessId, starBrightness);
+            SetFloat(StarDensityId, starDensity);
+            SetFloat(MilkyWayId, milkyWay);
         }
 
         // --- кэш последних значений материала -------------------------------
         float _lastCoverage = float.NaN, _lastNight = float.NaN, _lastScale = float.NaN;
+        float _lastHaze = float.NaN, _lastSunStrength = float.NaN, _lastStarBrightness = float.NaN;
+        float _lastStarDensity = float.NaN, _lastMilkyWay = float.NaN;
         Vector4 _lastOffset, _lastSunDir;
         Color _lastZenith, _lastHorizon, _lastCloudLit, _lastCloudShade;
         static readonly int NightId = Shader.PropertyToID("_Night");
@@ -266,6 +290,11 @@ namespace WindTurbinePark
             if (id == CoverageId) { if (Mathf.Abs(_lastCoverage - value) < 1e-4f) return; _lastCoverage = value; }
             else if (id == NightId) { if (Mathf.Abs(_lastNight - value) < 1e-4f) return; _lastNight = value; }
             else if (id == ScaleId) { if (Mathf.Abs(_lastScale - value) < 1e-5f) return; _lastScale = value; }
+            else if (id == HazeId) { if (Mathf.Abs(_lastHaze - value) < 1e-4f) return; _lastHaze = value; }
+            else if (id == SunStrengthId) { if (Mathf.Abs(_lastSunStrength - value) < 1e-4f) return; _lastSunStrength = value; }
+            else if (id == StarBrightnessId) { if (Mathf.Abs(_lastStarBrightness - value) < 1e-4f) return; _lastStarBrightness = value; }
+            else if (id == StarDensityId) { if (Mathf.Abs(_lastStarDensity - value) < 1e-4f) return; _lastStarDensity = value; }
+            else if (id == MilkyWayId) { if (Mathf.Abs(_lastMilkyWay - value) < 1e-4f) return; _lastMilkyWay = value; }
             _mat.SetFloat(id, value);
         }
 

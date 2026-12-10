@@ -37,6 +37,91 @@ export const SETS = [
   { name: 'editor-u2022-legacy',  defines: [...U2022, LEGACY, 'UNITY_EDITOR'], editor: true },
 ];
 
+// ====================================================================== шейдеры
+// Roslyn шейдеры не компилирует (это HLSL/CG, не C#), а GLSL-компилятора в песочнице
+// нет. Поэтому шейдеры проверяются разбором: то, что реально ломалось в этом проекте
+// (v15: своё объявление _Time → туман рисовался магентой; правка только в одном
+// SubShader → эффект есть в URP и нет в Built-in; непарные скобки после замены).
+//
+// Это НЕ компиляция. Ошибку синтаксиса HLSL такой разбор не поймает — только
+// известные грабли проекта и структурную целостность. Вид проверяется в Unity.
+const SHADERS = [
+  'Assets/WindTurbinePark/Shaders/ParkSky.shader',
+  'Assets/WindTurbinePark/Shaders/GrassTuft.shader',
+  'Assets/WindTurbinePark/Shaders/RetroPS1.shader',
+  'Assets/WindTurbinePark/Shaders/RetroGlass.shader',
+  'Assets/WindTurbinePark/Resources/GrassEffects/MistCloud.shader',
+  'Assets/WindTurbinePark/Resources/GrassEffects/GrassDebris.shader',
+  'Assets/WindTurbinePark/Resources/VehiclesFX/HeadlightGlare.shader',
+  'Assets/WindTurbinePark/Resources/VehiclesFX/SkidMark.shader',
+];
+
+// встроенные глобальные Unity: объявлять их самим — ошибка компиляции (так сломался туман v15)
+const UNITY_GLOBALS = ['_Time', '_SinTime', '_CosTime', '_DeltaTime', '_ScreenParams',
+  '_ZBufferParams', '_ProjectionParams', '_WorldSpaceCameraPos', '_LightColor0', '_WorldSpaceLightPos0'];
+
+export function shaderProblems() {
+  const out = [];
+  for (const rel of SHADERS) {
+    const path_ = path.join(REPO, rel);
+    if (!fs.existsSync(path_)) { out.push(`${rel}: файла нет`); continue; }
+    const src = fs.readFileSync(path_, 'utf8');
+    const urp = (src.match(/HLSLPROGRAM/g) || []).length;
+    const cg = (src.match(/CGPROGRAM/g) || []).length;
+    const sub = (src.match(/^\s*SubShader\b/gm) || []).length;
+    // Внутри SubShader может быть НЕСКОЛЬКО проходов (forward, shadow caster,
+    // глубина) — это норма, напр. RetroPS1. Важно другое: каждой ветке URP нужен
+    // свой SubShader, и CG-ветка не должна оказаться внутри URP-SubShader.
+    const passes = (src.match(/^\s*Pass\b/gm) || []).length;
+    if (sub < 1) out.push(`${rel}: нет ни одного SubShader`);
+    if (passes < sub) out.push(`${rel}: проходов ${passes} меньше, чем SubShader ${sub}`);
+    if (urp + cg < sub) out.push(`${rel}: SubShader ${sub}, а веток только ${urp + cg} — часть SubShader без программы`);
+    if (src.split('HLSLPROGRAM').length !== src.split('ENDHLSL').length) out.push(`${rel}: HLSLPROGRAM без ENDHLSL`);
+    if (src.split('CGPROGRAM').length !== src.split('ENDCG').length) out.push(`${rel}: CGPROGRAM без ENDCG`);
+    if ((src.match(/{/g) || []).length !== (src.match(/}/g) || []).length)
+      out.push(`${rel}: непарные фигурные скобки`);
+    for (const g of UNITY_GLOBALS) {
+      const re = new RegExp(`^\\s*(?:half|float|real|fixed)[1-4]?\\s+${g}\\s*[;:]`, 'm');
+      if (re.test(src)) out.push(`${rel}: своё объявление встроенной ${g} — шейдер не скомпилируется`);
+    }
+  }
+  return out;
+}
+
+// ====================================================================== небо
+// Шейдерные проверки выше структурные. Здесь — то, что видно по коду и что
+// легко потерять при правке: звёзды только ночью, рассеяние вокруг солнца,
+// объёмные облака, дизеринг; значения этих признаков приходят из ParkSky.cs.
+export function skyProblems() {
+  const out = [];
+  const shaderPath = path.join(ASSETS, 'Shaders', 'ParkSky.shader');
+  const csPath = path.join(ASSETS, 'Scripts', 'ParkSky.cs');
+  if (!fs.existsSync(shaderPath)) return ['нет Assets/WindTurbinePark/Shaders/ParkSky.shader'];
+  if (!fs.existsSync(csPath)) return ['нет Assets/WindTurbinePark/Scripts/ParkSky.cs'];
+  const sh = fs.readFileSync(shaderPath, 'utf8');
+  const cs = fs.readFileSync(csPath, 'utf8');
+
+  const count = (re) => (sh.match(re) || []).length;
+  // обе ветки: URP и Built-in
+  for (const fn of ['SkyStarLayer', 'SkyStars', 'SkyMilkyWay', 'SkyMoon', 'SkySun', 'SkyClouds']) {
+    const n = count(new RegExp(`(?:float3|fixed3|half3)\\s+${fn}\\s*\\(`, 'g'));
+    if (n < 2) out.push(`функция ${fn} есть только в ${n} ветке(ах) — нужна в обеих (URP и Built-in)`);
+  }
+  if (!/return col \* night \* _StarBrightness/.test(sh)) out.push('звёзды не гаснут днём: нет умножения на night');
+  if (!sh.includes('float limb = 1.0 - 0.42 * pow(mu, 2.0)')) out.push('нет потемнения к краю у солнечного диска');
+  if (!sh.includes('eroded')) out.push('край облаков не эрозится деталью — будет гладкая маска');
+  if (!sh.includes('silver')) out.push('нет серебристой каймы у облаков против солнца');
+  if (count(/SkyStarLayer\(uv, face, night,/g) < 6) out.push('меньше трёх слоёв звёзд в обеих ветках');
+  if (!sh.includes('SkyDither')) out.push('нет дизеринга: на ночном небе будут полосы квантования');
+  // грабли проекта: своё объявление встроенной _Time уже ломало туман (v15)
+  if (/^\s*(?:float|half|fixed)\s+_Time\s*[;:]/m.test(sh)) out.push('своё объявление _Time — ошибка компиляции');
+  // параметры должны доходить из C#
+  for (const prop of ['_StarBrightness', '_StarDensity', '_MilkyWay', '_SkyHaze', '_SunStrength']) {
+    if (!cs.includes(prop)) out.push(`ParkSky.cs не передаёт ${prop} в материал`);
+  }
+  return out;
+}
+
 /** Скрипты парка, которые подключаются как есть (остальные, тяжёлые, заменены ширмами из stubs/ParkShims.cs). */
 const REAL_PARK = [
   'ParkInput.cs', 'ParkFind.cs', 'DaylightCycle.cs', 'GroundMist.cs', 'WindSystem.cs', 'RetroPost.cs', 'PlayerClimber.cs', 'LadderClimbZone.cs', 'ParkHud.cs',
@@ -173,6 +258,17 @@ async function main() {
       for (const p of styleProblems(files)) { console.log(`    style ${p.file}(${p.line}): ${p.msg}`); bad++; }
     }
   }
+  // шейдеры: Roslyn их не компилирует, поэтому отдельный разбор (см. shaderProblems)
+  const sky = skyProblems();
+  console.log(`[${sky.length ? 'FAIL' : ' ok '}] небо                  проблем ${sky.length}`);
+  for (const p of sky) console.log('    sky ' + p);
+  bad += sky.length;
+
+  const shp = shaderProblems();
+  console.log(`[${shp.length ? 'FAIL' : ' ok '}] шейдеры               файлов ${SHADERS.length}, проблем ${shp.length}`);
+  for (const p of shp) console.log('    shader ' + p);
+  bad += shp.length;
+
   console.log(`итого ошибок: ${bad}  (${((Date.now() - t0) / 1000).toFixed(1)} с)`);
   return bad ? 1 : 0;
 }
